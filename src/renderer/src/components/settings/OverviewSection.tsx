@@ -33,7 +33,8 @@ const PLATFORMS = [
   { id: 'hermes', tab: 'hermes-accounts', desc: 'Local gateway' },
   { id: 'antigravity', tab: 'antigravity-accounts', desc: 'Google Cloud' },
   { id: 'cue', tab: 'cue-accounts', desc: 'Cue native / API' },
-  { id: 'ds-bot', tab: 'ds-bot-accounts', desc: 'DSH open-source team' }
+  { id: 'ds-bot', tab: 'ds-bot-accounts', desc: 'DSH open-source team' },
+  { id: 'orca', tab: 'orca-accounts', desc: 'Orca CLI bots' }
 ] as const
 
 export function OverviewSection({
@@ -211,7 +212,8 @@ export function OverviewSection({
                 { value: 'antigravity', label: `Antigravity (${botCounts.get('antigravity') ?? 0})` },
                 { value: 'cue', label: `Cue (${botCounts.get('cue') ?? 0})` },
                 { value: 'gemini', label: `Gemini (${botCounts.get('gemini') ?? 0})` },
-                { value: 'ds-bot', label: `DS Bot (${botCounts.get('ds-bot') ?? 0})` }
+                { value: 'ds-bot', label: `DS Bot (${botCounts.get('ds-bot') ?? 0})` },
+                { value: 'orca', label: `Orca (${botCounts.get('orca') ?? 0})` }
               ]}
             />
             <Select

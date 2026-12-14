@@ -2,6 +2,7 @@ import { belongsToSelectedSession } from './sessionEvents'
 import {
   clearFailedMediaForAccount,
   createMobileSnapshotBuilder,
+  isDesktopOnlyMobilePlatform,
   resolveMediaForMobile
 } from './mobileSnapshotBuilder'
 import { adapterRegistry } from '@adapters/registry'
@@ -165,7 +166,7 @@ export function startMobileSyncBridge(): () => void {
 
   // Forward real-time streaming deltas, typing, status, and approvals immediately
   const handleAdapterEvent = (platformId: PlatformId, event: AdapterEvent) => {
-    if (platformId === 'gemini') return
+    if (isDesktopOnlyMobilePlatform(platformId)) return
     const store = useBotStore.getState()
     const accountId = event.type === 'message' ? event.message.accountId : event.accountId
     const account = store.accounts[accountId]

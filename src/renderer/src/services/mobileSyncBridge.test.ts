@@ -274,7 +274,8 @@ describe('mobile collaboration rooms sync', () => {
     useBotStore.setState({
       accounts: {
         acc_grok: { id: 'acc_grok', platformId: 'grok', status: 'online', handle: '@grok', displayName: 'Grok' },
-        acc_gem: { id: 'acc_gem', platformId: 'gemini', status: 'online', handle: '@gem', displayName: 'Gemini' }
+        acc_gem: { id: 'acc_gem', platformId: 'gemini', status: 'online', handle: '@gem', displayName: 'Gemini' },
+        acc_orca: { id: 'acc_orca', platformId: 'orca', status: 'online', handle: 'Orcy @ local', displayName: 'Orcy' }
       },
       bots: [
         {
@@ -284,6 +285,10 @@ describe('mobile collaboration rooms sync', () => {
         {
           id: 'bot_gem', name: 'Gemini 审阅', emoji: '', description: '', platformId: 'gemini', groupId: 'group',
           accountIds: ['acc_gem'], activeAccountId: 'acc_gem', memory: [], notes: '', createdAt: 1, unread: 0
+        },
+        {
+          id: 'bot_orca', name: 'Orcy', emoji: '', description: '', platformId: 'orca', groupId: 'group',
+          accountIds: ['acc_orca'], activeAccountId: 'acc_orca', memory: [], notes: '', createdAt: 1, unread: 0
         }
       ]
     })
@@ -300,7 +305,8 @@ describe('mobile collaboration rooms sync', () => {
           createdAt: 10,
           members: [
             { botId: 'bot_grok', accountId: 'acc_grok', platform: 'grok', name: 'Grok 研究员', cursor: 0 },
-            { botId: 'bot_gem', accountId: 'acc_gem', platform: 'gemini', name: 'Gemini 审阅', cursor: 0 }
+            { botId: 'bot_gem', accountId: 'acc_gem', platform: 'gemini', name: 'Gemini 审阅', cursor: 0 },
+            { botId: 'bot_orca', accountId: 'acc_orca', platform: 'orca', name: 'Orcy', cursor: 0 }
           ],
           messages: [
             { id: 'm1', author: 'User', text: '@Grok 研究员 请检查发布清单', createdAt: 20 },
@@ -326,9 +332,12 @@ describe('mobile collaboration rooms sync', () => {
       isFinal: true,
       goal: '@Grok 研究员 请检查发布清单'
     })
+    expect(snap?.accounts && Object.keys(snap.accounts)).toEqual(['acc_grok'])
+    expect(snap?.bots?.map((b: { id: string }) => b.id)).toEqual(['bot_grok'])
     expect(room?.members).toEqual([
       { botId: 'bot_grok', name: 'Grok 研究员', platformId: 'grok', role: 'coordinator', state: 'done' },
-      { botId: 'bot_gem', name: 'Gemini 审阅', role: 'member', state: 'idle' }
+      { botId: 'bot_gem', name: 'Gemini 审阅', role: 'member', state: 'idle' },
+      { botId: 'bot_orca', name: 'Orcy', role: 'member', state: 'idle' }
     ])
     expect(room?.taskCounts).toMatchObject({ done: 1, total: 1 })
     expect(room?.messages).toHaveLength(2)

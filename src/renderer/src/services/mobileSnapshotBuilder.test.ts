@@ -25,7 +25,7 @@ function buildReferenceSnapshot(approvals: Record<string, HermesApprovalView[]>)
   const s = useBotStore.getState()
   const accounts: Record<string, MobileSyncedAccount> = {}
   for (const [id, acc] of Object.entries(s.accounts)) {
-    if (acc.platformId === 'gemini') continue
+    if (acc.platformId === 'gemini' || acc.platformId === 'orca') continue
     accounts[id] = {
       id: acc.id,
       platformId: acc.platformId,
@@ -37,7 +37,7 @@ function buildReferenceSnapshot(approvals: Record<string, HermesApprovalView[]>)
   }
   const desktopOnlyBots = new Set<string>()
   const bots = s.bots.flatMap((b) => {
-    if (b.platformId === 'gemini') {
+    if (b.platformId === 'gemini' || b.platformId === 'orca') {
       desktopOnlyBots.add(b.id)
       return []
     }

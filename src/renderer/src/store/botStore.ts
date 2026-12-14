@@ -23,8 +23,8 @@ import {
 } from './delivery'
 import { createShardedWorkspaceStorage } from './workspaceStorage'
 import {
-  antigravityHistory, cueHistory, dotHistory, dsBotHistory, grokHistory, harkHistory, hermesHistory, mergeHydratedMessages,
-  mergeIncomingReply, mergeReplyDelta, museHistory, sameChatMessage
+  antigravityHistory, cueHistory, dotHistory, dsBotHistory, grokHistory, harkHistory, hermesHistory, mergeHydratedMessages, orcaHistory,
+  mergeIncomingReply, mergeReplyDelta, museHistory, reconcileOrcaHistory, sameChatMessage
 } from './historyNormalizers'
 import { historyRefreshCoordinator, historyScopeKey, type HistoryRefreshReason } from './historyRefresh'
 import { cancelPlatformTurn } from './platformCancel'
@@ -149,6 +149,7 @@ export interface BotHubState {
     | 'antigravity-accounts'
     | 'cue-accounts'
     | 'ds-bot-accounts'
+    | 'orca-accounts'
     | 'mcp-hub'
     | 'dispatch-mcp'
     | 'mobile-sync'
@@ -203,6 +204,7 @@ export interface BotHubState {
       | 'antigravity-accounts'
       | 'cue-accounts'
       | 'ds-bot-accounts'
+      | 'orca-accounts'
       | 'mcp-hub'
       | 'dispatch-mcp'
       | 'mobile-sync'
@@ -299,6 +301,8 @@ export interface BotHubState {
   ) => Promise<number>
   /** Hydrate full Cue session history (older turns + latest messages) for a Cue bot. */
   hydrateCueBotHistory: (botId: string) => Promise<number>
+  /** Hydrate an Orca bot's Home-chat history so outside messages sync in. */
+  hydrateOrcaBotHistory: (botId: string) => Promise<number>
   /** Pull the latest remote transcript for a bot without disturbing in-flight sends or session switches. */
   refreshBotHistory: (botId: string, opts?: { reason?: HistoryRefreshReason }) => Promise<void>
   /** Inject Grok accessToken (or mark main-captured PKCE session active) in adapter. */
@@ -615,11 +619,12 @@ export const useBotStore = create<BotHubState>()(
               : platformId === 'hermes' ? bridge?.hermes
               : platformId === 'antigravity' ? bridge?.antigravity
               : platformId === 'cue' ? bridge?.cue
-              : platformId === 'ds-bot' ? bridge?.dsBot : undefined
+              : platformId === 'ds-bot' ? bridge?.dsBot
+              : platformId === 'orca' ? bridge?.orca : undefined
             await platformBridge?.clearAuth?.(accountId)
           } finally {
             if (platformId === 'grok') (adapter as { clearAuth?: (id: string) => void })?.clearAuth?.(accountId)
-            if (platformId !== 'hermes' && platformId !== 'ds-bot') {
+            if (platformId !== 'hermes' && platformId !== 'ds-bot' && platformId !== 'orca') {
               await bridge?.webViews?.clearPartition?.(accountId)
             }
           }
@@ -681,6 +686,89 @@ export const useBotStore = create<BotHubState>()(
     }
   }
 
+  const orcaHistoryRequests = new Set<string>()
+
+  /**
+   * Pull an Orca bot's Home-chat transcript (`agent read` in main) and merge
+   * it in, so messages sent from the Orca app sync without a BotArk send.
+   * Guarded against overlap and against running while a send for this bot
+   * is in flight (typing), which could race the reply read-back.
+   */
+  const hydrateOrcaHistoryForBot = async (accountId: string, bot: Bot): Promise<number> => {
+    const bridge = electronBridge()
+    if (!bridge?.orca?.rpc || accountId !== bot.activeAccountId || bot.platformId !== 'orca') return 0
+    if (get().typing[bot.id]) return 0
+    const key = JSON.stringify([bot.id, accountId])
+    if (orcaHistoryRequests.has(key)) return 0
+    orcaHistoryRequests.add(key)
+    const selection = sessionSelections.get(bot.id)
+    const accountIsCurrent = watchAccount(accountId)
+    const before = get().messages[bot.id] ?? []
+    try {
+      const res = await bridge.orca.rpc({ accountId, op: 'getHistory' }).catch(() => null)
+      if (!res?.ok || !res.data || typeof res.data !== 'object') return 0
+      if (!accountIsCurrent() || !isCurrentSession(bot, selection)) return 0
+      const data = res.data as { sessionId?: unknown; messages?: unknown }
+      const resolvedSessionId = trimStr(data.sessionId) || undefined
+      const hydrated = orcaHistory(data, bot.id, accountId)
+      if (!hydrated) return 0
+      if (hydrated.length > 0 || (resolvedSessionId && resolvedSessionId !== bot.activeSessionId)) {
+        historyRefreshCoordinator.markHydrated(
+          resolvedSessionId ? { ...bot, activeSessionId: resolvedSessionId } : bot
+        )
+        set((s) => {
+          const existing = s.messages[bot.id] ?? []
+          const reconciled = reconcileOrcaHistory(hydrated, existing, accountId, resolvedSessionId)
+          const hydratedIds = new Set(reconciled.map((m) => m.id))
+          const existingIds = new Set(existing.map((m) => m.id))
+          // Local copies of turns now present in history (sent from BotArk
+          // with random local ids) would duplicate: match them in order to
+          // newly seen remote occurrences, adopting the real local send time
+          // and clearing any premature no-reply flag, while keeping
+          // in-flight/failed locals untouched.
+          const remoteQueues = new Map<string, number[]>()
+          reconciled.forEach((m, idx) => {
+            if (existingIds.has(m.id)) return
+            const k = `${m.role}:${m.text.trim()}`
+            const queue = remoteQueues.get(k)
+            if (queue) queue.push(idx)
+            else remoteQueues.set(k, [idx])
+          })
+          const adoptedCreatedAt = new Map<number, number>()
+          const dedupedExisting = existing.filter((m) => {
+            if (m.accountId !== accountId || hydratedIds.has(m.id) || m.id.startsWith('orca_')) return true
+            if (m.delivery === 'sending' || m.delivery === 'accepted' || m.delivery === 'failed') return true
+            const k = `${m.role}:${m.text.trim()}`
+            const remoteIdx = remoteQueues.get(k)?.shift()
+            if (remoteIdx === undefined) return true
+            adoptedCreatedAt.set(remoteIdx, m.createdAt)
+            return false
+          })
+          const adjusted = reconciled.map((m, idx) => {
+            const adopted = adoptedCreatedAt.get(idx)
+            if (adopted === undefined) return m
+            return m.role === 'user'
+              ? { ...m, createdAt: adopted, delivery: 'sent' as const, error: undefined }
+              : { ...m, createdAt: adopted }
+          })
+          return {
+            ...(resolvedSessionId && resolvedSessionId !== bot.activeSessionId
+              ? { bots: s.bots.map((b) => b.id === bot.id ? { ...b, activeSessionId: resolvedSessionId } : b) }
+              : {}),
+            accounts: applyAccountLive(s.accounts, accountId, 'online', ['offline', 'error']),
+            messages: {
+              ...s.messages,
+              [bot.id]: mergeHydratedMessages(dedupedExisting, adjusted, before)
+            }
+          }
+        })
+      }
+      return hydrated.length
+    } finally {
+      orcaHistoryRequests.delete(key)
+    }
+  }
+
   const loadBotHistory = async (bot: Bot): Promise<void> => {
     const bridge = electronBridge()
     const accountId = bot.activeAccountId
@@ -739,6 +827,10 @@ export const useBotStore = create<BotHubState>()(
           }
           case 'cue':
             await hydrateCueHistoryForBot(accountId, bot)
+            return
+          case 'orca':
+            if (!bridge.orca?.rpc) return
+            await hydrateOrcaHistoryForBot(accountId, bot)
             return
           case 'dot': {
             if (!bridge.dot?.rpc) return
@@ -805,6 +897,7 @@ export const useBotStore = create<BotHubState>()(
   }
 
   const attempts = createDeliveryAttempts()
+  const orcaDeliveryAborts = new Map<string, Set<AbortController>>()
 
   /** Hand a stored user message to the bot's platform adapter. */
   const deliver = async (botId: string, messageId: string, retry = false) => {
@@ -823,7 +916,23 @@ export const useBotStore = create<BotHubState>()(
     const key = JSON.stringify([botId, messageId])
     const attempt = attempts.begin(key)
     if (!attempt) return
-    const finish = () => attempts.finish(key, attempt)
+    const abortController = bot.platformId === 'orca' ? new AbortController() : undefined
+    if (abortController) {
+      let controllers = orcaDeliveryAborts.get(botId)
+      if (!controllers) {
+        controllers = new Set()
+        orcaDeliveryAborts.set(botId, controllers)
+      }
+      controllers.add(abortController)
+    }
+    const finish = () => {
+      attempts.finish(key, attempt)
+      if (abortController) {
+        const controllers = orcaDeliveryAborts.get(botId)
+        controllers?.delete(abortController)
+        if (controllers?.size === 0) orcaDeliveryAborts.delete(botId)
+      }
+    }
     const accountIsCurrent = watchAccount(message.accountId)
     const isCurrent = () => attempts.isCurrent(key, attempt) && accountIsCurrent() &&
       get().messages[botId]?.some((m) => m.id === messageId && m.accountId === message.accountId)
@@ -863,6 +972,8 @@ export const useBotStore = create<BotHubState>()(
       if (!current || current.delivery === 'sent') return
       if (error instanceof SendTimeoutError) {
         updateMessage(botId, messageId, { delivery: 'no-reply', error: SEND_STILL_PENDING_TEXT })
+      } else if (abortController?.signal.aborted && error instanceof DOMException && error.name === 'AbortError') {
+        updateMessage(botId, messageId, deliveryAfterError(accepted, 'other', '已停止 Orca 运行'))
       } else if (error instanceof AdapterError && error.code === 'no-reply') {
         updateMessage(botId, messageId, deliveryAfterError(accepted, 'no-reply', error.message || NO_REPLY_TEXT))
       } else if (late && !accepted) {
@@ -889,7 +1000,8 @@ export const useBotStore = create<BotHubState>()(
           attachments: message.attachments,
           replyToId: message.replyToId,
           replyQuote: message.replyQuote,
-          onAccepted
+          onAccepted,
+          ...(abortController ? { signal: abortController.signal } : {})
         }),
         SEND_HARD_TIMEOUT_MS,
         (late) => {
@@ -1041,6 +1153,9 @@ export const useBotStore = create<BotHubState>()(
         }
         if (nextBot && nextAcc && (nextAcc.status === 'online' || nextAcc.status === 'busy' || nextAcc.status === 'attention')) {
           void get().refreshBotHistory(nextBot.id, { reason: 'select' })
+        }
+        if (nextBot?.platformId === 'orca' && nextAcc && (nextAcc.status === 'online' || nextAcc.status === 'busy' || nextAcc.status === 'attention')) {
+          void hydrateOrcaHistoryForBot(nextAcc.id, nextBot)
         }
       }
     },
@@ -1688,6 +1803,13 @@ export const useBotStore = create<BotHubState>()(
       const selection = sessionSelections.get(botId)
       get().finishReply(botId)
       setChatActionError(botId)
+      if (bot.platformId === 'orca') {
+        const controllers = orcaDeliveryAborts.get(botId)
+        if (controllers) {
+          orcaDeliveryAborts.delete(botId)
+          for (const controller of controllers) controller.abort()
+        }
+      }
       try {
         await cancelPlatformTurn(bot)
       } catch (error) {
@@ -3109,6 +3231,12 @@ export const useBotStore = create<BotHubState>()(
       return await hydrateCueHistoryForBot(bot.activeAccountId, bot)
     },
 
+    hydrateOrcaBotHistory: async (botId) => {
+      const bot = get().bots.find((b) => b.id === botId)
+      if (!bot || bot.platformId !== 'orca' || !bot.activeAccountId) return 0
+      return await hydrateOrcaHistoryForBot(bot.activeAccountId, bot)
+    },
+
     refreshBotHistory: async (botId, opts) => {
       const state = get()
       const bot = state.bots.find((b) => b.id === botId)
@@ -3220,6 +3348,7 @@ export const useBotStore = create<BotHubState>()(
         await bridge?.gemini?.clearAuth?.('*').catch(() => undefined)
         await bridge?.hermes?.clearAuth?.('*').catch(() => undefined)
         await bridge?.dsBot?.clearAuth?.('*').catch(() => undefined)
+        await bridge?.orca?.clearAuth?.('*').catch(() => undefined)
         await bridge?.muse?.clearProxyPool?.().catch(() => undefined)
         await bridge?.vault?.clearAll?.().catch(() => undefined)
         try {

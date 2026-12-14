@@ -25,6 +25,11 @@ const MAX_MEDIA_CACHE_ENTRIES = 512
 const MAX_MOBILE_IMAGE_BYTES = 6 * 1024 * 1024
 const MAX_MOBILE_VIDEO_BYTES = 8 * 1024 * 1024
 
+/** Version 1 companion clients decode platform IDs as closed enums. */
+export function isDesktopOnlyMobilePlatform(platformId: PlatformId): platformId is 'gemini' | 'orca' {
+  return platformId === 'gemini' || platformId === 'orca'
+}
+
 const resolvedMediaCache = new Map<string, MuseMediaPartView>()
 const pendingMediaResolves = new Set<string>()
 const failedMediaResolves = new Set<string>()
@@ -340,8 +345,7 @@ export function createMobileSnapshotBuilder(): (
     if (accountsRef !== s.accounts) {
       const next: Record<string, MobileSyncedAccount> = {}
       for (const [id, acc] of Object.entries(s.accounts)) {
-        // Version 1 companion clients decode platform IDs as closed enums.
-        if (acc.platformId === 'gemini') continue
+        if (isDesktopOnlyMobilePlatform(acc.platformId)) continue
         next[id] = {
           id: acc.id,
           platformId: acc.platformId,
@@ -359,7 +363,7 @@ export function createMobileSnapshotBuilder(): (
       desktopOnlyBots = new Set<string>()
       botPlatformById = new Map<string, PlatformId>()
       for (const b of s.bots) {
-        if (b.platformId === 'gemini') desktopOnlyBots.add(b.id)
+        if (isDesktopOnlyMobilePlatform(b.platformId)) desktopOnlyBots.add(b.id)
         else botPlatformById.set(b.id, b.platformId)
       }
     }
@@ -368,7 +372,7 @@ export function createMobileSnapshotBuilder(): (
       let same = botsRef === s.bots && botsOut.length > 0
       const nextBots: MobileSyncedBot[] = []
       for (const b of s.bots) {
-        if (b.platformId === 'gemini') continue
+        if (isDesktopOnlyMobilePlatform(b.platformId)) continue
         const botMsgs = s.messages[b.id] ?? []
         const lastMsgAt = botMsgs.length ? botMsgs[botMsgs.length - 1]!.createdAt : b.createdAt
         const cached = botEntryCache.get(b)
