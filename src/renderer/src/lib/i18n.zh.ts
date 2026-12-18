@@ -352,6 +352,7 @@ export const ZH: Record<string, string> = {
   "Delete section": "删除分组",
   "New section": "新建分组",
   "Configure sections": "管理分组",
+  "Drag to reorder": "拖动调整分组顺序",
   "Idle": "空闲",
   "Running": "运行中",
   "Action required": "需要处理",

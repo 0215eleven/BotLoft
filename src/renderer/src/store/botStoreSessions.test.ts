@@ -513,6 +513,46 @@ describe('platform cancellation', () => {
   })
 })
 
+describe('section ordering', () => {
+  const groups = [
+    { id: 'group-a', name: 'A' },
+    { id: 'group-b', name: 'B' },
+    { id: 'group-c', name: 'C' }
+  ]
+  const ids = () => store().groups.map((g) => g.id)
+  let original: typeof groups
+
+  beforeEach(() => {
+    original = store().groups
+    useBotStore.setState({ groups })
+  })
+
+  afterEach(() => {
+    useBotStore.setState({ groups: original })
+    flushWorkspacePersistence()
+  })
+
+  it('moves a section before another section', () => {
+    store().reorderGroup('group-c', 'group-a')
+    expect(ids()).toEqual(['group-c', 'group-a', 'group-b'])
+    store().reorderGroup('group-c', 'group-b')
+    expect(ids()).toEqual(['group-a', 'group-c', 'group-b'])
+  })
+
+  it('moves a section to the end with a null anchor and ignores no-ops', () => {
+    const before = store().groups
+    store().reorderGroup('group-a', 'group-b')
+    expect(ids()).toEqual(['group-a', 'group-b', 'group-c'])
+    expect(store().groups).toBe(before)
+
+    store().reorderGroup('group-a', null)
+    expect(ids()).toEqual(['group-b', 'group-c', 'group-a'])
+    store().reorderGroup('group-a', 'group-a')
+    store().reorderGroup('missing', 'group-b')
+    expect(ids()).toEqual(['group-b', 'group-c', 'group-a'])
+  })
+})
+
 describe('session navigation', () => {
   beforeEach(() => {
     useBotStore.setState({

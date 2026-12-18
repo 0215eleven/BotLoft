@@ -175,6 +175,8 @@ export interface BotHubState {
   /** Create a local sidebar section (Grok-like; not a host API). */
   addGroup: (name?: string) => string
   renameGroup: (groupId: string, name: string) => void
+  /** Local drag-reorder: place `groupId` before `beforeId` (or at the end when `null`). */
+  reorderGroup: (groupId: string, beforeId: string | null) => void
   /** Drop a section; its bots move to another section. Keeps at least one. */
   removeGroup: (groupId: string) => void
   moveBotToGroup: (botId: string, groupId: string) => void
@@ -1199,6 +1201,19 @@ export const useBotStore = create<BotHubState>()(
         groups: state.groups.map((g) => (g.id === groupId ? { ...g, name: next } : g))
       }))
     },
+
+    reorderGroup: (groupId, beforeId) =>
+      set((state) => {
+        if (groupId === beforeId) return state
+        const from = state.groups.findIndex((g) => g.id === groupId)
+        if (from < 0) return state
+        const moved = state.groups[from]
+        const rest = state.groups.filter((g) => g.id !== groupId)
+        const at = beforeId ? rest.findIndex((g) => g.id === beforeId) : rest.length
+        rest.splice(at < 0 ? rest.length : at, 0, moved)
+        if (rest.every((g, i) => g.id === state.groups[i].id)) return state
+        return { groups: rest }
+      }),
 
     removeGroup: (groupId) =>
       set((state) => {
