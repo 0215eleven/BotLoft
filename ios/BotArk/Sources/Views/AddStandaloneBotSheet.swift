@@ -21,11 +21,33 @@ struct AddBotPickerSheet: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
+                        Button {
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                                onOpenScanner()
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "qrcode.viewfinder")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text(String(localized: "Pair Desktop for Native Chat"))
+                                    .font(ArkFont.semibold(13.5))
+                            }
+                            .foregroundStyle(ArkTheme.onInk)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 46)
+                            .background(ArkTheme.ink, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        Text(String(localized: "Scan the desktop QR code to use supported bots in BotArk’s native chat."))
+                            .font(ArkFont.regular(12.5))
+                            .foregroundStyle(.secondary)
+
                         VStack(alignment: .leading, spacing: 4) {
                             Text(String(localized: "Add Standalone Agent"))
                                 .font(ArkFont.bold(20))
                                 .tracking(-0.4)
-                            Text(String(localized: "Runs on this device. Each account has separate storage and does not require the desktop app."))
+                            Text(String(localized: "Web bots open an embedded web session. Hermes connects directly without a webpage."))
                                 .font(ArkFont.regular(12.5))
                                 .foregroundStyle(.secondary)
                         }
@@ -43,25 +65,6 @@ struct AddBotPickerSheet: View {
                             }
                         }
 
-                        Button {
-                            dismiss()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                                onOpenScanner()
-                            }
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "qrcode.viewfinder")
-                                    .font(.system(size: 14, weight: .semibold))
-                                Text(String(localized: "Or scan a code to sync all desktop bots"))
-                                    .font(ArkFont.semibold(13.5))
-                            }
-                            .foregroundStyle(ArkTheme.onInk)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 46)
-                            .background(ArkTheme.ink, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.top, 4)
                     }
                     .padding(18)
                 }

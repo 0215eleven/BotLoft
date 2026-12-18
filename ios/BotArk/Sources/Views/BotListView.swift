@@ -411,7 +411,9 @@ struct BotListView: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
 
-                    Text(cleanPreview(lastMsg?.text) ?? bot.platformId.displayName)
+                    Text(bot.isStandaloneWeb
+                         ? String(localized: "Web Session")
+                         : (cleanPreview(lastMsg?.text) ?? bot.platformId.displayName))
                         .font(ArkFont.regular(11.5))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -495,7 +497,7 @@ struct BotListView: View {
                     } else {
                         Text(
                             bot.isStandaloneWeb
-                                ? String.localizedStringWithFormat(String(localized: "Direct Connection · %@"), URL(string: bot.standaloneUrl ?? "")?.host ?? bot.platformId.displayName)
+                                ? String.localizedStringWithFormat(String(localized: "Web Session · %@"), URL(string: bot.standaloneUrl ?? "")?.host ?? bot.platformId.displayName)
                                 : (cleanPreview(lastMsg?.text) ?? bot.platformId.displayName)
                         )
                             .font(ArkFont.regular(12.5))

@@ -47,88 +47,86 @@ struct RootTabView: View {
         }
     }
 
+    private var showingDetail: Bool {
+        (selectedTab == .chats && activeChatBotId != nil) ||
+        (selectedTab == .rooms && activeRoomId != nil)
+    }
+
+    private func closeChat() {
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+            activeChatBotId = nil
+        }
+    }
+
+    private func closeRoom() {
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+            activeRoomId = nil
+        }
+    }
+
+    @ViewBuilder
+    private var tabContent: some View {
+        switch selectedTab {
+        case .chats:
+            BotListView(
+                store: store,
+                showQRScanner: $showQRScanner,
+                showAddPicker: $showAddPicker,
+                onPickPlatform: handlePickPlatform,
+                onSelectBot: { botId in
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                        activeChatBotId = botId
+                    }
+                }
+            )
+        case .rooms:
+            RoomsView(
+                store: store,
+                onOpenScanner: { showQRScanner = true },
+                onSelectRoom: { roomId in
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                        activeRoomId = roomId
+                    }
+                }
+            )
+        case .approvals:
+            ApprovalsView(store: store)
+        case .sync:
+            SyncSettingsView(store: store, showQRScanner: $showQRScanner, showAddHermes: $showAddHermes)
+        }
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             ArkTheme.canvas.ignoresSafeArea()
 
-            // Main screen content
-            Group {
-                if let chatBotId = activeChatBotId, selectedTab == .chats {
-                    let activeBot = store.snapshot.bots.first { $0.id == chatBotId }
-                    if activeBot?.isStandaloneWeb == true {
-                        StandaloneBotWebView(
-                            store: store,
-                            botId: chatBotId,
-                            onBack: {
-                                withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                                    activeChatBotId = nil
-                                }
-                            }
-                        )
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+            // Keep the source list mounted, so closing a detail returns to the same scroll position and filters.
+            tabContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .allowsHitTesting(!showingDetail)
+                .accessibilityHidden(showingDetail)
+                .opacity(showingDetail ? 0 : 1)
+
+            if let botId = activeChatBotId, selectedTab == .chats {
+                Group {
+                    if store.snapshot.bots.first(where: { $0.id == botId })?.isStandaloneWeb == true {
+                        StandaloneBotWebView(store: store, botId: botId, onBack: closeChat)
                     } else {
-                        ChatView(
-                            store: store,
-                            botId: chatBotId,
-                            onBack: {
-                                withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                                    activeChatBotId = nil
-                                }
-                            }
-                        )
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                    }
-                } else if let roomId = activeRoomId, selectedTab == .rooms {
-                    RoomChatView(
-                        store: store,
-                        roomId: roomId,
-                        onBack: {
-                            withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                                activeRoomId = nil
-                            }
-                        }
-                    )
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-                } else {
-                    switch selectedTab {
-                    case .chats:
-                        BotListView(
-                            store: store,
-                            showQRScanner: $showQRScanner,
-                            showAddPicker: $showAddPicker,
-                            onPickPlatform: handlePickPlatform,
-                            onSelectBot: { botId in
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                                    activeChatBotId = botId
-                                }
-                            }
-                        )
-                    case .rooms:
-                        RoomsView(
-                            store: store,
-                            onOpenScanner: { showQRScanner = true },
-                            onSelectRoom: { roomId in
-                                withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                                    activeRoomId = roomId
-                                }
-                            }
-                        )
-                    case .approvals:
-                        ApprovalsView(store: store)
-                    case .sync:
-                        SyncSettingsView(
-                            store: store,
-                            showQRScanner: $showQRScanner,
-                            showAddHermes: $showAddHermes
-                        )
+                        ChatView(store: store, botId: botId, onBack: closeChat)
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(ArkTheme.canvas.ignoresSafeArea())
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            } else if let roomId = activeRoomId, selectedTab == .rooms {
+                RoomChatView(store: store, roomId: roomId, onBack: closeRoom)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(ArkTheme.canvas.ignoresSafeArea())
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // Signature Floating Obsidian Capsule Dock (auto-hides smoothly in Chat/Web for pure immersion!)
-            if activeChatBotId == nil && activeRoomId == nil {
+            if !showingDetail {
                 floatingDock
                     .padding(.bottom, 10)
                     .transition(.move(edge: .bottom).combined(with: .opacity))

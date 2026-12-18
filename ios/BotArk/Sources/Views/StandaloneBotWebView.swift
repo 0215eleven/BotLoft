@@ -109,21 +109,18 @@ struct StandaloneBotWebView: View {
 
     private var chromeHeader: some View {
         HStack(spacing: 10) {
-            Button {
-                if canGoBack {
-                    backTrigger = UUID()
-                } else {
-                    onBack()
-                }
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 14, weight: .semibold))
+            Button(action: onBack) {
+                Label(String(localized: "Back to Bot List"), systemImage: "chevron.left")
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.primary)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 44, height: 44)
                     .background(ArkTheme.surface, in: Circle())
                     .overlay(Circle().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(String(localized: "Back to Bot List"))
+            .accessibilityAction(.escape) { onBack() }
 
             if let bot {
                 PlatformIconView(platform: bot.platformId, size: 22)
@@ -134,7 +131,7 @@ struct StandaloneBotWebView: View {
                             .font(ArkFont.semibold(14.5))
                             .tracking(-0.2)
                             .lineLimit(1)
-                        Text(String(localized: "Standalone Bot"))
+                        Text(String(localized: "Web Session"))
                             .font(ArkFont.medium(9.5))
                             .foregroundStyle(bot.platformId.brandColor)
                             .padding(.horizontal, 5)
@@ -165,9 +162,9 @@ struct StandaloneBotWebView: View {
             Menu {
                 if canGoBack {
                     Button {
-                        onBack()
+                        backTrigger = UUID()
                     } label: {
-                        Label(String(localized: "Back to Bot List"), systemImage: "square.grid.2x2")
+                        Label(String(localized: "Previous Web Page"), systemImage: "arrow.uturn.backward")
                     }
                 }
                 Button {

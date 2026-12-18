@@ -189,3 +189,10 @@
 "This desktop does not support creating rooms yet. Update BotArk Desktop and reconnect." = "当前电脑端暂不支持新建协作群，请更新 BotArk 电脑端并重新连接。";
 "Turn limit must be between %lld and %lld." = "轮数上限须为 %lld–%lld 轮。";
 "Turn limit: %lld" = "轮数上限：%lld 轮";
+
+"Previous Web Page" = "上一个网页";
+"Web Session" = "网页会话";
+"Web Session · %@" = "网页会话 · %@";
+"Pair Desktop for Native Chat" = "配对电脑，使用原生聊天";
+"Scan the desktop QR code to use supported bots in BotArk’s native chat." = "扫电脑端二维码，在 BotArk 原生聊天里使用受支持的 Agent。";
+"Web bots open an embedded web session. Hermes connects directly without a webpage." = "网页 Agent 会打开内置网页；Hermes 可直接连接，不用打开网页。";

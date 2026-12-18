@@ -189,3 +189,10 @@
 "This desktop does not support creating rooms yet. Update BotArk Desktop and reconnect." = "This desktop does not support creating rooms yet. Update BotArk Desktop and reconnect.";
 "Turn limit must be between %lld and %lld." = "Turn limit must be between %lld and %lld.";
 "Turn limit: %lld" = "Turn limit: %lld";
+
+"Previous Web Page" = "Previous Web Page";
+"Web Session" = "Web Session";
+"Web Session · %@" = "Web Session · %@";
+"Pair Desktop for Native Chat" = "Pair Desktop for Native Chat";
+"Scan the desktop QR code to use supported bots in BotArk’s native chat." = "Scan the desktop QR code to use supported bots in BotArk’s native chat.";
+"Web bots open an embedded web session. Hermes connects directly without a webpage." = "Web bots open an embedded web session. Hermes connects directly without a webpage.";
