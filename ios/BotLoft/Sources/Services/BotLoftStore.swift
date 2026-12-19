@@ -66,8 +66,8 @@ public final class BotLoftStore {
         loadCacheFromDisk()
         #if DEBUG
         if let b64 = ProcessInfo.processInfo.environment["BOTLOFT_TEST_FIXTURE_B64"], let data = Data(base64Encoded: b64) {
-            do { self.snapshot = try JSONDecoder().decode(WorkspaceSnapshot.self, from: data); print("FIXTURE loaded bots=\(snapshot.bots.count)") }
-            catch { print("FIXTURE decode error: \(error)") }
+            do { self.snapshot = try JSONDecoder().decode(WorkspaceSnapshot.self, from: data); try? "loaded \(snapshot.bots.count)".write(toFile: "/tmp/botloft-shots/fixture.txt", atomically: true, encoding: .utf8) }
+            catch { try? "\(error)".write(toFile: "/tmp/botloft-shots/fixture.txt", atomically: true, encoding: .utf8) }
         }
         #endif
         if let desktop = pairedDesktop {
