@@ -25,7 +25,25 @@ struct SyncSettingsView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                sectionLabel(String(localized: "Appearance"))
+                appearanceCard
+                sectionLabel(String(localized: "Sync"))
+                    .padding(.top, 2)
+                obsidianBridgeHeroCard
+                if store.pairedDesktop != nil {
+                    relaySettingsCard
+                }
+                offlineBundleCard
+                footerActions
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 4)
+            .padding(.bottom, 24)
+        }
+        .liquidGlassScrollEdge()
+        .safeAreaInset(edge: .top, spacing: 0) {
             HStack {
                 Text(String(localized: "Settings"))
                     .font(ArkFont.bold(19))
@@ -41,23 +59,6 @@ struct SyncSettingsView: View {
             .padding(.horizontal, 18)
             .padding(.top, 10)
             .padding(.bottom, 12)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    sectionLabel(String(localized: "Appearance"))
-                    appearanceCard
-                    sectionLabel(String(localized: "Sync"))
-                        .padding(.top, 2)
-                    obsidianBridgeHeroCard
-                    if store.pairedDesktop != nil {
-                        relaySettingsCard
-                    }
-                    offlineBundleCard
-                    footerActions
-                }
-                .padding(.horizontal, 18)
-                .padding(.bottom, 88)
-            }
         }
         .background { ArkBackdrop() }
         .onAppear {
