@@ -165,34 +165,48 @@ struct BotListView: View {
 
     private var inlineConnectionChip: some View {
         let dotColor: Color = {
-            switch store.connectionState {
-            case .connected: return ArkTheme.emerald
-            case .connecting: return ArkTheme.amber
-            case .offline, .unpaired: return store.hasStandaloneBots ? ArkTheme.emerald : .gray
+            if store.pairedDesktop != nil {
+                switch store.connectionState {
+                case .connected: return ArkTheme.emerald
+                case .connecting: return ArkTheme.amber
+                case .offline, .unpaired: return store.hasStandaloneBots ? ArkTheme.emerald : .gray
+                }
             }
+            return store.signedInDirectCount > 0 || store.hasStandaloneBots ? ArkTheme.emerald : ArkTheme.accent
         }()
 
         let label: String = {
-            switch store.connectionState {
-            case .connected(let host, _): return host
-            case .connecting: return String(localized: "Connecting")
-            case .offline(let host): return store.hasStandaloneBots ? String(localized: "Standalone") : String.localizedStringWithFormat(String(localized: "%@ · Offline"), host)
-            case .unpaired: return store.hasStandaloneBots ? String(localized: "Standalone") : String(localized: "Not Paired")
+            if store.pairedDesktop != nil {
+                switch store.connectionState {
+                case .connected(let host, _): return host
+                case .connecting: return String(localized: "Connecting")
+                case .offline(let host):
+                    return store.hasStandaloneBots
+                        ? String(localized: "Status.OnDevice", defaultValue: "On-Device")
+                        : String.localizedStringWithFormat(String(localized: "%@ · Offline"), host)
+                case .unpaired:
+                    return String(localized: "Status.OnDevice", defaultValue: "On-Device")
+                }
             }
+            if store.signedInDirectCount > 0 {
+                return String.localizedStringWithFormat(
+                    String(localized: "Status.DirectCount", defaultValue: "Direct · %lld"),
+                    store.signedInDirectCount
+                )
+            }
+            return String(localized: "Status.OnDevice", defaultValue: "On-Device")
         }()
 
         return Button {
             if store.pairedDesktop != nil, !store.connectionState.isBridgeConnected {
                 Task { await store.reconnectDesktop() }
-            } else if store.pairedDesktop == nil {
-                showQRScanner = true
             }
         } label: {
             HStack(spacing: 4) {
                 LivingPulseDot(
                     color: dotColor,
                     size: 6,
-                    animated: store.connectionState.isBridgeConnected
+                    animated: store.signedInDirectCount > 0 || store.connectionState.isBridgeConnected
                 )
                 Text(label)
                     .font(ArkFont.medium(11))
@@ -202,7 +216,7 @@ struct BotListView: View {
             .padding(.leading, 7)
             .padding(.trailing, 10)
             .padding(.vertical, 5)
-            .liquidGlassCapsule(interactive: true)
+            .liquidGlassCapsule(interactive: store.pairedDesktop != nil)
         }
         .buttonStyle(.plain)
     }
@@ -267,10 +281,13 @@ struct BotListView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                // Instant 2x3 Interactive Platform Picker Grid right on Launch!
+                // Instant 2-column Interactive Platform Picker Grid right on Launch!
                 LazyVGrid(columns: onboardingColumns, spacing: 10) {
                     ForEach(PlatformId.pickerOrder) { platform in
-                        PlatformPickerCard(platform: platform) {
+                        PlatformPickerCard(
+                            platform: platform,
+                            isSignedIn: store.isNativeDirectSignedIn(for: platform)
+                        ) {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             onPickPlatform(platform)
                         }
@@ -278,26 +295,6 @@ struct BotListView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 18)
-
-                // Tactile Obsidian secondary pill for Zero-Server Desktop QR Sync
-                Button {
-                    showQRScanner = true
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "qrcode.viewfinder")
-                            .font(.system(size: 14.5, weight: .semibold))
-                        Text(String(localized: "Scan to Sync with Desktop"))
-                            .font(ArkFont.semibold(13.5))
-                    }
-                    .foregroundStyle(ArkTheme.onInk)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 46)
-                    .background(ArkTheme.ink, in: Capsule())
-                    .shadow(color: .black.opacity(0.14), radius: 12, y: 5)
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 18)
-                .padding(.top, 16)
 
                 Text(String(localized: "Direct access · Separate sessions · No relay servers"))
                     .font(ArkFont.mono(10))

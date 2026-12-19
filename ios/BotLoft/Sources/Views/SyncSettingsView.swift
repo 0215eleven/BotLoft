@@ -21,6 +21,7 @@ struct SyncSettingsView: View {
     @State private var showGeminiWebDirectLogin = false
     @State private var showDotDirectLogin = false
     @State private var showMuseDirectLogin = false
+    @State private var showDesktopBridgeSection = false
     @State private var headerBottomY: CGFloat = 0
     private let theme = ThemeStore.shared
 
@@ -37,17 +38,13 @@ struct SyncSettingsView: View {
                 if !store.hiddenBots.isEmpty {
                     hiddenBotsCard
                 }
-                sectionLabel(String(localized: "Sync"))
+                sectionLabel(String(localized: "Settings.DirectAgents.Section", defaultValue: "Direct Agents (On-Device)"))
                     .padding(.top, 2)
-                obsidianBridgeHeroCard
-                harkDirectCard
                 geminiWebDirectCard
                 dotDirectCard
                 museDirectCard
-                if store.pairedDesktop != nil {
-                    relaySettingsCard
-                }
-                offlineBundleCard
+                harkDirectCard
+                desktopBridgeDisclosureCard
                 footerActions
             }
             .padding(.horizontal, 18)
@@ -62,7 +59,7 @@ struct SyncSettingsView: View {
                     .font(ArkFont.bold(19))
                     .tracking(-0.4)
                 Spacer()
-                Text("SELF-HOSTED")
+                Text(store.pairedDesktop == nil ? "ON-DEVICE" : "SELF-HOSTED")
                     .font(ArkFont.mono(10))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 9)
@@ -77,6 +74,9 @@ struct SyncSettingsView: View {
         .background { ArkBackdrop() }
         .onAppear {
             relayDraft = store.pairedDesktop?.relayUrl ?? ""
+            if store.pairedDesktop != nil {
+                showDesktopBridgeSection = true
+            }
         }
         .onChange(of: store.pairedDesktop?.relayUrl) { _, newValue in
             relayDraft = newValue ?? ""
@@ -475,17 +475,19 @@ struct SyncSettingsView: View {
                     Spacer(minLength: 4)
                 }
 
-                Toggle(isOn: $store.preferDirectHark) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(String(localized: "Hark.Direct.PreferToggle", defaultValue: "Always Use Mobile Direct"))
-                            .font(ArkFont.medium(13))
-                            .foregroundStyle(.primary)
-                        Text(String(localized: "Hark.Direct.PreferSubtitle", defaultValue: "Automatically used when your computer is offline. Enable to bypass the desktop bridge even when online."))
-                            .font(ArkFont.regular(11))
-                            .foregroundStyle(.secondary)
+                if store.pairedDesktop != nil {
+                    Toggle(isOn: $store.preferDirectHark) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(String(localized: "Hark.Direct.PreferToggle", defaultValue: "Always Use Mobile Direct"))
+                                .font(ArkFont.medium(13))
+                                .foregroundStyle(.primary)
+                            Text(String(localized: "Hark.Direct.PreferSubtitle", defaultValue: "Automatically used when your computer is offline. Enable to bypass the desktop bridge even when online."))
+                                .font(ArkFont.regular(11))
+                                .foregroundStyle(.secondary)
+                        }
                     }
+                    .tint(PlatformId.hark.brandColor)
                 }
-                .tint(PlatformId.hark.brandColor)
 
                 HStack(spacing: 8) {
                     Button {
@@ -583,17 +585,19 @@ struct SyncSettingsView: View {
                     Spacer(minLength: 4)
                 }
 
-                Toggle(isOn: $store.preferDirectGeminiWeb) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(String(localized: "Hark.Direct.PreferToggle", defaultValue: "Always Use Mobile Direct"))
-                            .font(ArkFont.medium(13))
-                            .foregroundStyle(.primary)
-                        Text(String(localized: "Hark.Direct.PreferSubtitle", defaultValue: "Automatically used when your computer is offline. Enable to bypass the desktop bridge even when online."))
-                            .font(ArkFont.regular(11))
-                            .foregroundStyle(.secondary)
+                if store.pairedDesktop != nil {
+                    Toggle(isOn: $store.preferDirectGeminiWeb) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(String(localized: "Hark.Direct.PreferToggle", defaultValue: "Always Use Mobile Direct"))
+                                .font(ArkFont.medium(13))
+                                .foregroundStyle(.primary)
+                            Text(String(localized: "Hark.Direct.PreferSubtitle", defaultValue: "Automatically used when your computer is offline. Enable to bypass the desktop bridge even when online."))
+                                .font(ArkFont.regular(11))
+                                .foregroundStyle(.secondary)
+                        }
                     }
+                    .tint(PlatformId.geminiWeb.brandColor)
                 }
-                .tint(PlatformId.geminiWeb.brandColor)
 
                 HStack(spacing: 8) {
                     Button {
@@ -691,17 +695,19 @@ struct SyncSettingsView: View {
                     Spacer(minLength: 4)
                 }
 
-                Toggle(isOn: $store.preferDirectDot) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(String(localized: "Hark.Direct.PreferToggle", defaultValue: "Always Use Mobile Direct"))
-                            .font(ArkFont.medium(13))
-                            .foregroundStyle(.primary)
-                        Text(String(localized: "Hark.Direct.PreferSubtitle", defaultValue: "Automatically used when your computer is offline. Enable to bypass the desktop bridge even when online."))
-                            .font(ArkFont.regular(11))
-                            .foregroundStyle(.secondary)
+                if store.pairedDesktop != nil {
+                    Toggle(isOn: $store.preferDirectDot) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(String(localized: "Hark.Direct.PreferToggle", defaultValue: "Always Use Mobile Direct"))
+                                .font(ArkFont.medium(13))
+                                .foregroundStyle(.primary)
+                            Text(String(localized: "Hark.Direct.PreferSubtitle", defaultValue: "Automatically used when your computer is offline. Enable to bypass the desktop bridge even when online."))
+                                .font(ArkFont.regular(11))
+                                .foregroundStyle(.secondary)
+                        }
                     }
+                    .tint(PlatformId.dot.brandColor)
                 }
-                .tint(PlatformId.dot.brandColor)
 
                 HStack(spacing: 8) {
                     Button {
@@ -799,17 +805,19 @@ struct SyncSettingsView: View {
                     Spacer(minLength: 4)
                 }
 
-                Toggle(isOn: $store.preferDirectMuse) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(String(localized: "Hark.Direct.PreferToggle", defaultValue: "Always Use Mobile Direct"))
-                            .font(ArkFont.medium(13))
-                            .foregroundStyle(.primary)
-                        Text(String(localized: "Hark.Direct.PreferSubtitle", defaultValue: "Automatically used when your computer is offline. Enable to bypass the desktop bridge even when online."))
-                            .font(ArkFont.regular(11))
-                            .foregroundStyle(.secondary)
+                if store.pairedDesktop != nil {
+                    Toggle(isOn: $store.preferDirectMuse) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(String(localized: "Hark.Direct.PreferToggle", defaultValue: "Always Use Mobile Direct"))
+                                .font(ArkFont.medium(13))
+                                .foregroundStyle(.primary)
+                            Text(String(localized: "Hark.Direct.PreferSubtitle", defaultValue: "Automatically used when your computer is offline. Enable to bypass the desktop bridge even when online."))
+                                .font(ArkFont.regular(11))
+                                .foregroundStyle(.secondary)
+                        }
                     }
+                    .tint(PlatformId.metaMuse.brandColor)
                 }
-                .tint(PlatformId.metaMuse.brandColor)
 
                 HStack(spacing: 8) {
                     Button {
@@ -850,6 +858,54 @@ struct SyncSettingsView: View {
             }
             .padding(14)
             .liquidGlassCard(cornerRadius: 20)
+        }
+    }
+
+    private var desktopBridgeDisclosureCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                    showDesktopBridgeSection.toggle()
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "desktopcomputer")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(ArkTheme.subtleFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(String(localized: "Settings.DesktopBridge.Title", defaultValue: "Desktop Bridge (Optional)"))
+                            .font(ArkFont.semibold(13.5))
+                            .foregroundStyle(.primary)
+                        Text(
+                            store.pairedDesktop != nil
+                                ? (store.pairedDesktop?.hostName ?? "")
+                                : String(localized: "Settings.DesktopBridge.Subtitle", defaultValue: "Not required. Expand only if you want to pair with BotLoft Desktop.")
+                        )
+                        .font(ArkFont.regular(11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: showDesktopBridgeSection ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .liquidGlassCard(cornerRadius: 18)
+            }
+            .buttonStyle(.plain)
+
+            if showDesktopBridgeSection {
+                obsidianBridgeHeroCard
+                if store.pairedDesktop != nil {
+                    relaySettingsCard
+                }
+                offlineBundleCard
+            }
         }
     }
 

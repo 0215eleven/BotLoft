@@ -364,3 +364,24 @@
 "Muse.Direct.ExpiredBannerTitle" = "Meta Muse Sign-In Expired";
 "Muse.Direct.ExpiredBannerSubtitle" = "Sign in again to keep chatting while your computer is offline.";
 "Muse.Direct.SessionsSection" = "Muse Sessions";
+
+/* Mobile-First Standalone & On-Device Rooms */
+"Platform.Tag.NativeDirect" = "Native Direct";
+"Platform.Tag.WebSession" = "Web Session";
+"Platform.Tag.SignedIn" = "Signed In";
+"Status.OnDevice" = "On-Device";
+"Status.DirectCount" = "Direct · %lld";
+"AddAgent.Sheet.Title" = "Add AI Agent";
+"AddAgent.Sheet.Subtitle" = "Native Direct connects straight from this iPhone. Other platforms open an isolated in-app session.";
+"Settings.DirectAgents.Section" = "Direct Agents (On-Device)";
+"Settings.DesktopBridge.Title" = "Desktop Bridge (Optional)";
+"Settings.DesktopBridge.Subtitle" = "Not required. Expand only if you want to pair with BotLoft Desktop.";
+"Rooms.Empty.OnDeviceSubtitle" = "Create a group chat with your signed-in AI agents right on this iPhone.";
+"Room.Local.NeedTwoDirectAgents" = "Sign in to at least two native direct agents (Gemini, Dot, Muse, or Hark) to create an on-device room.";
+"Room.Local.HeaderDirect" = "Direct · %lld members";
+"Room.Local.SignInPrompt" = "Sign in to room agents in Settings";
+"Room.Local.Delete" = "Delete Room";
+"Room.Local.ClearMessages" = "Clear Chat History";
+"Room.Local.UnsupportedPlatform" = "%@ does not support on-device direct chat yet.";
+"Room.Local.NotSignedIn" = "Sign in to %@ in Settings to use it in on-device rooms.";
+"Room.Local.EmptyReply" = "%@ returned an empty reply.";
