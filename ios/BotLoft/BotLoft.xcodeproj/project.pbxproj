@@ -37,6 +37,7 @@
 		A7B1C2D3E4F5061728394A05 /* UIKitRoomCollectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B1C2D3E4F5061728394A06 /* UIKitRoomCollectionView.swift */; };
 		A7B1C2D3E4F5061728394A07 /* LiquidGlassChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B1C2D3E4F5061728394A08 /* LiquidGlassChrome.swift */; };
 		B8C2D3E4F5A6071829304B11 /* ThemeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8C2D3E4F5A6071829304B12 /* ThemeStore.swift */; };
+		B8C2D3E4F5A6071829304C21 /* SidebarDrawer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8C2D3E4F5A6071829304C22 /* SidebarDrawer.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -85,6 +86,7 @@
 		A7B1C2D3E4F5061728394A06 /* UIKitRoomCollectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIKitRoomCollectionView.swift; sourceTree = "<group>"; };
 		A7B1C2D3E4F5061728394A08 /* LiquidGlassChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiquidGlassChrome.swift; sourceTree = "<group>"; };
 		B8C2D3E4F5A6071829304B12 /* ThemeStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeStore.swift; sourceTree = "<group>"; };
+		B8C2D3E4F5A6071829304C22 /* SidebarDrawer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarDrawer.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -138,6 +140,7 @@
 				A7B1C2D3E4F5061728394A06 /* UIKitRoomCollectionView.swift */,
 				A7B1C2D3E4F5061728394A08 /* LiquidGlassChrome.swift */,
 				B8C2D3E4F5A6071829304B12 /* ThemeStore.swift */,
+				B8C2D3E4F5A6071829304C22 /* SidebarDrawer.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -306,6 +309,7 @@
 				A7B1C2D3E4F5061728394A05 /* UIKitRoomCollectionView.swift in Sources */,
 				A7B1C2D3E4F5061728394A07 /* LiquidGlassChrome.swift in Sources */,
 				B8C2D3E4F5A6071829304B11 /* ThemeStore.swift in Sources */,
+				B8C2D3E4F5A6071829304C21 /* SidebarDrawer.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

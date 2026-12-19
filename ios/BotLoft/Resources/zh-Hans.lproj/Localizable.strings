@@ -227,3 +227,7 @@
 "Tab.Rooms" = "群聊";
 "Tab.Approvals" = "审批";
 "Tab.Settings" = "设置";
+"Drawer.Open" = "打开列表";
+"Drawer.Close" = "关闭侧栏";
+"Drawer.AddAgent" = "添加智能体";
+"Drawer.NewRoom" = "新建群聊";

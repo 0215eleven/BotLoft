@@ -6,6 +6,10 @@ struct BotListView: View {
     @Binding var showAddPicker: Bool
     let onPickPlatform: (PlatformId) -> Void
     let onSelectBot: (String) -> Void
+    /// Inside the side drawer: no own backdrop / top bar (the drawer supplies them).
+    var embedded: Bool = false
+    /// Conversation currently shown in the chat card, highlighted in the drawer list.
+    var selectedBotId: String? = nil
 
     @State private var selectedPlatform: PlatformId? = nil
     @State private var glowBreath = false
@@ -29,7 +33,9 @@ struct BotListView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            ArkBackdrop()
+            if !embedded {
+                ArkBackdrop()
+            }
 
             Group {
                 if store.snapshot.bots.isEmpty {
@@ -40,7 +46,9 @@ struct BotListView: View {
             }
             .liquidGlassScrollEdge()
             .safeAreaInset(edge: .top, spacing: 0) {
-                topBar
+                if !embedded {
+                    topBar
+                }
             }
         }
     }
@@ -486,6 +494,11 @@ struct BotListView: View {
         }
         .padding(.horizontal, 13)
         .padding(.vertical, 11)
+        .background {
+            if bot.id == selectedBotId {
+                ArkTheme.accent.opacity(0.12)
+            }
+        }
         .contentShape(Rectangle())
     }
 
