@@ -2,6 +2,7 @@ import { DISPLAY_LOCALE_CHANNEL, isDisplayLocale } from '@shared/displayLocale'
 import { DISPATCH_MCP_CHANNEL } from '@shared/dispatchMcp'
 import type { GeminiEvent } from '@shared/gemini'
 import { SETTINGS_MENU_CHANNEL } from '@shared/settingsMenu'
+import { CODEX_PREVIEW_CHANNEL } from '@shared/codexPreview'
 import { WORKSPACE_CHANNEL } from '@shared/workspace'
 import { contextBridge, ipcRenderer } from 'electron'
 import type { BotHubBridge } from '@shared/bridge'
@@ -38,6 +39,7 @@ import {
 } from '@shared/mobileSync'
 
 const bridge: BotHubBridge = {
+  codexPreview: { previewProject: () => ipcRenderer.invoke(CODEX_PREVIEW_CHANNEL) },
   platform: process.platform,
   setDisplayLocale: (locale) => {
     if (isDisplayLocale(locale)) ipcRenderer.send(DISPLAY_LOCALE_CHANNEL, locale)
