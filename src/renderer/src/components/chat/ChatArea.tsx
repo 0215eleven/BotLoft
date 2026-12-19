@@ -43,11 +43,8 @@ const PLATFORM_LOGIN_LABELS: Record<PlatformId, string> = {
   dot: '使用 ChatGPT Dot 登录',
   gemini: '配置 Gemini API Key 连接',
   'gemini-web': '登录 Gemini 网页版',
-  hermes: '配置 Hermes 连接',
   antigravity: '使用 Antigravity 登录',
-  cue: '使用 Cue 登录',
-  'ds-bot': '配置 DS Bot 连接',
-  orca: '配置 Orca 连接'
+  cue: '使用 Cue 登录'
 }
 
 function ConversationIntro({
@@ -108,7 +105,7 @@ function ConversationIntro({
 
 export function ChatArea() {
   const bot = useBotStore((s) => s.bots.find((b) => b.id === s.selectedBotId))
-  const sessionError = useBotStore((s) => s.selectedBotId ? s.hermesSessionErrors[s.selectedBotId] : undefined)
+  const sessionError = undefined
   const chatActionError = useBotStore((s) => s.selectedBotId ? s.chatActionErrors[s.selectedBotId] : undefined)
   const accounts = useBotStore(useShallow((s) => bot ? getBotAccounts(bot, s.accounts) : NO_ACCOUNTS))
   const messages = useBotStore((s) => (s.selectedBotId ? s.messages[s.selectedBotId] : undefined) ?? NO_MESSAGES)
@@ -146,7 +143,7 @@ export function ChatArea() {
     [botId, retryMessage]
   )
   const onCancel = useCallback(() => {
-    if (botId) void cancelGeneration(botId).catch((error: unknown) => console.error('[bothub] Could not stop generation', error))
+    if (botId) void cancelGeneration(botId).catch((error: unknown) => console.error('[botloft] Could not stop generation', error))
   }, [botId, cancelGeneration])
   const onConnect = useCallback((accountId: string) => void connectAccount(accountId), [connectAccount])
   const onMuseLogin = useCallback((accountId: string) => void openMuseLogin(accountId), [openMuseLogin])
@@ -196,21 +193,12 @@ export function ChatArea() {
       case 'gemini':
         useBotStore.getState().setSettingsOpen(true, 'gemini-accounts')
         return
-      case 'hermes':
-        useBotStore.getState().setSettingsOpen(true, 'hermes-accounts')
-        return
       case 'antigravity':
         return onAntigravityLogin(activeAccount.id)
       case 'gemini-web':
         return useBotStore.getState().openGeminiWebLogin(activeAccount.id)
       case 'cue':
         return onCueLogin(activeAccount.id)
-      case 'ds-bot':
-        useBotStore.getState().setSettingsOpen(true, 'ds-bot-accounts')
-        return
-      case 'orca':
-        useBotStore.getState().setSettingsOpen(true, 'orca-accounts')
-        return
     }
   }
 

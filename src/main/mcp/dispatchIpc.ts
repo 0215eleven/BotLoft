@@ -1,5 +1,3 @@
-import type { ChildProcessByStdio } from 'node:child_process'
-import type { Readable } from 'node:stream'
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import {
   DISPATCH_MCP_CHANNEL,
@@ -8,7 +6,6 @@ import {
   type DispatchMcpStateView
 } from '@shared/dispatchMcp'
 import { nativeDisplayCopy } from '../nativeDisplayCopy'
-import { startCloudflaredQuickTunnel } from './cloudflaredTunnel'
 import { listGrokAgentsForAccounts, runDelegatedGrokTask } from './dispatchGrok'
 import {
   generateDispatchToken,
@@ -22,7 +19,6 @@ const DEFAULT_IDLE_TIMEOUT_MS = 15 * 60 * 1000
 
 interface ActiveConnector {
   server: RunningDispatchServer
-  tunnel: ChildProcessByStdio<null, Readable, Readable> | null
   mcpUrl: string
   expiresAt: number
   idleTimer: ReturnType<typeof setTimeout> | null
@@ -34,7 +30,7 @@ let sessionToken: string | undefined
 let active: ActiveConnector | undefined
 let pendingStart: Promise<DispatchMcpStateView> | undefined
 let currentOwner: (() => BrowserWindow | null) | null = null
-let tunnelEnabled = true
+let confirmStartEnabled = true
 let idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS
 let registered = false
 
@@ -93,7 +89,7 @@ function stateView(opts: { includeToken?: boolean; error?: string } = {}): Dispa
   }
 }
 
-async function confirmPublicTunnel(owner: BrowserWindow, agentCount: number): Promise<boolean> {
+async function confirmConnectorStart(owner: BrowserWindow, agentCount: number): Promise<boolean> {
   const idleMinutes = Math.max(1, Math.round(idleTimeoutMs / 60_000))
   const choice = await dialog.showMessageBox(owner, {
     type: 'question',
@@ -103,8 +99,8 @@ async function confirmPublicTunnel(owner: BrowserWindow, agentCount: number): Pr
     ),
     detail:
       nativeDisplayCopy(
-        '开启后将通过临时 HTTPS 隧道（trycloudflare.com）发布一个专用 MCP 连接器，供你在 ChatGPT / Dot 私聊中把任务委派给已授权的 {0} 个 Grok Bot 智能体。\n\n',
-        'This publishes a dedicated MCP connector through a temporary HTTPS tunnel (trycloudflare.com) so you can delegate tasks from a ChatGPT / Dot private chat to your {0} allowed Grok Bot agents.\n\n',
+        '开启后将在本机 127.0.0.1 启动专用 MCP 连接器，供你在本地或通过自建 HTTPS 反向代理把任务委派给已授权的 {0} 个 Grok Bot 智能体。\n\n',
+        'This starts a dedicated local MCP connector on 127.0.0.1 so you can delegate tasks locally or through your own HTTPS reverse proxy to your {0} allowed Grok Bot agents.\n\n',
         [agentCount]
       ) +
       nativeDisplayCopy(
@@ -175,8 +171,8 @@ async function startConnectorInternal(owner: BrowserWindow): Promise<DispatchMcp
     return stateView({ includeToken: true })
   }
 
-  if (tunnelEnabled) {
-    const approved = await confirmPublicTunnel(owner, cfg.allowedTargets.length)
+  if (confirmStartEnabled) {
+    const approved = await confirmConnectorStart(owner, cfg.allowedTargets.length)
     if (!approved) {
       return stateView({
         error: nativeDisplayCopy('已取消开启跨平台调度连接器。', 'Connector setup was canceled.')
@@ -195,30 +191,13 @@ async function startConnectorInternal(owner: BrowserWindow): Promise<DispatchMcp
     onActivity: touchConnector
   })
 
-  let tunnel: ChildProcessByStdio<null, Readable, Readable> | null = null
-  let mcpUrl = server.mcpUrl
-  if (tunnelEnabled) {
-    try {
-      const handle = await startCloudflaredQuickTunnel(server.localUrl)
-      tunnel = handle.proc
-      mcpUrl = `${handle.publicUrl}/mcp`
-    } catch (error) {
-      await server.close()
-      return stateView({ error: error instanceof Error ? error.message : String(error) })
-    }
-  }
-
   const connector: ActiveConnector = {
     server,
-    tunnel,
-    mcpUrl,
+    mcpUrl: server.mcpUrl,
     expiresAt: Date.now() + idleTimeoutMs,
     idleTimer: null
   }
   active = connector
-  tunnel?.once('exit', () => {
-    if (active === connector) void stopDispatchConnector()
-  })
   touchConnector()
   return stateView({ includeToken: true })
 }
@@ -228,11 +207,6 @@ export async function stopDispatchConnector(): Promise<void> {
   active = undefined
   if (!connector) return
   if (connector.idleTimer) clearTimeout(connector.idleTimer)
-  try {
-    connector.tunnel?.kill()
-  } catch {
-    /* ignore */
-  }
   await connector.server.close()
 }
 
@@ -293,7 +267,7 @@ export function registerDispatchMcpIpc(owner: () => BrowserWindow | null): void 
 
 /** Test hooks */
 export function setDispatchTunnelEnabled(enabled: boolean): void {
-  tunnelEnabled = enabled
+  confirmStartEnabled = enabled
 }
 
 export function setDispatchIdleTimeoutMs(ms: number): void {

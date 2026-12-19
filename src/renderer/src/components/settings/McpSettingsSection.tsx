@@ -1,5 +1,4 @@
 import { desktopCopy, desktopNotice, useDesktopLocale } from '@/lib/desktopCopy'
-import { dsBotServer } from '@shared/dsBotMcp'
 import { createMutex } from '@shared/proxyPool'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -215,10 +214,6 @@ function McpScopeSettings({
   const [keepSecrets, setKeepSecrets] = useState(true)
   const [formError, setFormError] = useState<string>()
 
-  const [dsBotOpen, setDsBotOpen] = useState(false)
-  const [dsBotToken, setDsBotToken] = useState('')
-  const [dsBotEndpoint, setDsBotEndpoint] = useState('8797')
-
   // JSON Paste Dialog state
   const [pasteOpen, setPasteOpen] = useState(false)
   const [rawJson, setRawJson] = useState('')
@@ -304,25 +299,6 @@ function McpScopeSettings({
   const rowKey = (server: WorkspaceServerView) => `${ownerFor(server)}:${server.name}`
   const canUseRow = (server: WorkspaceServerView) =>
     isCurrentScope() && !rowActionsDisabled && view?.servers.includes(server)
-  const existingDsBot = view?.servers.find((server) => server.name === 'ds-bot' && ownerFor(server) === scopeType)
-
-  async function connectDsBot() {
-    try {
-      const server = dsBotServer(dsBotEndpoint, dsBotToken, scopeType)
-      setFormError(undefined)
-      await runManage({ op: 'upsert', server, autoStart: true }, (next) => {
-        const connected = next.servers.find((item) => item.name === server.name && ownerFor(item) === scopeType)
-        if (!connected?.running) {
-          setFormError(connected?.lastError || L('DS Bot 连接失败', 'Could not connect to DS Bot'))
-          return
-        }
-        setDsBotToken('')
-        setDsBotOpen(false)
-      }, setFormError)
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : String(err))
-    }
-  }
 
   const openCreate = () => {
     if (!isCurrentScope()) return
@@ -482,13 +458,6 @@ function McpScopeSettings({
             <ClipboardPaste className="size-3.5" />
             {L('粘贴 JSON', 'Paste JSON')}
           </Button>
-          <Button size="sm" variant="secondary" disabled={rowActionsDisabled} onClick={() => {
-            if (existingDsBot) return openEdit(existingDsBot)
-            setDsBotEndpoint('8797')
-            setFormError(undefined)
-            setError(undefined)
-            setDsBotOpen(true)
-          }}>DS Bot</Button>
           <Button size="sm" variant="primary" disabled={busy || loading} onClick={openCreate}>
             <Plus className="size-3.5" />
             {L('添加服务', 'Add Server')}
@@ -824,35 +793,6 @@ function McpScopeSettings({
         )}
       </div>
 
-      <Dialog open={dsBotOpen} onOpenChange={(next) => {
-        if (busy) return
-        setDsBotOpen(next)
-        if (!next) setDsBotToken('')
-      }} title={L('连接 DS Bot 团队', 'Connect a DS Bot team')}
-        footer={<Button variant="primary" disabled={busy || !dsBotEndpoint.trim() || !dsBotToken.trim()} onClick={() => void connectDsBot()}>
-          {L('保存并连接', 'Save and connect')}
-        </Button>}>
-        <div className="flex flex-col gap-3">
-          <p className="text-[13px] text-ink-secondary">{L(
-            '支持本机端口（如 8797）或远程 DS Bot MCP 地址（如 https://ds-bot.example.com/mcp 或 192.168.1.10:8797）。在 DS Bot 的「设置 → MCP 访问」创建 BotLoft 客户端并填入令牌即可接入；远程连接建议走 HTTPS / Tailscale / SSH 隧道。',
-            'Enter a local port (e.g. 8797) or a remote DS Bot MCP URL (e.g. https://ds-bot.example.com/mcp or 192.168.1.10:8797). Create a BotLoft client in DS Bot MCP settings and paste its token; prefer HTTPS, Tailscale, or an SSH tunnel for remote access.'
-          )}</p>
-          <Field htmlFor="ds-bot-endpoint" label={L('服务地址或本机端口', 'Endpoint URL or local port')}>
-            <TextInput
-              id="ds-bot-endpoint"
-              type="text"
-              autoComplete="off"
-              placeholder="8797 / https://ds-bot.example.com/mcp"
-              value={dsBotEndpoint}
-              onChange={(e) => setDsBotEndpoint(e.target.value)}
-            />
-          </Field>
-          <Field htmlFor="ds-bot-token" label={L('客户端令牌', 'Client token')}>
-            <TextInput id="ds-bot-token" type="password" autoComplete="off" value={dsBotToken} onChange={(e) => setDsBotToken(e.target.value)} />
-          </Field>
-          {(formError || error) && <p role="alert" className="text-[12px] text-status-error">{desktopNotice(formError || error)}</p>}
-        </div>
-      </Dialog>
       {/* Add / Edit Server Dialog */}
       <Dialog
         open={formOpen}

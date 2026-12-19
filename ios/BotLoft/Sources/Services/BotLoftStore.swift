@@ -22,12 +22,24 @@ public struct PendingApprovalItem: Identifiable, Equatable {
     public let approval: SyncedApproval
 }
 
+/// Serializes workspace cache JSON encoding and atomic file writes off the main actor.
+private actor DiskCacheWriter {
+    func write(_ snapshot: WorkspaceSnapshot, to url: URL) {
+        if let data = try? JSONEncoder().encode(snapshot) {
+            try? data.write(to: url, options: [.atomic, .completeFileProtection])
+        }
+    }
+
+    func remove(at url: URL) {
+        try? FileManager.default.removeItem(at: url)
+    }
+}
+
 @Observable
 @MainActor
 public final class BotLoftStore {
     public var snapshot: WorkspaceSnapshot = .empty
     public var pairedDesktop: PairedDesktopInfo?
-    public var directHermesCredentials: [DirectHermesCredential] = []
     public var connectionState: BridgeConnectionState = .unpaired
     public var typingByBotId: [String: Bool] = [:]
     public var desktopCapabilities: Set<String> = []
@@ -35,10 +47,12 @@ public final class BotLoftStore {
     public var pairingBusy = false
 
     private let bridge = DesktopBridgeClient()
-    private let directHermes = DirectHermesClient()
+    private let cacheWriter = DiskCacheWriter()
     private var reconnectTask: Task<Void, Never>?
     private var reconnectAttempt: Int = 0
-    private var activeDirectTasks: [String: Task<Void, Never>] = [:]
+    private var cacheSaveTask: Task<Void, Never>?
+    private var pendingDeltas: [String: SyncedMessage] = [:]
+    private var deltaFlushTask: Task<Void, Never>?
 
     private static var cacheUrl: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -49,7 +63,6 @@ public final class BotLoftStore {
 
     public init() {
         self.pairedDesktop = KeychainStore.loadPairedDesktop()
-        self.directHermesCredentials = KeychainStore.loadDirectHermesCredentials()
         loadCacheFromDisk()
         if let desktop = pairedDesktop {
             connectionState = .offline(hostName: desktop.hostName)
@@ -76,27 +89,18 @@ public final class BotLoftStore {
     public func status(for bot: SyncedBot) -> ConnectionStatus {
         if bot.isStandaloneWeb { return .online }
         if let acc = snapshot.accounts[bot.activeAccountId] {
-            if !connectionState.isBridgeConnected && bot.platformId == .hermes && directCredential(for: bot) != nil {
-                return .online
-            }
             return acc.status
         }
-        return directCredential(for: bot) != nil ? .online : .offline
+        return .offline
     }
 
     public var hasStandaloneBots: Bool {
-        !directHermesCredentials.isEmpty || snapshot.bots.contains(where: \.isStandaloneWeb)
-    }
-
-    public func directCredential(for bot: SyncedBot) -> DirectHermesCredential? {
-        guard bot.platformId == .hermes else { return nil }
-        return directHermesCredentials.first { $0.accountId == bot.activeAccountId || $0.botId == bot.id }
+        snapshot.bots.contains(where: \.isStandaloneWeb)
     }
 
     public func canSend(to bot: SyncedBot) -> Bool {
         if bot.isStandaloneWeb { return true }
-        if connectionState.isBridgeConnected { return true }
-        return directCredential(for: bot) != nil
+        return connectionState.isBridgeConnected
     }
 
     public func transportSummary(for bot: SyncedBot) -> String {
@@ -104,15 +108,15 @@ public final class BotLoftStore {
             return String(localized: "Direct Connection from This Device")
         }
         if case .connected(let hostName, _) = connectionState {
+            if pairedDesktop?.isRelayActive == true {
+                return String.localizedStringWithFormat(String(localized: "Connected via HTTPS Relay · %@"), hostName)
+            }
             return String.localizedStringWithFormat(String(localized: "Connected through %@"), hostName)
-        }
-        if directCredential(for: bot) != nil {
-            return String(localized: "Standalone Hermes")
         }
         return String(localized: "Offline read-only cache. Reconnects when the desktop is reachable.")
     }
 
-    // MARK: - Zero-Server QR Pairing
+    // MARK: - QR Pairing & Desktop Reconnection (LAN + Self-Hosted HTTPS Relay)
 
     public func pair(withUri rawUri: String) async {
         guard let payload = PairingPayload.parse(rawUri) else {
@@ -124,13 +128,10 @@ public final class BotLoftStore {
         defer { pairingBusy = false }
 
         do {
-            let (info, initialSnapshot, directCreds) = try await bridge.pair(payload: payload)
+            let (info, initialSnapshot) = try await bridge.pair(payload: payload)
             self.pairedDesktop = info
             self.desktopCapabilities = Set(info.serverCapabilities ?? [])
             KeychainStore.savePairedDesktop(info)
-            if !directCreds.isEmpty {
-                mergeDirectHermesCredentials(directCreds)
-            }
             applySnapshot(initialSnapshot)
             connectionState = .connected(hostName: info.hostName, activeHost: info.activeHost)
             openLiveSocket(for: info)
@@ -142,6 +143,24 @@ public final class BotLoftStore {
         }
     }
 
+    public func updateRelayUrl(_ rawUrl: String?) async throws {
+        guard var desktop = pairedDesktop else { return }
+        let trimmed = rawUrl?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if trimmed.isEmpty {
+            desktop.relayUrl = nil
+        } else {
+            guard let normalized = PairingPayload.normalizeRelayUrl(trimmed) else {
+                throw DesktopBridgeError.serverError(
+                    String(localized: "Relay URL must start with https:// (without query or credentials).")
+                )
+            }
+            desktop.relayUrl = normalized
+        }
+        self.pairedDesktop = desktop
+        KeychainStore.savePairedDesktop(desktop)
+        await reconnectDesktop()
+    }
+
     public func reconnectDesktop() async {
         guard var desktop = pairedDesktop else {
             connectionState = .unpaired
@@ -150,12 +169,15 @@ public final class BotLoftStore {
         connectionState = .connecting
         lastError = nil
 
-        var hostsToTry = [desktop.activeHost]
+        var hostsToTry: [String] = []
+        if !desktop.isRelayActive && !desktop.activeHost.isEmpty {
+            hostsToTry.append(desktop.activeHost)
+        }
         for h in desktop.candidateHosts where !hostsToTry.contains(h) {
             hostsToTry.append(h)
         }
 
-        if let best = await bridge.probeBestHost(hosts: hostsToTry, port: desktop.port) {
+        if let best = await bridge.probeBestHost(hosts: hostsToTry, port: desktop.port, relayUrl: desktop.relayUrl) {
             desktop.activeHost = best
             self.pairedDesktop = desktop
             KeychainStore.savePairedDesktop(desktop)
@@ -193,12 +215,21 @@ public final class BotLoftStore {
 
     public func wipeAllLocalData() {
         unpairDesktop()
-        KeychainStore.clearDirectHermesCredentials()
-        directHermesCredentials = []
+        KeychainStore.clearLegacyDirectHermesCredentials()
+        cacheSaveTask?.cancel()
+        cacheSaveTask = nil
+        deltaFlushTask?.cancel()
+        deltaFlushTask = nil
+        pendingDeltas.removeAll()
+        RenderCache.shared.clearAll()
         snapshot = .empty
         typingByBotId = [:]
         desktopCapabilities = []
-        try? FileManager.default.removeItem(at: Self.cacheUrl)
+        let url = Self.cacheUrl
+        let writer = cacheWriter
+        Task.detached(priority: .utility) {
+            await writer.remove(at: url)
+        }
     }
 
     // MARK: - Encrypted AirDrop Offline Bundle Import (.botloft-sync)
@@ -210,64 +241,11 @@ public final class BotLoftStore {
         }
         let plainData = try SyncCrypto.decryptAesGcmCombined(outer.payload, keyBase64Url: transferKey)
         let inner = try JSONDecoder().decode(OfflineSyncInnerPayload.self, from: plainData)
-        if let creds = inner.directCredentials, !creds.isEmpty {
-            mergeDirectHermesCredentials(creds)
-        }
         applySnapshot(inner.snapshot)
         lastError = nil
     }
 
-    // MARK: - Standalone Add Hermes Server (No Computer Needed)
-
-    public func addStandaloneHermes(name: String, baseUrl: String, apiKey: String?, model: String?) async throws {
-        let normalizedUrl = DirectHermesClient.normalizeBaseUrl(baseUrl)
-        let (_, defaultModel) = try await directHermes.probe(baseUrl: normalizedUrl, apiKey: apiKey)
-        let finalModel = (model?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) ? model!.trimmingCharacters(in: .whitespacesAndNewlines) : defaultModel
-
-        let accountId = "acc_ios_hermes_\(UUID().uuidString.prefix(8).lowercased())"
-        let botId = "bot_ios_hermes_\(UUID().uuidString.prefix(8).lowercased())"
-        let displayName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Hermes" : name.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        let cred = DirectHermesCredential(
-            accountId: accountId,
-            botId: botId,
-            botName: displayName,
-            baseUrl: normalizedUrl,
-            apiKey: apiKey?.trimmingCharacters(in: .whitespacesAndNewlines),
-            model: finalModel,
-            displayName: displayName
-        )
-        mergeDirectHermesCredentials([cred])
-
-        let groupId: String
-        if let firstGroup = snapshot.groups.first {
-            groupId = firstGroup.id
-        } else {
-            groupId = SyncedGroup.standaloneDefault.id
-            snapshot.groups.append(.standaloneDefault)
-        }
-        snapshot.accounts[accountId] = SyncedAccount(
-            id: accountId,
-            platformId: .hermes,
-            displayName: displayName,
-            handle: normalizedUrl,
-            status: .online
-        )
-        snapshot.bots.insert(
-            SyncedBot(
-                id: botId,
-                platformId: .hermes,
-                name: displayName,
-                avatarShape: "clover",
-                avatarColor: "green",
-                groupId: groupId,
-                activeAccountId: accountId
-            ),
-            at: 0
-        )
-        snapshot.messages[botId] = []
-        saveCacheToDisk()
-    }
+    // MARK: - Standalone Web Bots (No Computer Needed)
 
     @discardableResult
     public func addStandaloneWebBot(platformId: PlatformId, name: String, customUrl: String? = nil) -> SyncedBot {
@@ -319,12 +297,10 @@ public final class BotLoftStore {
         snapshot.bots.removeAll { $0.id == botId }
         snapshot.accounts.removeValue(forKey: removed.activeAccountId)
         snapshot.messages.removeValue(forKey: botId)
-        directHermesCredentials.removeAll { $0.botId == botId || $0.accountId == removed.activeAccountId }
-        KeychainStore.saveDirectHermesCredentials(directHermesCredentials)
         saveCacheToDisk()
     }
 
-    // MARK: - Messaging & Approvals (Dual-Mode: Desktop Bridge or Direct Hermes)
+    // MARK: - Messaging & Approvals (Desktop Bridge via LAN or HTTPS Relay)
 
     public func sendMessage(
         to bot: SyncedBot,
@@ -389,80 +365,11 @@ public final class BotLoftStore {
             return
         }
 
-        // Path 2: Standalone Direct Hermes SSE (computer asleep / away!)
-        if let cred = directCredential(for: bot) {
-            markMessageDelivery(botId: bot.id, messageId: clientMsgId, delivery: "sent", error: nil)
-            typingByBotId[bot.id] = true
-            activeDirectTasks[bot.id]?.cancel()
-            activeDirectTasks[bot.id] = Task {
-                do {
-                    let result = try await directHermes.streamChat(
-                        credential: cred,
-                        botId: bot.id,
-                        sessionId: bot.activeSessionId,
-                        text: trimmed,
-                        onDelta: { [weak self] msgId, partialText, tools, sid in
-                            Task { @MainActor in
-                                guard let self else { return }
-                                if let sid, let idx = self.snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
-                                    self.snapshot.bots[idx].activeSessionId = sid
-                                }
-                                self.appendOrUpdateMessage(
-                                    botId: bot.id,
-                                    message: SyncedMessage(
-                                        id: msgId,
-                                        botId: bot.id,
-                                        accountId: bot.activeAccountId,
-                                        role: "bot",
-                                        text: partialText,
-                                        createdAt: Date().timeIntervalSince1970 * 1000,
-                                        tools: tools.isEmpty ? nil : tools
-                                    )
-                                )
-                            }
-                        },
-                        onApproval: { [weak self] approvals in
-                            Task { @MainActor in
-                                self?.snapshot.approvals[bot.activeAccountId] = approvals
-                                if let first = approvals.first {
-                                    self?.postLocalNotification(title: String.localizedStringWithFormat(String(localized: "%@ Needs Approval"), bot.name), body: first.title)
-                                }
-                            }
-                        }
-                    )
-                    if let sid = result.sessionId, let idx = self.snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
-                        self.snapshot.bots[idx].activeSessionId = sid
-                    }
-                    self.appendOrUpdateMessage(
-                        botId: bot.id,
-                        message: SyncedMessage(
-                            id: result.messageId,
-                            botId: bot.id,
-                            accountId: bot.activeAccountId,
-                            role: "bot",
-                            text: result.finalText,
-                            createdAt: Date().timeIntervalSince1970 * 1000,
-                            tools: result.tools.isEmpty ? nil : result.tools
-                        )
-                    )
-                    self.typingByBotId[bot.id] = false
-                    self.saveCacheToDisk()
-                } catch {
-                    self.typingByBotId[bot.id] = false
-                    self.markMessageDelivery(botId: bot.id, messageId: clientMsgId, delivery: "failed", error: error.localizedDescription)
-                    self.lastError = error.localizedDescription
-                }
-            }
-            return
-        }
-
         markMessageDelivery(botId: bot.id, messageId: clientMsgId, delivery: "failed", error: String(localized: "Connect to the desktop app to message this platform."))
     }
 
     public func stopGeneration(for bot: SyncedBot) {
         typingByBotId[bot.id] = false
-        activeDirectTasks[bot.id]?.cancel()
-        activeDirectTasks.removeValue(forKey: bot.id)
         if let desktop = pairedDesktop, connectionState.isBridgeConnected {
             Task { await bridge.stopGeneration(desktop: desktop, botId: bot.id) }
         }
@@ -494,7 +401,6 @@ public final class BotLoftStore {
             bot.platformId.supportsCollabRooms &&
             !bot.isStandaloneWeb &&
             !bot.id.hasPrefix("bot_ios_") &&
-            directCredential(for: bot) == nil &&
             status(for: bot).isLive
         }
     }
@@ -681,9 +587,6 @@ public final class BotLoftStore {
             } catch {
                 lastError = error.localizedDescription
             }
-        } else if item.platformId == .hermes,
-                  let cred = directHermesCredentials.first(where: { $0.accountId == item.accountId }) {
-            try? await directHermes.decideApproval(credential: cred, approvalId: item.approval.id, decision: decision)
         }
     }
 
@@ -725,50 +628,63 @@ public final class BotLoftStore {
         switch env.type {
         case "snapshot":
             if let capabilities = env.capabilities {
-                desktopCapabilities = Set(capabilities)
+                let nextCaps = Set(capabilities)
+                if nextCaps != desktopCapabilities {
+                    desktopCapabilities = nextCaps
+                }
             }
             if let snap = env.snapshot {
+                pendingDeltas.removeAll()
                 applySnapshot(snap)
             }
         case "message_delta":
             if let botId = env.botId, let msgId = env.messageId {
-                typingByBotId[botId] = true
-                appendOrUpdateMessage(
+                if typingByBotId[botId] != true {
+                    typingByBotId[botId] = true
+                }
+                pendingDeltas[botId] = SyncedMessage(
+                    id: msgId,
                     botId: botId,
-                    message: SyncedMessage(
-                        id: msgId,
-                        botId: botId,
-                        accountId: env.accountId ?? "",
-                        role: "bot",
-                        text: env.text ?? "",
-                        createdAt: Date().timeIntervalSince1970 * 1000,
-                        tools: env.tools,
-                        media: env.media
-                    )
+                    accountId: env.accountId ?? "",
+                    role: "bot",
+                    text: env.text ?? "",
+                    createdAt: Date().timeIntervalSince1970 * 1000,
+                    tools: env.tools,
+                    media: env.media
                 )
+                scheduleDeltaFlush()
             }
         case "message":
             if let botId = env.botId, let msg = env.message {
-                typingByBotId[botId] = false
+                pendingDeltas.removeValue(forKey: botId)
+                if typingByBotId[botId] != false {
+                    typingByBotId[botId] = false
+                }
                 appendOrUpdateMessage(botId: botId, message: msg)
-                saveCacheToDisk()
+                scheduleCacheSave()
                 if !msg.isUser, let botName = snapshot.bots.first(where: { $0.id == botId })?.name {
                     postLocalNotification(title: botName, body: String(msg.text.prefix(120)))
                 }
             }
         case "typing":
             if let botId = env.botId, let isTyping = env.isTyping {
-                typingByBotId[botId] = isTyping
+                if typingByBotId[botId] != isTyping {
+                    typingByBotId[botId] = isTyping
+                }
             }
         case "status":
             if let accountId = env.accountId, let status = env.status, var acc = snapshot.accounts[accountId] {
-                acc.status = status
-                acc.statusDetail = env.detail
-                snapshot.accounts[accountId] = acc
+                if acc.status != status || acc.statusDetail != env.detail {
+                    acc.status = status
+                    acc.statusDetail = env.detail
+                    snapshot.accounts[accountId] = acc
+                }
             }
         case "approvals":
             if let accountId = env.accountId, let pending = env.pending {
-                snapshot.approvals[accountId] = pending
+                if snapshot.approvals[accountId] != pending {
+                    snapshot.approvals[accountId] = pending
+                }
                 if let first = pending.first {
                     let botName = snapshot.bots.first { $0.activeAccountId == accountId }?.name ?? "BotLoft"
                     postLocalNotification(title: String.localizedStringWithFormat(String(localized: "%@ Needs Security Approval"), botName), body: first.title)
@@ -776,6 +692,25 @@ public final class BotLoftStore {
             }
         default:
             break
+        }
+    }
+
+    private func scheduleDeltaFlush() {
+        guard deltaFlushTask == nil else { return }
+        deltaFlushTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 33_000_000) // ~30Hz coalesced commits keep UIKit 120Hz scrolling fluid
+            guard let self, !Task.isCancelled else { return }
+            self.flushPendingDeltas()
+        }
+    }
+
+    private func flushPendingDeltas() {
+        deltaFlushTask = nil
+        guard !pendingDeltas.isEmpty else { return }
+        let batch = pendingDeltas
+        pendingDeltas.removeAll(keepingCapacity: true)
+        for (botId, message) in batch {
+            appendOrUpdateMessage(botId: botId, message: message)
         }
     }
 
@@ -806,20 +741,15 @@ public final class BotLoftStore {
                 }
             }
         }
+        guard merged != snapshot else { return }
         self.snapshot = merged
-        saveCacheToDisk()
-    }
-
-    private func mergeDirectHermesCredentials(_ incoming: [DirectHermesCredential]) {
-        var map = Dictionary(uniqueKeysWithValues: directHermesCredentials.map { ($0.accountId, $0) })
-        for c in incoming { map[c.accountId] = c }
-        directHermesCredentials = Array(map.values)
-        KeychainStore.saveDirectHermesCredentials(directHermesCredentials)
+        scheduleCacheSave()
     }
 
     private func appendOrUpdateMessage(botId: String, message: SyncedMessage) {
         var list = snapshot.messages[botId] ?? []
         if let idx = list.firstIndex(where: { $0.id == message.id }) {
+            guard list[idx] != message else { return }
             list[idx] = message
         } else {
             list.append(message)
@@ -835,9 +765,36 @@ public final class BotLoftStore {
         snapshot.messages[botId] = list
     }
 
+    /// Flushes any pending debounced workspace cache write immediately on a background utility task.
+    public func flushCacheToDisk() {
+        flushPendingDeltas()
+        scheduleCacheSave(immediate: true)
+    }
+
     private func saveCacheToDisk() {
-        if let data = try? JSONEncoder().encode(snapshot.withoutLocalRelayMessages) {
-            try? data.write(to: Self.cacheUrl, options: [.atomic, .completeFileProtection])
+        scheduleCacheSave(immediate: false)
+    }
+
+    private func scheduleCacheSave(immediate: Bool = false) {
+        cacheSaveTask?.cancel()
+        let url = Self.cacheUrl
+        let writer = cacheWriter
+        if immediate {
+            cacheSaveTask = nil
+            let payload = snapshot.withoutLocalRelayMessages
+            Task.detached(priority: .utility) {
+                await writer.write(payload, to: url)
+            }
+            return
+        }
+        cacheSaveTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard let self, !Task.isCancelled else { return }
+            let payload = self.snapshot.withoutLocalRelayMessages
+            self.cacheSaveTask = nil
+            Task.detached(priority: .utility) {
+                await writer.write(payload, to: url)
+            }
         }
     }
 

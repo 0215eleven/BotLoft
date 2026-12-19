@@ -261,8 +261,8 @@ describe('useBotStore sharded persistence integration', () => {
   it('rehydrates messages and sanitizes in-flight deliveries from sharded localStorage', async () => {
     const store = makeStorage()
     vi.stubGlobal('localStorage', store)
-    const bots = [{ id: 'bot-int', name: 'Integration', emoji: '🤖', description: '', platformId: 'hermes' as const, groupId: 'g', accountIds: ['acc-int'], activeAccountId: 'acc-int', memory: [], notes: '', createdAt: 1, unread: 0 }]
-    const accounts = { 'acc-int': { id: 'acc-int', platformId: 'hermes' as const, displayName: 'Acc', handle: 'acc', status: 'online' as const } }
+    const bots = [{ id: 'bot-int', name: 'Integration', emoji: '🤖', description: '', platformId: 'meta-muse' as const, groupId: 'g', accountIds: ['acc-int'], activeAccountId: 'acc-int', memory: [], notes: '', createdAt: 1, unread: 0 }]
+    const accounts = { 'acc-int': { id: 'acc-int', platformId: 'meta-muse' as const, displayName: 'Acc', handle: 'acc', status: 'online' as const } }
     useBotStore.setState({
       bots,
       accounts,
@@ -283,5 +283,43 @@ describe('useBotStore sharded persistence integration', () => {
     expect(restored).toHaveLength(2)
     expect(restored[0]!.delivery).toBe('sent')
     expect(restored[1]!.delivery).toBe('no-reply')
+  })
+
+  it('drops persisted bots, accounts, and messages for removed platforms on rehydration', async () => {
+    const store = makeStorage()
+    vi.stubGlobal('localStorage', store)
+    const legacyBot = {
+      id: 'bot-legacy', name: 'Legacy Hermes', emoji: '🤖', description: '',
+      platformId: 'hermes', groupId: 'g', accountIds: ['acc-legacy'],
+      activeAccountId: 'acc-legacy', memory: [], notes: '', createdAt: 1, unread: 0
+    }
+    const keptBot = {
+      id: 'bot-kept', name: 'Hark', emoji: '🤖', description: '',
+      platformId: 'hark', groupId: 'g', accountIds: ['acc-kept'],
+      activeAccountId: 'acc-kept', memory: [], notes: '', createdAt: 1, unread: 0
+    }
+    store.setItem(KEY, JSON.stringify({
+      state: {
+        bots: [legacyBot, keptBot],
+        accounts: {
+          'acc-legacy': { id: 'acc-legacy', platformId: 'hermes', displayName: 'Old', handle: 'old', status: 'online' },
+          'acc-kept': { id: 'acc-kept', platformId: 'hark', displayName: 'Hark', handle: 'hark', status: 'online' }
+        },
+        selectedBotId: 'bot-legacy',
+        messages: {
+          'bot-legacy': [msg('old-1', 'bot-legacy', 'Old msg')],
+          'bot-kept': [msg('kept-1', 'bot-kept', 'Kept msg')]
+        }
+      },
+      version: 0
+    }))
+
+    await useBotStore.persist.rehydrate()
+    const state = useBotStore.getState()
+    expect(state.bots.map((b) => b.id)).toEqual(['bot-kept'])
+    expect(Object.keys(state.accounts)).toEqual(['acc-kept'])
+    expect(state.messages['bot-legacy']).toBeUndefined()
+    expect(state.messages['bot-kept']?.map((m) => m.id)).toEqual(['kept-1'])
+    expect(state.selectedBotId).toBe('bot-kept')
   })
 })

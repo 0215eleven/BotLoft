@@ -33,15 +33,8 @@ export interface RoomTurnProgress {
   limit: number
 }
 
-interface SlackDestination {
-  channel: string
-  thread?: string
-  bindingGeneration?: number
-}
-
 interface RoomState {
   externalAudiences: Record<string, string | undefined>
-  slackDestinations: Record<string, SlackDestination | undefined>
   rooms: CollabRoom[]
   speakers: Record<string, string | undefined>
   liveReplies: Record<string, RoomMessage | undefined>
@@ -106,7 +99,6 @@ export const useRooms = create<RoomState>()(
       liveReplies: {},
       turnProgress: {},
       errors: {},
-      slackDestinations: {},
       externalAudiences: {}
     }),
     {
@@ -325,21 +317,11 @@ const runs = new Map<string, {
   controller: AbortController
   finished: Promise<void>
   finish: () => void
-  slackDestination?: SlackDestination
 }>()
 const activeAccounts = new Set<string>()
 const roomById = (id: string) => useRooms.getState().rooms.find((r) => r.id === id)
 
 export const roomRunFinished = (id: string) => runs.get(id)?.finished
-
-export function roomSlackDestination(room: CollabRoom): SlackDestination | undefined {
-  if (room.coordinatorId) return
-  const binding = useRooms.getState().slackDestinations[room.slackParent ?? room.id]
-  const active = runs.get(room.id)
-  if (active) return active.slackDestination
-  if (binding && room.slackChannel) return { ...binding, channel: room.slackChannel, thread: room.slackThread }
-  return binding
-}
 
 function update(id: string, fn: (room: CollabRoom) => CollabRoom) {
   useRooms.setState((s) => ({ rooms: s.rooms.map((r) => (r.id === id ? fn(r) : r)) }))
@@ -624,30 +606,6 @@ export function moveMemberToRoom(
   return { ok: true }
 }
 
-/**
- * Publish the workspace over HTTP so a member that refuses the external
- * `[TOOL]` protocol can still read and write it with its own web tools.
- * Returns the prompt fragment to append, or an empty string when the portal
- * could not be started (or no workspace directory is bound).
- */
-async function openWorkspacePortal(scope: string): Promise<string> {
-  const bridge = getBridge()?.workspacePortal
-  if (!bridge) return ''
-  try {
-    const state = await bridge.manage({ op: 'open', scope })
-    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
-      window.dispatchEvent(new CustomEvent('botloft:workspace-portal-updated', { detail: { scope } }))
-    }
-    if (!state.running || !state.entryUrl) return ''
-    return (
-      `\n\n本机工作区已挂载为在线文档：${state.entryUrl}\n` +
-      '需要查看、搜索或修改工作区时，用你的网页抓取工具打开这个地址，按页面上的说明操作即可。'
-    )
-  } catch {
-    return ''
-  }
-}
-
 /** A delivered turn that produced no reply: the member has the message, only the answer is missing. */
 export const NO_REPLY_ERROR = '已送达，但没有收到回复'
 export { roomFailureNotice }
@@ -804,8 +762,7 @@ async function memberReply(
       ? { id: postId, author: member.name, authorBotId: member.botId, ...draft }
       : undefined } }))
   }) : undefined
-  const hermesSessionKey = member.platform === 'hermes'
-    ? member.hermesSessionKey || `${room.id}-${member.botId}` : undefined
+  const hermesSessionKey = undefined
   const cancel = () => {
     // Gemini's adapter aborts this exact room request via the supplied signal.
     if (member.platform === 'gemini') return
@@ -861,18 +818,7 @@ async function memberReply(
           ? '\n\nReview the preceding answer against the user request. Point out material gaps and give your conclusion. Do not hand off or request a tool.'
           : '\n\nAnswer the user directly. Do not hand off or request a tool.')
       : turnPrompt(room, contextMember, trigger)
-    if (!quickRole && refusesRoomFrame(member.platform)) {
-      const portal = await boundedRoomStep(
-        openWorkspacePortal(room.id),
-        signal,
-        timeouts.prepMs,
-        `@${member.name} 工作区准备超时`
-      ).catch((err) => {
-        if (signal.aborted) throw err
-        return ''
-      })
-      if (portal) prompt += portal
-    } else if (!quickRole) {
+    if (!quickRole && !refusesRoomFrame(member.platform)) {
       const hub = getBridge()?.workspace
       const workspace = hub
         ? await boundedRoomStep(
@@ -998,11 +944,10 @@ export function isRoomRunning(id: string): boolean {
 export async function submitBrief(
   id: string,
   input: string,
-  { author = 'User', messageId = createId('post'), references = [], slackDestination, timeouts, replyPlan }: {
+  { author = 'User', messageId = createId('post'), references = [], timeouts, replyPlan }: {
     author?: string
     messageId?: string
     references?: RoomReference[]
-    slackDestination?: SlackDestination
     replyPlan?: RoomReplyPlan
     timeouts?: { prepMs?: number; turnMs?: number; predecessorGraceMs?: number }
   } = {}
@@ -1023,8 +968,7 @@ export async function submitBrief(
   const controller = new AbortController()
   let finish!: () => void
   const finished = new Promise<void>((resolve) => { finish = resolve })
-  const destination = slackDestination ?? roomSlackDestination(room)
-  const run = { controller, finished, finish, slackDestination: destination }
+  const run = { controller, finished, finish }
   const signal = controller.signal
   runs.set(id, run)
   const message: RoomMessage = {
@@ -1206,12 +1150,12 @@ export async function submitBrief(
           }
           const bridge = getBridge()?.workspace
           if (!bridge) throw new Error('工作区不可用')
-          const recipient = roomRecipient(latest, destination ? `Slack ${destination.channel}` : undefined)
+          const recipient = roomRecipient(latest)
           resultText = await bridge.run(id, tool.name, tool.args, recipient)
         } catch (error) {
           signal.throwIfAborted()
           const toolError = `工具请求失败：${error instanceof Error ? error.message : String(error)}`
-          resultText = destination && requestedToolName ? '工具请求失败。请使用已有信息继续。' : toolError
+          resultText = toolError
           toolFailed = true
           setError(id, `@${member.name}：${toolError}`)
         }

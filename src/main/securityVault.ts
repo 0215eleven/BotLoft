@@ -1,5 +1,5 @@
 /**
- * Product-grade Security & Encryption Vault for BotHub.
+ * Product-grade Security & Encryption Vault for BotLoft.
  *
  * 1. Hardware-backed `safeStorage` (macOS Keychain / Windows DPAPI / Linux Secret Service)
  *    encrypted key-value vault (`bothub-vault.json`, atomic `0600` writes, fail-closed).
@@ -39,21 +39,64 @@ type VaultStore = Record<string, VaultEntry>
 
 const withVaultLock = createMutex()
 
-const AUDITED_STORES: ReadonlyArray<{ id: string; label: string; fileName: string }> = [
+export interface AuditedStoreSpec {
+  id: string
+  label: string
+  fileName: string
+  legacyFileNames?: readonly string[]
+}
+
+/**
+ * Every credential, token-hash, session-history, and config store persisted
+ * directly under `userData`.
+ *
+ * Note: Cookie-isolated platforms (`meta-muse`, `hark`, `antigravity`, `gemini-web`)
+ * keep session cookies strictly inside Chromium `Partitions/persist:bothub-account-*`;
+ * Gemini API keys (`internal.gemini.*`) are encrypted inside `bothub-vault.json`.
+ */
+export const AUDITED_STORES: ReadonlyArray<AuditedStoreSpec> = [
   { id: 'proxy', label: '账号独立代理密文库', fileName: 'muse-account-proxy.json' },
   { id: 'proxy-pool', label: '全局代理池密文库', fileName: 'muse-proxy-pool.json' },
   { id: 'grok-tokens', label: 'Grok Sand 令牌保险箱', fileName: 'grok-sand-tokens.json' },
   { id: 'dot-tokens', label: 'Dot OAuth 凭据保险箱', fileName: 'dot-accounts.json' },
   { id: 'cue-tokens', label: 'Cue 会话凭据保险箱', fileName: 'cue-tokens.json' },
-  { id: 'hermes-accounts', label: 'Hermes 网关密钥保险箱', fileName: 'hermes-accounts.json' },
-  { id: 'dsbot-accounts', label: 'DS Bot 凭据与密钥保险箱', fileName: 'dsbot-accounts.json' },
+  { id: 'gemini-sessions', label: 'Gemini 会话历史库', fileName: 'gemini-sessions.sqlite' },
   { id: 'mcp-registry', label: 'MCP 服务密钥库', fileName: 'mcp-registry.json' },
+  {
+    id: 'dispatch-mcp',
+    label: 'Dispatch MCP 令牌哈希与白名单',
+    fileName: 'botloft-dispatch-mcp.json',
+    legacyFileNames: ['botark-dispatch-mcp.json']
+  },
   { id: 'mobile-sync', label: 'iOS 配对设备令牌哈希库', fileName: 'mobile-sync-devices.json' },
   { id: 'secrets-vault', label: '记忆快照与私密数据保险箱', fileName: VAULT_FILE }
 ]
 
+/** Auxiliary device-ID and SQLite sidecar files under `userData` also hardened to `0600`. */
+const HARDENED_EXTRA_FILES: readonly string[] = [
+  'grok-machine-ids.json',
+  'cue-device-ids.json',
+  'muse-native-devices.json',
+  'gemini-sessions.sqlite-wal',
+  'gemini-sessions.sqlite-shm'
+]
+
+export function listHardenedVaultFileNames(): string[] {
+  const names = new Set<string>()
+  for (const spec of AUDITED_STORES) {
+    names.add(spec.fileName)
+    for (const legacy of spec.legacyFileNames ?? []) {
+      names.add(legacy)
+    }
+  }
+  for (const extra of HARDENED_EXTRA_FILES) {
+    names.add(extra)
+  }
+  return [...names]
+}
+
 const PLATFORM_SECURITY_SPECS: Record<
-  'meta-muse' | 'grok' | 'hark' | 'dot' | 'hermes' | 'antigravity' | 'cue' | 'ds-bot' | 'gemini' | 'gemini-web' | 'orca',
+  'meta-muse' | 'grok' | 'hark' | 'dot' | 'antigravity' | 'cue' | 'gemini' | 'gemini-web',
   { transportProtocol: string; credentialIsolation: string }
 > = {
   'meta-muse': {
@@ -80,10 +123,6 @@ const PLATFORM_SECURITY_SPECS: Record<
     transportProtocol: 'Gemini Web BardChatUi batchexecute (StreamGenerate) · TLS 1.3',
     credentialIsolation: '独立 persist 分区 Google 会话 + 主进程 SAPISIDHASH 签名（渲染层零 Cookie 接触）'
   },
-  hermes: {
-    transportProtocol: 'Hermes Gateway REST + Native Session SSE（主进程代理转发）',
-    credentialIsolation: '系统钥匙串 SafeStorage API Key 密文存储（渲染层零密钥暴露）'
-  },
   antigravity: {
     transportProtocol: 'Google gRPC-Web (JSPB) + StreamAgentStateUpdates（TLS 1.3）',
     credentialIsolation: '独立 persist 分区 Google 会话 + 主进程 SAPISIDHASH 签名（渲染层零 Cookie 接触）'
@@ -91,14 +130,6 @@ const PLATFORM_SECURITY_SPECS: Record<
   cue: {
     transportProtocol: 'Manus Connect-RPC + REST v2（TLS 1.3 · 主进程代理转发）',
     credentialIsolation: '独立 persist 分区 + 系统钥匙串 SafeStorage 密文存储（渲染层零密钥暴露）'
-  },
-  'ds-bot': {
-    transportProtocol: 'DS Bot Native Channel SSE / Noise_IK 端到端加密中继 / MCP Streamable HTTP',
-    credentialIsolation: '系统钥匙串 SafeStorage 加密存储令牌、Cookie 与 X25519 私钥（渲染层零暴露）'
-  },
-  orca: {
-    transportProtocol: '本机 orca CLI（JSON）连接 Orca 运行时 / 配对主机',
-    credentialIsolation: 'BotLoft 不保存任何凭据；认证由用户本机 Orca 登录态与 CLI 托管'
   }
 }
 
@@ -304,6 +335,7 @@ export function inspectMacCodeSignature(): Promise<MacSignatureInfo> {
 }
 
 function countEntriesInStore(filePath: string): number {
+  if (!filePath.endsWith('.json')) return 0
   try {
     const parsed = readJsonFile<unknown>(filePath, null, (r) => r !== null && typeof r === 'object')
     if (!parsed) return 0
@@ -318,13 +350,23 @@ function countEntriesInStore(filePath: string): number {
   }
 }
 
-function auditStoreFile(spec: { id: string; label: string; fileName: string }): SecurityStoreAudit {
-  const fullPath = join(userDataDir(), spec.fileName)
+function resolveAuditedFileName(spec: AuditedStoreSpec): string {
+  const dir = userDataDir()
+  if (existsSync(join(dir, spec.fileName))) return spec.fileName
+  for (const legacy of spec.legacyFileNames ?? []) {
+    if (existsSync(join(dir, legacy))) return legacy
+  }
+  return spec.fileName
+}
+
+function auditStoreFile(spec: AuditedStoreSpec): SecurityStoreAudit {
+  const activeFileName = resolveAuditedFileName(spec)
+  const fullPath = join(userDataDir(), activeFileName)
   if (!existsSync(fullPath)) {
     return {
       id: spec.id,
       label: spec.label,
-      fileName: spec.fileName,
+      fileName: activeFileName,
       exists: false,
       modeOctal: null,
       ownerOnly: true,
@@ -338,7 +380,7 @@ function auditStoreFile(spec: { id: string; label: string; fileName: string }): 
     return {
       id: spec.id,
       label: spec.label,
-      fileName: spec.fileName,
+      fileName: activeFileName,
       exists: true,
       modeOctal: `0${perm.toString(8)}`,
       ownerOnly,
@@ -348,7 +390,7 @@ function auditStoreFile(spec: { id: string; label: string; fileName: string }): 
     return {
       id: spec.id,
       label: spec.label,
-      fileName: spec.fileName,
+      fileName: activeFileName,
       exists: true,
       modeOctal: null,
       ownerOnly: false,
@@ -358,14 +400,13 @@ function auditStoreFile(spec: { id: string; label: string; fileName: string }): 
 }
 
 /**
- * Enforce `0600` (owner read/write only) on all sensitive credential & proxy JSON files.
+ * Enforce `0600` (owner read/write only) on all sensitive credential, config & proxy files.
  * Safe to invoke on every app startup and on user demand.
  */
 export function hardenVaultFilePermissions(): number {
   if (process.platform === 'win32') return 0
   let repaired = 0
-  const extraFiles = [...AUDITED_STORES.map((s) => s.fileName), 'grok-machine-ids.json']
-  for (const name of extraFiles) {
+  for (const name of listHardenedVaultFileNames()) {
     const fullPath = join(userDataDir(), name)
     if (!existsSync(fullPath)) continue
     try {

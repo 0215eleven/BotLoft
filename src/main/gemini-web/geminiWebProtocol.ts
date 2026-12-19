@@ -491,6 +491,54 @@ export function buildGeminiWebForm(payload: unknown[], atToken?: string): string
   return params.toString() + '&'
 }
 
+/** Positional slot indices in BardChatUi's `StreamGenerate` inner JSON payload array. */
+export const STREAM_GENERATE_SLOTS = {
+  /** `[promptText, 0, null, null, null, null, 0]` — prompt text and attachment tuple. */
+  PROMPT_TUPLE: 0,
+  /** `['en']` — UI locale tuple. */
+  LOCALE_TUPLE: 1,
+  /** `[conversationId, responseId, candidateId, ..., '']` — turn cursor tuple. */
+  CURSOR_TUPLE: 2,
+  /** `[1]` — client capability / feature flag vector. */
+  CLIENT_FLAGS: 6,
+  /** `1` — streaming response mode flag. */
+  STREAM_MODE: 7,
+  /** Optional Gem identifier when chatting inside `/gem/<id>`. */
+  GEM_ID: 19
+} as const
+
+/** Default wire values for `StreamGenerate`, `MaZiqc` (list), and `hNvQHb` (get conversation). */
+export const GEMINI_WEB_PAYLOAD_DEFAULTS = {
+  STREAM_LOCALE: 'en',
+  STREAM_CLIENT_FLAGS: [1] as readonly number[],
+  STREAM_MODE: 1,
+  LIST_MIN_PAGE_SIZE: 1,
+  LIST_DEFAULT_PAGE_SIZE: 30,
+  LIST_MAX_PAGE_SIZE: 100,
+  /** Number of turns requested in `hNvQHb` (`GetConversation`). */
+  GET_CONVERSATION_TURN_LIMIT: 30,
+  /** Positional flag requesting model thought/status metadata in `hNvQHb`. */
+  GET_CONVERSATION_INCLUDE_METADATA_FLAG: 1,
+  /** Positional content-mode vector (`[1]` = standard markdown/rich parts). */
+  GET_CONVERSATION_CONTENT_MODES: [1] as readonly number[],
+  /** Positional format-flag vector (`[4]` = current web UI formatting). */
+  GET_CONVERSATION_FORMAT_FLAGS: [4] as readonly number[],
+  /** Positional sort/direction flag (`1` = newest-first turns). */
+  GET_CONVERSATION_SORT_NEWEST_FIRST: 1
+} as const
+
+/** Positional slot indices for each turn row returned by `hNvQHb` (`GetConversation`). */
+export const GET_CONVERSATION_TURN_SLOTS = {
+  /** `[conversationId, responseId]` identifier pair. */
+  IDS: 0,
+  /** User prompt container (`row[USER_PROMPT][0]` holds `[promptText, ...]`). */
+  USER_PROMPT: 2,
+  /** Assistant candidate list container (`row[CANDIDATES][0]` holds candidates). */
+  CANDIDATES: 3,
+  /** Turn creation timestamp tuple `[seconds, nanos]`. */
+  TIMESTAMP: 4
+} as const
+
 export function buildStreamGeneratePayload(opts: {
   text: string
   conversationId?: string
@@ -499,23 +547,52 @@ export function buildStreamGeneratePayload(opts: {
   gemId?: string
 }): unknown[] {
   // StreamGenerate has a positional request body, without the batchexecute RPC envelope.
-  const inner: unknown[] = [
-    [opts.text, 0, null, null, null, null, 0],
-    ['en'],
-    [opts.conversationId || '', opts.responseId || '', opts.candidateId || '', null, null, null, null, null, null, '']
+  const inner: unknown[] = []
+  inner[STREAM_GENERATE_SLOTS.PROMPT_TUPLE] = [opts.text, 0, null, null, null, null, 0]
+  inner[STREAM_GENERATE_SLOTS.LOCALE_TUPLE] = [GEMINI_WEB_PAYLOAD_DEFAULTS.STREAM_LOCALE]
+  inner[STREAM_GENERATE_SLOTS.CURSOR_TUPLE] = [
+    opts.conversationId || '',
+    opts.responseId || '',
+    opts.candidateId || '',
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    ''
   ]
-  inner[6] = [1]
-  inner[7] = 1
-  if (opts.gemId) inner[19] = opts.gemId
+  inner[STREAM_GENERATE_SLOTS.CLIENT_FLAGS] = [...GEMINI_WEB_PAYLOAD_DEFAULTS.STREAM_CLIENT_FLAGS]
+  inner[STREAM_GENERATE_SLOTS.STREAM_MODE] = GEMINI_WEB_PAYLOAD_DEFAULTS.STREAM_MODE
+  if (opts.gemId) inner[STREAM_GENERATE_SLOTS.GEM_ID] = opts.gemId
   return [null, JSON.stringify(inner)]
 }
 
-export function buildListConversationsPayload(pageSize = 30, pageToken?: string): unknown[] {
-  return [Math.max(1, Math.min(100, Math.floor(pageSize))), null, pageToken || null]
+export function buildListConversationsPayload(
+  pageSize: number = GEMINI_WEB_PAYLOAD_DEFAULTS.LIST_DEFAULT_PAGE_SIZE,
+  pageToken?: string
+): unknown[] {
+  const clampedPageSize = Math.max(
+    GEMINI_WEB_PAYLOAD_DEFAULTS.LIST_MIN_PAGE_SIZE,
+    Math.min(GEMINI_WEB_PAYLOAD_DEFAULTS.LIST_MAX_PAGE_SIZE, Math.floor(pageSize))
+  )
+  return [clampedPageSize, null, pageToken || null]
 }
 
-export function buildGetConversationPayload(conversationId: string): unknown[] {
-  return [conversationId, 30, null, 1, [1], [4], null, 1]
+export function buildGetConversationPayload(
+  conversationId: string,
+  turnLimit: number = GEMINI_WEB_PAYLOAD_DEFAULTS.GET_CONVERSATION_TURN_LIMIT
+): unknown[] {
+  return [
+    conversationId,
+    turnLimit,
+    null,
+    GEMINI_WEB_PAYLOAD_DEFAULTS.GET_CONVERSATION_INCLUDE_METADATA_FLAG,
+    [...GEMINI_WEB_PAYLOAD_DEFAULTS.GET_CONVERSATION_CONTENT_MODES],
+    [...GEMINI_WEB_PAYLOAD_DEFAULTS.GET_CONVERSATION_FORMAT_FLAGS],
+    null,
+    GEMINI_WEB_PAYLOAD_DEFAULTS.GET_CONVERSATION_SORT_NEWEST_FIRST
+  ]
 }
 
 export function buildRenameConversationPayload(conversationId: string, title: string): unknown[] {
@@ -1140,16 +1217,21 @@ export function parseGeminiWebConversation(raw: unknown, conversationId: string)
   // hNvQHb returns newest-first turns with the prompt and candidate list in separate slots.
   const turns = asArr(asArr(raw)?.[0])
   if (turns?.length && turns.every((turn): turn is unknown[] =>
-    Array.isArray(turn) && Array.isArray(turn[0]) && asStr(turn[0][1])?.startsWith('r_') === true
-    && (Array.isArray(turn[2]) || Array.isArray(turn[3]))
+    Array.isArray(turn)
+    && Array.isArray(turn[GET_CONVERSATION_TURN_SLOTS.IDS])
+    && asStr(turn[GET_CONVERSATION_TURN_SLOTS.IDS][1])?.startsWith('r_') === true
+    && (
+      Array.isArray(turn[GET_CONVERSATION_TURN_SLOTS.USER_PROMPT])
+      || Array.isArray(turn[GET_CONVERSATION_TURN_SLOTS.CANDIDATES])
+    )
   )) {
     for (const row of turns.slice().reverse()) {
-      const responseId = asArr(row[0])?.[1]
-      const prompt = asArr(row[2])?.[0]
+      const responseId = asArr(row[GET_CONVERSATION_TURN_SLOTS.IDS])?.[1]
+      const prompt = asArr(row[GET_CONVERSATION_TURN_SLOTS.USER_PROMPT])?.[0]
       // The turn owns the timestamp. Small integers in candidate fields are status flags.
-      const turnTime = parseTimestampMs(row[4]) || Date.now()
+      const turnTime = parseTimestampMs(row[GET_CONVERSATION_TURN_SLOTS.TIMESTAMP]) || Date.now()
       if (Array.isArray(prompt) && typeof prompt[0] === 'string') visit([responseId, prompt], 0, turnTime)
-      visit(asArr(row[3])?.[0], 0, turnTime)
+      visit(asArr(row[GET_CONVERSATION_TURN_SLOTS.CANDIDATES])?.[0], 0, turnTime)
     }
   } else {
     const sources = Array.isArray(raw) && raw.every((item) => item && typeof item === 'object' && !Array.isArray(item) && 'data' in item)

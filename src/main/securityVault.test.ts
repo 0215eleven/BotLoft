@@ -40,11 +40,13 @@ vi.mock('./webContentsViewManager', () => ({
 }))
 
 const {
+  AUDITED_STORES,
   clearAllVaultSecrets,
   deleteVaultSecret,
   getSecurityVaultStatus,
   getVaultSecret,
   hardenVaultFilePermissions,
+  listHardenedVaultFileNames,
   registerVaultIpc,
   setVaultSecret
 } = await import('./securityVault')
@@ -145,6 +147,54 @@ describe('securityVault', () => {
       expect(after.stores.find((s) => s.id === 'dot-tokens')?.ownerOnly).toBe(true)
       expect(after.accountAudit?.partition).toBe('persist:bothub-account-acc_1')
       expect(after.accountAudit?.failClosedGuard).toBe(true)
+    }
+  })
+
+  it('audits Gemini SQLite, Dispatch MCP (with legacy fallback), and device ID files', async () => {
+    const hardened = new Set(listHardenedVaultFileNames())
+    for (const expected of [
+      'gemini-sessions.sqlite',
+      'gemini-sessions.sqlite-wal',
+      'gemini-sessions.sqlite-shm',
+      'botloft-dispatch-mcp.json',
+      'botark-dispatch-mcp.json',
+      'grok-machine-ids.json',
+      'cue-device-ids.json',
+      'muse-native-devices.json'
+    ]) {
+      expect(hardened.has(expected)).toBe(true)
+    }
+    expect(AUDITED_STORES.map((s) => s.id)).toEqual(expect.arrayContaining([
+      'gemini-sessions',
+      'dispatch-mcp',
+      'mobile-sync'
+    ]))
+
+    const geminiDb = join(dir, 'gemini-sessions.sqlite')
+    const legacyDispatch = join(dir, 'botark-dispatch-mcp.json')
+    writeFileSync(geminiDb, Buffer.from('SQLite format 3\0binary-payload'), { mode: 0o644 })
+    writeFileSync(legacyDispatch, JSON.stringify({ tokenSha256: 'a'.repeat(64), allowedTargets: [], confirmEachTask: true }), { mode: 0o644 })
+
+    try {
+      const status = await getSecurityVaultStatus({ accountId: 'acc_gw', platformId: 'gemini-web' })
+      expect(status.accountAudit?.transportProtocol).toContain('StreamGenerate')
+      expect(status.stores.find((s) => s.id === 'gemini-sessions')).toMatchObject({ exists: true, entryCount: 0 })
+      expect(status.stores.find((s) => s.id === 'dispatch-mcp')).toMatchObject({
+        exists: true,
+        fileName: 'botark-dispatch-mcp.json'
+      })
+
+      if (process.platform !== 'win32') {
+        for (const f of [geminiDb, legacyDispatch]) chmodSync(f, 0o644)
+        expect(hardenVaultFilePermissions()).toBeGreaterThanOrEqual(2)
+        for (const f of [geminiDb, legacyDispatch]) {
+          expect(statSync(f).mode & 0o777).toBe(0o600)
+        }
+      }
+    } finally {
+      for (const f of [geminiDb, legacyDispatch]) {
+        rmSync(f, { force: true })
+      }
     }
   })
 })

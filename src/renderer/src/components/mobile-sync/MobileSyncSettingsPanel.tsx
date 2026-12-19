@@ -2,7 +2,7 @@ import { desktopCopy, desktopNotice, useDesktopLocale } from '@/lib/desktopCopy'
 import { useCallback, useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import type { MobileSyncStateView } from '@shared/mobileSync'
-import { Check, Copy, Power, RefreshCw, Trash2 } from 'lucide-react'
+import { Check, Copy, Globe, Power, RefreshCw, Trash2 } from 'lucide-react'
 import {
   ArkExportDocSvg,
   ArkMobileLinkSvg,
@@ -10,7 +10,6 @@ import {
   ArkShieldVaultSvg
 } from '@/components/ui/ArkGlyphs'
 import { Button } from '@/components/ui/Button'
-import { SwitchPill } from '@/components/ui/Controls'
 import { getBridge } from '@/lib/bridge'
 import { cn } from '@/lib/cn'
 
@@ -34,24 +33,31 @@ export function MobileSyncSettingsPanel() {
     fingerprint: string
   } | null>(null)
   const [error, setError] = useState<string>()
+  const [relayDraft, setRelayDraft] = useState('')
+  const [relaySavedHint, setRelaySavedHint] = useState(false)
+
+  const syncStateFromMain = useCallback((next: MobileSyncStateView) => {
+    setState(next)
+    setRelayDraft((prev) => (prev === (next.relayUrl ?? '') ? prev : next.relayUrl ?? ''))
+  }, [])
 
   const loadState = useCallback(async () => {
     const sync = getBridge()?.mobileSync
     if (!sync) return
     try {
       const next = await sync.getState()
-      setState(next)
+      syncStateFromMain(next)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
-  }, [])
+  }, [syncStateFromMain])
 
   useEffect(() => {
     const sync = getBridge()?.mobileSync
     if (!sync) return
     void loadState()
-    return sync.onStateChanged((next) => setState(next))
-  }, [loadState])
+    return sync.onStateChanged((next) => syncStateFromMain(next))
+  }, [loadState, syncStateFromMain])
 
   useEffect(() => {
     let cancelled = false
@@ -102,10 +108,22 @@ export function MobileSyncSettingsPanel() {
     }
   }
 
-  const handleToggleDirectCreds = async (enabled: boolean) => {
+  const handleSaveRelay = async (override?: string | null) => {
     const sync = getBridge()?.mobileSync
-    if (!sync) return
-    setState(await sync.setIncludeDirectCredentials(enabled))
+    if (!sync?.setRelayUrl) return
+    setBusy(true)
+    setError(undefined)
+    try {
+      const value = override === undefined ? relayDraft.trim() || null : override
+      const next = await sync.setRelayUrl(value)
+      syncStateFromMain(next)
+      setRelaySavedHint(true)
+      setTimeout(() => setRelaySavedHint(false), 1800)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
   }
 
   const handleRevoke = async (deviceId: string) => {
@@ -146,8 +164,8 @@ export function MobileSyncSettingsPanel() {
     <div className="flex flex-col gap-5 animate-veil-in">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-[18px] font-semibold tracking-tight text-ink">{desktopCopy("移动端局域网同步", "Mobile sync over the local network")}</h2>
-          <p className="mt-0.5 text-[13px] text-ink-secondary">{desktopCopy("仅在可信网络中配对 iOS 或 Android：实时同步桥使用 HTTP，不提供端到端加密。也可导入离线同步包。", "Pair an iOS or Android device only on a trusted network: the live sync bridge uses HTTP and is not end-to-end encrypted. You can also import an offline sync package.")}</p>
+          <h2 className="text-[18px] font-semibold tracking-tight text-ink">{desktopCopy("移动端实时同步", "Mobile companion sync")}</h2>
+          <p className="mt-0.5 text-[13px] text-ink-secondary">{desktopCopy("支持局域网直连（同 Wi-Fi 优先）与自托管 HTTPS 公网中转（如 Caddy + frp，脱离 Wi-Fi 走 4G/5G 自动切换）。", "Connect over local Wi-Fi first and automatically fall back to your self-hosted HTTPS relay (e.g. Caddy + frp) when away from home.")}</p>
         </div>
         {state?.running && (
           <Button
@@ -207,7 +225,11 @@ export function MobileSyncSettingsPanel() {
                 {state?.running ? desktopCopy("运行中 · :{0}", "Running · Port {0}", [(state.port)]) : desktopCopy("未启动", "Not started")}
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-hover px-2.5 py-1 text-[11.5px] text-ink-secondary">
-                <ArkShieldVaultSvg className="size-3.5" />{desktopCopy("AES-256-GCM 零云端中转", "Local network sync")}</span>
+                <ArkShieldVaultSvg className="size-3.5" />
+                {state?.relayUrl
+                  ? desktopCopy("局域网直连 + HTTPS 公网中转", "LAN direct + HTTPS relay")
+                  : desktopCopy("局域网直连", "Local network sync")}
+              </span>
             </div>
 
             {/* Concise 3-step capsule strip */}
@@ -238,15 +260,42 @@ export function MobileSyncSettingsPanel() {
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-3 rounded-xl bg-main px-3.5 py-2.5 ring-1 ring-line/50">
-              <div className="min-w-0">
-                <p className="text-[12.5px] font-medium text-ink">{desktopCopy("同步 Hermes 脱机直连凭据", "Include credentials for direct Hermes access")}</p>
-                <p className="truncate text-[11.5px] text-ink-muted">{desktopCopy("电脑休眠时手机仍可直连远程 Hermes Gateway", "Connect directly to a remote Hermes gateway while your computer is asleep.")}</p>
+            <div className="flex flex-col gap-2 rounded-xl bg-main px-3.5 py-3 ring-1 ring-line/50">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <Globe className="size-3.5 shrink-0 text-ink-secondary" />
+                  <p className="text-[12.5px] font-medium text-ink">{desktopCopy("自托管公网中转地址（脱离 Wi-Fi）", "Self-hosted HTTPS relay URL (off Wi-Fi)")}</p>
+                </div>
+                {state?.relayUrl && (
+                  <span className="rounded-full bg-status-online/12 px-2 py-0.5 text-[10.5px] font-medium text-status-online-ink">
+                    {desktopCopy("已启用", "Active")}
+                  </span>
+                )}
               </div>
-              <SwitchPill
-                checked={state?.includeDirectCredentials ?? true}
-                onCheckedChange={(checked) => void handleToggleDirectCreds(checked)}
-              />
+              <p className="text-[11.5px] text-ink-muted">
+                {desktopCopy("填入你的 Caddy + frp 反代域名后，二维码会自动包含该中转地址；手机离开 Wi-Fi 时自动切到 HTTPS/WSS。", "Enter your Caddy + frp HTTPS origin; pairing QR codes include it automatically so mobile switches to HTTPS/WSS away from Wi-Fi.")}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="url"
+                  value={relayDraft}
+                  onChange={(e) => setRelayDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void handleSaveRelay()
+                  }}
+                  placeholder="https://botloft.example.com"
+                  className="h-8 min-w-[220px] flex-1 rounded-lg border border-line bg-surface px-2.5 font-mono text-[12px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                />
+                <Button size="sm" variant="secondary" disabled={busy} onClick={() => void handleSaveRelay()}>
+                  {relaySavedHint ? <Check className="size-3.5 text-status-online" /> : null}
+                  {relaySavedHint ? desktopCopy("已保存", "Saved") : desktopCopy("保存地址", "Save")}
+                </Button>
+                {state?.relayUrl && (
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => void handleSaveRelay(null)}>
+                    {desktopCopy("清除", "Clear")}
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
 

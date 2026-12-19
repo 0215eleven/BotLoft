@@ -24,7 +24,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>CFBundleURLName</key>
-			<string>com.qybaihe.botark.pair</string>
+			<string>com.eleven0215.botloft.pair</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>botloft</string>
@@ -61,7 +61,7 @@
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>
-		<string>AccentColor</string>
+		<string>LaunchBackground</string>
 	</dict>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>

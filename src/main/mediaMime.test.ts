@@ -3,7 +3,6 @@ import { guessMediaMimeFromName, inferMediaMime, sniffMediaMimeFromBytes } from 
 import { HarkConversationSyncState, extractMessages } from './hark/harkClient'
 import { dotAttachmentsToMedia, normalizeRoomMessage } from './dot/dotClient'
 import { extractGrokMedia } from './grok/grokTranscriptDecoder'
-import { extractInlineDataUrlImages } from './hermes/hermesClient'
 
 describe('mediaMime sniffing', () => {
   it('recognizes ADTS AAC without mislabeling MPEG audio or M4A', () => {
@@ -115,7 +114,7 @@ describe('Hark cross-media sync extraction', () => {
   })
 })
 
-describe('Dot / Grok / Hermes video & image extraction', () => {
+describe('Dot / Grok video & image extraction', () => {
   it('extracts Dot room video & image attachments with inferred MIME', () => {
     const roomMsg = normalizeRoomMessage({
       id: 'dm1',
@@ -150,15 +149,5 @@ describe('Dot / Grok / Hermes video & image extraction', () => {
     expect(media).toHaveLength(2)
     expect(media?.[0]).toMatchObject({ kind: 'image', path: 'https://x.ai/i/cover.png', mimeType: 'image/png' })
     expect(media?.[1]).toMatchObject({ kind: 'file', path: 'https://x.ai/v/demo.mp4', mimeType: 'video/mp4' })
-  })
-
-  it('extracts Hermes data:video and HTML <video>/<audio> tags', () => {
-    const res = extractInlineDataUrlImages(
-      '看下视频：\n![clip](data:video/mp4;base64,AAAA)\n<audio src="https://cdn.example.com/voice.mp3"></audio>'
-    )
-    expect(res.text).toBe('看下视频：')
-    expect(res.media).toHaveLength(2)
-    expect(res.media[0]).toMatchObject({ kind: 'file', mimeType: 'video/mp4', name: 'clip' })
-    expect(res.media[1]).toMatchObject({ kind: 'file', mimeType: 'audio/mpeg', path: 'https://cdn.example.com/voice.mp3' })
   })
 })

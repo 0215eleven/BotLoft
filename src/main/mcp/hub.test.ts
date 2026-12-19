@@ -3,9 +3,7 @@ import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { parse } from 'yaml'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js'
@@ -41,20 +39,18 @@ vi.mock('electron', () => ({
   }
 }))
 
-vi.mock('../hermes/hermesStore', () => ({
-  getHermesAccount: () => ({ baseUrl: 'http://localhost:8080' }),
-  listHermesAccountRecords: () => [],
-  readLocalHermesEnv: () => ({
-    baseUrl: 'http://127.0.0.1:8642',
-    host: '127.0.0.1',
-    port: 8642,
-    hasApiKey: false
-  })
-}))
-
 import { registerWorkspaceIpc, stopWorkspaces } from './hub'
 import { getMcpRegistryPath } from './mcpStore'
-import { dsBotServer } from '@shared/dsBotMcp'
+
+function httpMcpServer(port: number, token: string, targetScope: 'scope' | 'global' = 'scope') {
+  return {
+    name: 'ds-bot',
+    transport: 'streamable-http' as const,
+    url: `http://127.0.0.1:${port}/mcp`,
+    headers: { Authorization: `Bearer ${token}` },
+    targetScope
+  }
+}
 
 const sender = { mainFrame: {} }
 let root: string
@@ -115,57 +111,6 @@ afterEach(async () => {
 })
 
 describe('workspace MCP hub', () => {
-  it('serves an authenticated loopback MCP client and requires approval for each write', async () => {
-    const yaml = join(root, 'config.yaml')
-    await writeFile(yaml, 'model: fixture\n')
-    mocks.open.mockResolvedValue({ canceled: false, filePaths: [yaml] })
-    await request('room', { op: 'hermes', accountId: 'local' })
-    const config = parse(await readFile(yaml, 'utf8'))
-    expect(config.model).toBe('fixture')
-    const { url, headers } = config.mcp_servers.botloft_workspace
-    expect((await fetch(url, { method: 'POST' })).status).toBe(403)
-    const client = new Client({ name: 'fixture', version: '1' })
-    try {
-      await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } }))
-      expect((await client.listTools()).tools.map((t) => t.name)).toContain('patch')
-      const call = { name: 'write', arguments: { path: 'draft.txt', text: 'accepted' } }
-      mocks.confirm.mockResolvedValueOnce({ response: 0 })
-      expect((await client.callTool(call)).isError).toBe(true)
-      await expect(readFile(join(root, 'draft.txt'))).rejects.toMatchObject({ code: 'ENOENT' })
-      expect((await client.callTool(call)).isError).toBeFalsy()
-      expect(await readFile(join(root, 'draft.txt'), 'utf8')).toBe('accepted')
-
-      const imported = join(root, 'mcp.json')
-      await writeFile(imported, JSON.stringify({ mcpServers: { fixture: { url, headers } } }))
-      mocks.open.mockResolvedValue({ canceled: false, filePaths: [root] })
-      await request('other', { op: 'bind' })
-      mocks.open.mockResolvedValue({ canceled: false, filePaths: [imported] })
-      await request('other', { op: 'import' })
-      expect((await request('other', { op: 'start', server: 'fixture' })).tools.map((t) => t.name)).toContain(
-        'fixture__read'
-      )
-      expect((await request('other', { op: 'stop', server: 'fixture' })).tools.map((t) => t.name)).not.toContain(
-        'fixture__read'
-      )
-    } finally {
-      await client.close()
-    }
-    await stopWorkspaces()
-    expect(parse(await readFile(yaml, 'utf8')).mcp_servers.botloft_workspace).toBeUndefined()
-  })
-
-  it('reuses a legacy workspace name without adding a second Hermes connector', async () => {
-    const yaml = join(root, 'config.yaml')
-    await writeFile(yaml, 'mcp_servers:\n  botark_workspace:\n    url: http://127.0.0.1:1/mcp\n')
-    mocks.open.mockResolvedValue({ canceled: false, filePaths: [yaml] })
-    await request('room', { op: 'hermes', accountId: 'local' })
-    const { mcp_servers } = parse(await readFile(yaml, 'utf8'))
-    expect(Object.keys(mcp_servers)).toEqual(['botark_workspace'])
-    expect(mcp_servers.botark_workspace.headers.Authorization).toMatch(/^Bearer /)
-    await stopWorkspaces()
-    expect(parse(await readFile(yaml, 'utf8')).mcp_servers.botark_workspace).toBeUndefined()
-  })
-
   it('starts and stops an imported stdio server using its actual MCP handshake', async () => {
     const file = join(root, 'fixture.json')
     await writeFile(
@@ -460,7 +405,7 @@ describe('workspace MCP hub', () => {
     await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
     try {
       const port = (http.address() as { port: number }).port
-      await request('room', { op: 'upsert', autoStart: true, server: dsBotServer(port, 'fixture', 'scope') })
+      await request('room', { op: 'upsert', autoStart: true, server: httpMcpServer(port, 'fixture', 'scope') })
       await request('room', { op: 'stop', server: 'ds-bot' })
       expect(deleted).toHaveBeenCalledOnce()
     } finally {
@@ -514,10 +459,10 @@ describe('workspace MCP hub', () => {
     await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
     const port = (http.address() as { port: number }).port
     try {
-      await request('room', { op: 'upsert', autoStart: true, server: dsBotServer(port, 'working-fixture', 'scope') })
+      await request('room', { op: 'upsert', autoStart: true, server: httpMcpServer(port, 'working-fixture', 'scope') })
       mocks.encryptionAvailable = false
       await expect(request('room', {
-        op: 'upsert', autoStart: true, server: dsBotServer(port, 'unwritable-fixture', 'scope')
+        op: 'upsert', autoStart: true, server: httpMcpServer(port, 'unwritable-fixture', 'scope')
       })).rejects.toThrow('safeStorage')
       expect((await request('room', { op: 'status' })).tools.map((tool) => tool.name)).toContain('ds-bot__ping')
       expect(deletions).not.toHaveBeenCalled()

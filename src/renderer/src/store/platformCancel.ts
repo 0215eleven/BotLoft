@@ -47,14 +47,6 @@ export async function cancelPlatformTurn(bot: Bot): Promise<void> {
       .catch(() => undefined)
   } else if (bot.platformId === 'gemini') {
     await bridge?.gemini?.cancelChat(bot.activeAccountId, { conversationId: bot.id, sessionId: bot.activeSessionId })
-  } else if (bot.platformId === 'hermes' && bridge?.hermes?.rpc) {
-    const res = await bridge.hermes.rpc({
-      accountId: bot.activeAccountId,
-      op: 'stopRun'
-    })
-    if (res && res.ok === false) {
-      throw new Error(res.message || '未能确认停止 Hermes 运行')
-    }
   } else if (bot.platformId === 'antigravity' && bridge?.antigravity?.cancelRun) {
     await bridge.antigravity.cancelRun(bot.activeAccountId).catch(() => undefined)
   } else if (bot.platformId === 'gemini-web' && bridge?.geminiWeb?.cancelRun) {
@@ -68,23 +60,6 @@ export async function cancelPlatformTurn(bot: Bot): Promise<void> {
     })
     if (res && res.ok === false) {
       throw new Error(res.message || '未能确认停止 Cue 运行')
-    }
-  } else if (bot.platformId === 'ds-bot' && bridge?.dsBot?.rpc) {
-    const res = await bridge.dsBot.rpc({
-      accountId: bot.activeAccountId,
-      op: 'stopRun',
-      ...(bot.selectedAgentId ? { agentId: bot.selectedAgentId } : {})
-    })
-    if (res && res.ok === false) {
-      throw new Error(res.message || '未能确认停止 DS Bot 运行')
-    }
-  } else if (bot.platformId === 'orca' && bridge?.orca?.rpc) {
-    const res = await bridge.orca.rpc({
-      accountId: bot.activeAccountId,
-      op: 'stopRun'
-    })
-    if (res && res.ok === false) {
-      throw new Error(res.message || '未能确认停止 Orca 运行')
     }
   }
 }

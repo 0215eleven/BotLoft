@@ -31,14 +31,16 @@ struct BotListView: View {
         ZStack(alignment: .top) {
             ArkBackdrop()
 
-            VStack(spacing: 0) {
-                topBar
-
+            Group {
                 if store.snapshot.bots.isEmpty {
                     signatureOnboarding
                 } else {
                     workspaceFeed
                 }
+            }
+            .liquidGlassScrollEdge()
+            .safeAreaInset(edge: .top, spacing: 0) {
+                topBar
             }
         }
     }
@@ -67,32 +69,22 @@ struct BotListView: View {
 
             Spacer(minLength: 4)
 
-            Button {
-                showAddPicker = true
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .frame(width: 34, height: 34)
-                    .background(ArkTheme.surface, in: Circle())
-                    .overlay(Circle().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
-                    .shadow(color: ArkTheme.cardShadow, radius: 6, y: 2)
+            LiquidGlassContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    Button {
+                        showAddPicker = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 36, height: 36)
+                            .liquidGlassCircle(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "Add Standalone Agent"))
+                    // QR pairing lives in the Add Agent sheet (and Settings), not in the top bar.
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "Add Standalone Agent"))
-
-            Button {
-                showQRScanner = true
-            } label: {
-                Image(systemName: "qrcode.viewfinder")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(ArkTheme.onInk)
-                    .frame(width: 34, height: 34)
-                    .background(ArkTheme.ink, in: Circle())
-                    .shadow(color: .black.opacity(0.14), radius: 8, y: 3)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "Scan to Pair"))
         }
         .padding(.horizontal, 18)
         .padding(.top, 8)
@@ -135,11 +127,10 @@ struct BotListView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            .padding(.leading, 6)
-            .padding(.trailing, 9)
-            .padding(.vertical, 4)
-            .background(ArkTheme.surface, in: Capsule())
-            .overlay(Capsule().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
+            .padding(.leading, 7)
+            .padding(.trailing, 10)
+            .padding(.vertical, 5)
+            .liquidGlassCapsule(interactive: true)
         }
         .buttonStyle(.plain)
     }
@@ -296,7 +287,7 @@ struct BotListView: View {
                 }
             }
             .padding(.horizontal, 18)
-            .padding(.bottom, 86) // clear floating dock cleanly
+            .padding(.bottom, 28)
         }
         .refreshable {
             await store.reconnectDesktop()
@@ -349,13 +340,12 @@ struct BotListView: View {
                     .font(active ? ArkFont.semibold(12) : ArkFont.medium(12))
                 Text("\(count)")
                     .font(ArkFont.mono(10))
-                    .opacity(active ? 0.75 : 0.55)
+                    .opacity(active ? 0.78 : 0.55)
             }
-            .padding(.horizontal, 11)
+            .padding(.horizontal, 12)
             .padding(.vertical, 6.5)
-            .background(active ? ArkTheme.ink : ArkTheme.surface, in: Capsule())
-            .overlay(Capsule().strokeBorder(active ? .clear : ArkTheme.hairline, lineWidth: 0.8))
             .foregroundStyle(active ? ArkTheme.onInk : .primary)
+            .modifier(FilterPillGlassStyle(active: active))
         }
         .buttonStyle(.plain)
     }
@@ -368,7 +358,7 @@ struct BotListView: View {
         return ZStack(alignment: .topTrailing) {
             // Subtle platform-tinted corner glow
             RadialGradient(
-                colors: [bot.platformId.brandColor.opacity(0.11), .clear],
+                colors: [ArkTheme.accent.opacity(0.10), .clear],
                 center: .topTrailing,
                 startRadius: 2,
                 endRadius: 96
@@ -410,16 +400,10 @@ struct BotListView: View {
             .padding(13)
         }
         .frame(width: 164, height: 122)
-        .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(
-                    pendingCount > 0 ? ArkTheme.amber.opacity(0.45) : ArkTheme.hairline,
-                    lineWidth: pendingCount > 0 ? 1.1 : 0.8
-                )
+        .liquidGlassCard(
+            cornerRadius: 20,
+            accentBorder: pendingCount > 0 ? ArkTheme.amber.opacity(0.45) : nil
         )
-        .shadow(color: ArkTheme.cardShadow, radius: 12, y: 4)
     }
 
     private func botGroupCard(title: String, bots: [SyncedBot]) -> some View {
@@ -442,12 +426,7 @@ struct BotListView: View {
                     }
                 }
             }
-            .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(ArkTheme.hairline, lineWidth: 0.8)
-            )
-            .shadow(color: ArkTheme.cardShadow, radius: 7, y: 3)
+            .liquidGlassCard(cornerRadius: 20)
         }
     }
 

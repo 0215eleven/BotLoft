@@ -52,7 +52,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 
     public var supportsQuickNewSession: Bool {
-        self == .metaMuse || self == .grok || self == .hermes || self == .antigravity
+        self == .metaMuse || self == .grok || self == .antigravity
     }
 
     public var supportsCollabRooms: Bool {
@@ -80,20 +80,18 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
         case .dot: return "OpenAI Dot"
         case .hark: return String(localized: "Hark Personal Assistant")
         case .cue: return String(localized: "Manus Cue Personal Agent")
-        case .hermes: return String(localized: "Open-Source SSE Gateway")
+        case .hermes: return String(localized: "Legacy Agent")
         case .orca: return "Orca Desktop Agent"
         }
     }
 
     public var standaloneTag: String {
-        self == .hermes ? String(localized: "Direct Connection") : String(localized: "Standalone Sign-In")
+        String(localized: "Standalone Sign-In")
     }
 
-    /// Standalone add-bot picker order. Orca is intentionally excluded: it is
-    /// configured on the desktop (via the `orca` CLI) and only synced to the
-    /// phone, so it must not be offered for on-device account creation.
+    /// Standalone add-bot picker order (personal web agents only).
     public static let pickerOrder: [PlatformId] = [
-        .antigravity, .metaMuse, .grok, .dot, .hark, .cue, .hermes
+        .antigravity, .metaMuse, .grok, .dot, .hark, .cue
     ]
 }
 
@@ -585,35 +583,6 @@ public struct WorkspaceSnapshot: Codable, Equatable, Sendable {
     }
 }
 
-public struct DirectHermesCredential: Codable, Identifiable, Equatable, Sendable {
-    public var id: String { accountId }
-    public let accountId: String
-    public var botId: String?
-    public var botName: String?
-    public var baseUrl: String
-    public var apiKey: String?
-    public var model: String?
-    public var displayName: String?
-
-    public init(
-        accountId: String,
-        botId: String? = nil,
-        botName: String? = nil,
-        baseUrl: String,
-        apiKey: String? = nil,
-        model: String? = nil,
-        displayName: String? = nil
-    ) {
-        self.accountId = accountId
-        self.botId = botId
-        self.botName = botName
-        self.baseUrl = baseUrl
-        self.apiKey = apiKey
-        self.model = model
-        self.displayName = displayName
-    }
-}
-
 public enum RoomReplyMode: String, Codable, CaseIterable, Identifiable, Sendable {
     case auto
     case manual
@@ -721,6 +690,7 @@ public struct PairedDesktopInfo: Codable, Equatable, Sendable {
     public var fingerprint: String
     public var pairedAtMs: Double
     public var serverCapabilities: [String]?
+    public var relayUrl: String?
 
     public init(
         deviceId: String,
@@ -731,7 +701,8 @@ public struct PairedDesktopInfo: Codable, Equatable, Sendable {
         port: Int,
         fingerprint: String,
         pairedAtMs: Double,
-        serverCapabilities: [String]? = nil
+        serverCapabilities: [String]? = nil,
+        relayUrl: String? = nil
     ) {
         self.deviceId = deviceId
         self.deviceToken = deviceToken
@@ -742,6 +713,19 @@ public struct PairedDesktopInfo: Codable, Equatable, Sendable {
         self.fingerprint = fingerprint
         self.pairedAtMs = pairedAtMs
         self.serverCapabilities = serverCapabilities
+        self.relayUrl = PairingPayload.normalizeRelayUrl(relayUrl)
+    }
+
+    public var isRelayActive: Bool {
+        let lower = activeHost.lowercased()
+        return lower.hasPrefix("https://") || lower.hasPrefix("http://")
+    }
+
+    public var activeEndpointLabel: String {
+        if isRelayActive {
+            return URL(string: activeHost)?.host ?? activeHost
+        }
+        return "\(activeHost):\(port)"
     }
 }
 
@@ -751,6 +735,34 @@ public struct PairingPayload: Equatable, Sendable {
         return scheme == "botloft" || scheme == "botark"
     }
 
+    /// Normalizes a self-hosted relay base URL.
+    /// Requires `https://` for remote hosts; `http://` is permitted only for loopback testing.
+    /// Rejects embedded credentials, query strings, and fragments; strips trailing slashes.
+    public static func normalizeRelayUrl(_ raw: String?) -> String? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty,
+              var components = URLComponents(string: trimmed),
+              let scheme = components.scheme?.lowercased(),
+              let host = components.host?.lowercased(), !host.isEmpty else {
+            return nil
+        }
+        if components.user != nil || components.password != nil {
+            return nil
+        }
+        if components.query != nil || components.fragment != nil {
+            return nil
+        }
+        let isLoopback = host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]"
+        if scheme != "https" && !(scheme == "http" && isLoopback) {
+            return nil
+        }
+        components.scheme = scheme
+        let cleanPath = components.path.replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
+        components.path = cleanPath
+        guard let result = components.string, !result.isEmpty else { return nil }
+        return result.hasSuffix("/") ? String(result.dropLast()) : result
+    }
+
     public let version: Int
     public let hosts: [String]
     public let port: Int
@@ -758,6 +770,7 @@ public struct PairingPayload: Equatable, Sendable {
     public let key: String
     public let name: String
     public let fp: String
+    public let relayUrl: String?
 
     public static func parse(_ raw: String) -> PairingPayload? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -776,11 +789,21 @@ public struct PairingPayload: Equatable, Sendable {
             .split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-        guard !hosts.isEmpty,
-              let port = Int(map["port"] ?? ""),
-              port > 0, port <= 65535,
+        let relayUrl = normalizeRelayUrl(map["relay"])
+        guard (!hosts.isEmpty || relayUrl != nil),
               let token = map["token"], !token.isEmpty,
               let key = map["key"], !key.isEmpty else {
+            return nil
+        }
+        let port: Int
+        if let rawPort = map["port"], !rawPort.isEmpty {
+            guard let parsedPort = Int(rawPort), parsedPort > 0, parsedPort <= 65535 else {
+                return nil
+            }
+            port = parsedPort
+        } else if relayUrl != nil {
+            port = 19472
+        } else {
             return nil
         }
         let version = Int(map["v"] ?? "1") ?? 1
@@ -793,7 +816,8 @@ public struct PairingPayload: Equatable, Sendable {
             token: token,
             key: key,
             name: name,
-            fp: fp
+            fp: fp,
+            relayUrl: relayUrl
         )
     }
 }
@@ -806,7 +830,6 @@ public struct PairApiResponse: Codable, Sendable {
     public let hostName: String?
     public let fp: String?
     public let snapshot: WorkspaceSnapshot?
-    public let directCredentialsEnc: String?
     public let capabilities: [String]?
 }
 
@@ -824,7 +847,6 @@ public struct OfflineSyncInnerPayload: Codable, Sendable {
     public let exportedAtMs: Double
     public let hostName: String
     public let snapshot: WorkspaceSnapshot
-    public let directCredentials: [DirectHermesCredential]?
 }
 
 public struct MobileWsEnvelope: Codable, Sendable {

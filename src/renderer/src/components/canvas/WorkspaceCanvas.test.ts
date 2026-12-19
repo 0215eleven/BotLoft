@@ -114,7 +114,7 @@ function must<T>(value: T | undefined, label: string): T {
 }
 
 function registerAdapters(): void {
-  const capable: PlatformId[] = ['meta-muse', 'grok', 'hermes', 'ds-bot']
+  const capable: PlatformId[] = ['meta-muse', 'grok']
   for (const id of capable) {
     if (!adapterRegistry.has(id)) {
       adapterRegistry.register(fakeAdapter(id, { listApprovals: async () => [], decideApproval: async () => {} }))
@@ -143,7 +143,6 @@ beforeEach(() => {
     liveReplies: {},
     turnProgress: {},
     errors: {},
-    slackDestinations: {},
     externalAudiences: {}
   })
 })
@@ -428,21 +427,19 @@ describe('workspace approvals model', () => {
     const accounts: Record<string, BotAccount> = {
       muse: makeAccount('muse', { platformId: 'meta-muse' }),
       grok: makeAccount('grok', { platformId: 'grok', status: 'busy' }),
-      hermes: makeAccount('hermes', { platformId: 'hermes' }),
-      dsbot: makeAccount('dsbot', { platformId: 'ds-bot' }),
+      grok2: makeAccount('grok2', { platformId: 'grok' }),
       offline: makeAccount('offline', { platformId: 'meta-muse', status: 'offline' }),
       hark: makeAccount('hark', { platformId: 'hark' })
     }
     const bots = [
       makeBot('muse-bot', { activeAccountId: 'muse', accountIds: ['muse'] }),
-      makeBot('shared-bot', { accountIds: ['other', 'hermes'], activeAccountId: 'other' })
+      makeBot('shared-bot', { accountIds: ['other', 'grok2'], activeAccountId: 'other' })
     ]
     const supports = (platformId: PlatformId) => Boolean(adapterRegistry.get(platformId)?.listApprovals)
 
     expect(selectApprovalCapableAccounts(accounts, bots, supports)).toEqual([
-      { accountId: 'dsbot', platformId: 'ds-bot' },
       { accountId: 'grok', platformId: 'grok' },
-      { accountId: 'hermes', platformId: 'hermes', botId: 'shared-bot' },
+      { accountId: 'grok2', platformId: 'grok', botId: 'shared-bot' },
       { accountId: 'muse', platformId: 'meta-muse', botId: 'muse-bot' }
     ])
   })

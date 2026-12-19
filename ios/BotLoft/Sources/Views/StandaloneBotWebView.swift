@@ -115,15 +115,14 @@ struct StandaloneBotWebView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.primary)
                     .frame(width: 44, height: 44)
-                    .background(ArkTheme.surface, in: Circle())
-                    .overlay(Circle().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
+                    .liquidGlassCircle(interactive: true)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(String(localized: "Back to Bot List"))
             .accessibilityAction(.escape) { onBack() }
 
             if let bot {
-                PlatformIconView(platform: bot.platformId, size: 22)
+                AgentMarkTile(platform: bot.platformId, size: 28)
 
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 5) {

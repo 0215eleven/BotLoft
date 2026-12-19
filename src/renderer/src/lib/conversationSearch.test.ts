@@ -4,7 +4,7 @@ import { buildSearchSnippet, findMessageMatchIds, searchRoomMessages } from './c
 
 function room(id: string, messages: RoomMessage[]): CollabRoom {
   return { id, title: id, mode: 'manual', brief: '', limit: 5, messages,
-    members: [{ botId: 'researcher', accountId: 'account', platform: 'hermes', name: 'Researcher', cursor: 0 }] }
+    members: [{ botId: 'researcher', accountId: 'account', platform: 'meta-muse', name: 'Researcher', cursor: 0 }] }
 }
 
 describe('findMessageMatchIds', () => {

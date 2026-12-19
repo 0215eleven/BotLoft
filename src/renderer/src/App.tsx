@@ -9,7 +9,6 @@ import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 import { UpdateBanner } from '@/components/update/UpdateBanner'
 import { openSettingsFromMenu, useGlobalShortcuts } from '@/lib/shortcuts'
 import { useRooms } from '@/rooms/roomStore'
-import { applySlackConnection } from '@/rooms/slackRooms'
 import { startAdapterBridge } from '@/services/adapterBridge'
 import { startMobileSyncBridge } from '@/services/mobileSyncBridge'
 import { useBotStore } from '@/store/botStore'
@@ -77,11 +76,8 @@ export default function App() {
         account.platformId === 'dot' ||
         account.platformId === 'gemini' ||
         account.platformId === 'gemini-web' ||
-        account.platformId === 'hermes' ||
         account.platformId === 'antigravity' ||
-        account.platformId === 'cue' ||
-        account.platformId === 'ds-bot' ||
-        account.platformId === 'orca'
+        account.platformId === 'cue'
       ) {
         void connectAccount(account.id)
       }
@@ -207,17 +203,6 @@ export default function App() {
 
   useEffect(() => startPrefsSync(), [])
   useEffect(() => window.electron?.onOpenSettings?.(openSettingsFromMenu), [])
-  useEffect(() => {
-    // Only resume an explicitly connected bridge after a renderer reload.
-    if (sessionStorage.getItem('botloft.slack.connected') !== '1') return
-    const bridge = window.electron?.slack
-    if (!bridge) return
-    let live = true
-    void bridge.request({ op: 'status' })
-      .then((state) => { if (live) applySlackConnection(bridge, state) })
-      .catch(() => {})
-    return () => { live = false }
-  }, [])
   useGlobalShortcuts()
 
   // Test harness for CDP/E2E scripts (dev, or ?e2e=1 / localStorage BOTHUB_E2E).

@@ -6,6 +6,7 @@ import { once } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import {
   buildPairingUri,
+  normalizeMobileRelayUrl,
   parsePairingUri,
   type MobileRelayCommand,
   type MobileRoomCreateCommand,
@@ -1000,6 +1001,83 @@ describe('MobileSyncServer zero-server LAN bridge', () => {
       const withoutRequestId = await post(second, { memberIds: ['bot_1', 'bot_2'] })
       expect(withoutRequestId.status).toBe(201)
       expect(calls[2]).toEqual({ memberIds: ['bot_1', 'bot_2'], deviceId: second.deviceId })
+    } finally {
+      await server.stop()
+    }
+  })
+
+  it('normalizes and persists HTTPS relay URLs in state and pairing QR URIs', async () => {
+    expect(normalizeMobileRelayUrl(' https://botloft.203-0-113-10.sslip.io/ ')).toBe('https://botloft.203-0-113-10.sslip.io')
+    expect(normalizeMobileRelayUrl('http://127.0.0.1:8443/')).toBe('http://127.0.0.1:8443')
+    expect(normalizeMobileRelayUrl('')).toBeNull()
+    expect(() => normalizeMobileRelayUrl('http://botloft.example.com')).toThrow(/https:\/\//)
+    expect(() => normalizeMobileRelayUrl('https://user:pass@botloft.example.com')).toThrow()
+
+    const uri = buildPairingUri({
+      version: 1,
+      hosts: ['192.168.1.10'],
+      port: 19472,
+      token: 'tok',
+      key: 'key',
+      name: 'Home',
+      fp: 'ABCD-1234',
+      relayUrl: 'https://botloft.203-0-113-10.sslip.io/'
+    })
+    expect(parsePairingUri(uri)).toMatchObject({
+      hosts: ['192.168.1.10'],
+      relayUrl: 'https://botloft.203-0-113-10.sslip.io'
+    })
+
+    const tmp = mkdtempSync(join(tmpdir(), 'botloft-relay-'))
+    const storePath = join(tmp, 'mobile-sync-devices.json')
+    const srv1 = new MobileSyncServer({ storePath, defaultPort: 0 })
+    try {
+      await srv1.start()
+      const updated = srv1.setRelayUrl('https://botloft.203-0-113-10.sslip.io/')
+      expect(updated.relayUrl).toBe('https://botloft.203-0-113-10.sslip.io')
+      expect(parsePairingUri(updated.pairUri!)?.relayUrl).toBe('https://botloft.203-0-113-10.sslip.io')
+    } finally {
+      await srv1.stop()
+    }
+
+    const srv2 = new MobileSyncServer({ storePath, defaultPort: 0 })
+    try {
+      expect(srv2.getState().relayUrl).toBe('https://botloft.203-0-113-10.sslip.io')
+      expect(srv2.setRelayUrl(null).relayUrl).toBeNull()
+    } finally {
+      await srv2.stop()
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  it('rate-limits repeated invalid /pair attempts per client IP', async () => {
+    const server = new MobileSyncServer({ defaultPort: 0 })
+    try {
+      const state = await server.start()
+      const base = `http://127.0.0.1:${state.port}`
+      for (let i = 0; i < 10; i++) {
+        const res = await fetch(`${base}/api/mobile/v1/pair`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.9' },
+          body: JSON.stringify({ pairToken: 'wrong-token' })
+        })
+        expect(res.status).toBe(401)
+      }
+      const blocked = await fetch(`${base}/api/mobile/v1/pair`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.9' },
+        body: JSON.stringify({ pairToken: 'wrong-token' })
+      })
+      expect(blocked.status).toBe(429)
+
+      // A different client IP behind the proxy is still allowed to pair normally.
+      const validToken = parsePairingUri(state.pairUri!)!.token
+      const ok = await fetch(`${base}/api/mobile/v1/pair`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.2' },
+        body: JSON.stringify({ pairToken: validToken, deviceName: 'iPhone' })
+      })
+      expect(ok.status).toBe(200)
     } finally {
       await server.stop()
     }

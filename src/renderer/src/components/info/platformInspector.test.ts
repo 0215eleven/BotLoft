@@ -43,9 +43,6 @@ describe('platformInspector', () => {
       'memory',
       'library'
     ])
-    // Hermes exposes Gateway Overview + Tools & Skills.
-    expect(PLATFORM_INSPECTORS.hermes.tabs.map((t) => t.id)).toEqual(['overview', 'computer'])
-    expect(PLATFORM_INSPECTORS.hermes.supportsQuickNewConversation).toBe(true)
     // Cue mirrors Grok Bot's 4 inspector tabs (Overview, Library, Computer, Agents) and exposes its cue.im WebSession.
     expect(PLATFORM_INSPECTORS.cue.tabs.map((t) => t.id)).toEqual([
       'overview',
@@ -54,23 +51,17 @@ describe('platformInspector', () => {
       'members'
     ])
     expect(PLATFORM_INSPECTORS.cue.supportsQuickNewConversation).toBe(false)
-    expect(PLATFORM_INSPECTORS['ds-bot'].tabs.map((t) => t.id)).toEqual([
-      'overview',
-      'memory',
-      'members'
-    ])
-    expect(PLATFORM_INSPECTORS['ds-bot'].supportsWebSession).toBe(false)
   })
 
-  it('disables web session pane for Grok Bot, Hermes & DS Bot while keeping it on web-backed platforms', () => {
+  it('disables web session pane for Grok Bot while keeping it on web-backed platforms', () => {
     expect(getPlatformInspector('grok').supportsWebSession).toBe(false)
-    expect(getPlatformInspector('hermes').supportsWebSession).toBe(false)
-    expect(getPlatformInspector('ds-bot').supportsWebSession).toBe(false)
     expect(getPlatformInspector('cue').supportsWebSession).toBe(true)
     expect(getPlatformInspector('antigravity').supportsWebSession).toBe(true)
     expect(getPlatformInspector('meta-muse').supportsWebSession).toBe(true)
     expect(getPlatformInspector('hark').supportsWebSession).toBe(true)
     expect(getPlatformInspector('dot').supportsWebSession).toBe(true)
+    expect(getPlatformInspector('gemini').supportsWebSession).toBe(true)
+    expect(getPlatformInspector('gemini-web').supportsWebSession).toBe(true)
   })
 
   it('falls back to overview when switching to a platform without the previously selected tab', () => {
@@ -79,8 +70,6 @@ describe('platformInspector', () => {
     expect(resolveInspectorTab('dot', 'memory')).toBe('memory')
     expect(resolveInspectorTab('meta-muse', 'memory')).toBe('overview')
     expect(resolveInspectorTab('grok', 'computer')).toBe('computer')
-    expect(resolveInspectorTab('hermes', 'computer')).toBe('computer')
-    expect(resolveInspectorTab('hermes', 'library')).toBe('overview')
   })
 
   it.each([

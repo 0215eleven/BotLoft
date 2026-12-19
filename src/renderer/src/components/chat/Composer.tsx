@@ -57,11 +57,9 @@ function ConnectionNotice({
   const isGrok = account.platformId === 'grok'
   const isHark = account.platformId === 'hark'
   const isDot = account.platformId === 'dot'
-  const isHermes = account.platformId === 'hermes'
   const isAntigravity = account.platformId === 'antigravity'
   const isGeminiWeb = account.platformId === 'gemini-web'
   const isCue = account.platformId === 'cue'
-  const isDsBot = account.platformId === 'ds-bot'
   return (
     <div
       className={cn(
@@ -89,15 +87,11 @@ function ConnectionNotice({
                   : account.platformId === 'gemini' ? t('Connect a Gemini API key to send messages')
                   : isGeminiWeb
                     ? desktopCopy("登录 Gemini 网页版（gemini.google.com）后即可发消息，支持 Gems 与已关联服务", "Sign in to Gemini Web (gemini.google.com) to send messages with Gems and linked services.")
-                  : isHermes
-                    ? desktopCopy("连接 Hermes API Server（hermes gateway）后即可发消息", "Connect a Hermes gateway to send messages.")
                     : isAntigravity
                       ? desktopCopy("登录 Google Antigravity（antigravity.google.com）后即可发消息", "Sign in to Google Antigravity to send a message.")
                       : isCue
                         ? desktopCopy("登录 Cue（cue.im）后即可发消息", "Sign in to Cue to send a message.")
-                        : isDsBot
-                          ? desktopCopy("连接 DS Bot（MCP Token / 加密配对链接 / DSH Web）后即可发消息", "Connect DS Bot to send messages.")
-                          : desktopCopy("账号未连接", "Account not connected")}
+                        : desktopCopy("账号未连接", "Account not connected")}
       </span>
       {account.platformId === 'gemini' ? (
         <Button size="sm" onClick={() => useBotStore.getState().setSettingsOpen(true, 'gemini-accounts')}>
@@ -378,7 +372,6 @@ export function Composer({ bot, account, typing = false, onSend, onCancel, onCon
               scope={bot.id + ':' + bot.activeAccountId}
               recipient={bot.name}
               variant="popover"
-              hermesAccount={bot.platformId === 'hermes' ? bot.activeAccountId : undefined}
               append={({ label, text: result }) => {
                 setText((prev) => [prev, `[${label}]\n${result}`].filter(Boolean).join('\n\n'))
                 requestAnimationFrame(() => {

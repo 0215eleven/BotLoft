@@ -1,5 +1,4 @@
 import type { PlatformId } from '@adapters/types'
-import { createId } from '@shared/id'
 import { isToolRequest } from './toolRequests'
 import type { ChatMediaPart } from '@/types'
 
@@ -14,10 +13,11 @@ export interface RoomMember {
   cursor: number
 }
 
-export function freshRoomSession(platform: PlatformId) {
+export function freshRoomSession(_platform: PlatformId) {
   return {
-    cursor: 0, sessionId: undefined,
-    hermesSessionKey: platform === 'hermes' ? createId('hermes') : undefined
+    cursor: 0,
+    sessionId: undefined,
+    hermesSessionKey: undefined
   }
 }
 
@@ -337,8 +337,8 @@ export function refusesRoomFrame(platform: PlatformId): boolean {
  * transcripts and `[TOOL]` instructions there would pollute the owner's Home
  * conversation, so Orca stays 1-1 only in this slice.
  */
-export function supportsCollabRooms(platform: PlatformId): boolean {
-  return platform !== 'orca'
+export function supportsCollabRooms(_platform: PlatformId): boolean {
+  return true
 }
 
 export function turnPrompt(room: CollabRoom, member: RoomMember, trigger?: RoomMessage): string {

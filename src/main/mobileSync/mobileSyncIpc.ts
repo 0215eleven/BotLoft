@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto'
 import { app, BrowserWindow, dialog, ipcMain, type WebContents } from 'electron'
 import {
   MOBILE_SYNC_CHANNELS,
-  type DirectHermesCredential,
   type MobileBridgeLiveEvent,
   type MobileRelayCommand,
   type MobileRoomCreateCommand,
@@ -16,7 +15,6 @@ import {
   type MobileWorkspaceSnapshotPatch,
   type MobileWorkspaceSnapshotUpdate
 } from '@shared/mobileSync'
-import { getHermesAccount, listHermesAccountRecords } from '../hermes/hermesStore'
 import {
   defaultMobileSyncDevicesPath,
   MOBILE_ROOM_CREATE_UNCONFIRMED,
@@ -140,32 +138,11 @@ async function stopServer(): Promise<MobileSyncStateView> {
   return ensureServer().stop()
 }
 
-function collectDirectHermesCredentials(): DirectHermesCredential[] {
-  const out: DirectHermesCredential[] = []
-  try {
-    for (const rec of listHermesAccountRecords()) {
-      const full = getHermesAccount(rec.accountId)
-      if (!full?.baseUrl) continue
-      out.push({
-        accountId: full.accountId,
-        baseUrl: full.baseUrl,
-        apiKey: full.apiKey,
-        model: full.model,
-        displayName: full.displayName
-      })
-    }
-  } catch {
-    /* keychain locked or empty */
-  }
-  return out
-}
-
 function ensureServer(): MobileSyncServer {
   if (!syncServer) {
     syncServer = new MobileSyncServer({
       storePath: defaultMobileSyncDevicesPath(app.getPath('userData')),
       appVersion: app.getVersion(),
-      getDirectCredentials: collectDirectHermesCredentials,
       onCommand: dispatchCommandToRenderer,
       onSendMessage: (command) => dispatchSendToRenderer(MOBILE_SYNC_CHANNELS.sendCommand, command),
       onSendRoomMessage: (command) => dispatchSendToRenderer(MOBILE_SYNC_CHANNELS.sendRoomCommand, command),
@@ -204,6 +181,13 @@ export function registerMobileSyncIpc(): void {
 
   ipcMain.handle(MOBILE_SYNC_CHANNELS.setIncludeDirectCredentials, (_event, enabled: unknown) => {
     return ensureServer().setIncludeDirectCredentials(Boolean(enabled))
+  })
+
+  ipcMain.handle(MOBILE_SYNC_CHANNELS.setRelayUrl, (_event, relayUrl: unknown) => {
+    if (relayUrl !== null && relayUrl !== undefined && typeof relayUrl !== 'string') {
+      throw new TypeError('relayUrl must be a string or null')
+    }
+    return ensureServer().setRelayUrl(relayUrl ?? null)
   })
 
   ipcMain.handle(MOBILE_SYNC_CHANNELS.revokeDevice, (_event, deviceId: unknown) => {

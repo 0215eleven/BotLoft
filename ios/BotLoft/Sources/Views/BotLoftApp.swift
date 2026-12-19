@@ -28,6 +28,8 @@ struct BotLoftApp: App {
                         Task {
                             await store.reconnectDesktop()
                         }
+                    } else if newPhase == .background {
+                        store.flushCacheToDisk()
                     }
                 }
         }

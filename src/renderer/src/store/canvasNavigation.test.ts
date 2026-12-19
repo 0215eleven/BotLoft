@@ -7,7 +7,7 @@ const bot: Bot = {
   name: 'Canvas Bot',
   emoji: '🤖',
   description: '',
-  platformId: 'hermes',
+  platformId: 'meta-muse',
   groupId: 'g-1',
   accountIds: ['acc-canvas'],
   activeAccountId: 'acc-canvas',
@@ -51,7 +51,7 @@ describe('workspace canvas navigation', () => {
   it('closes the canvas when selecting a bot or room and clears its unread badge', () => {
     useBotStore.setState({
       bots: [bot],
-      accounts: { 'acc-canvas': { id: 'acc-canvas', platformId: 'hermes', displayName: 'Acc', handle: '', status: 'online', unread: 2 } },
+      accounts: { 'acc-canvas': { id: 'acc-canvas', platformId: 'meta-muse', displayName: 'Acc', handle: '', status: 'online', unread: 2 } },
       selectedBotId: null,
       canvasOpen: true
     })

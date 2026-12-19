@@ -1,35 +1,16 @@
 import { DISPLAY_LOCALE_CHANNEL } from '@shared/displayLocale'
 import { getNativeDisplayLocale, setNativeDisplayLocale } from './nativeDisplayCopy'
-import { registerSlackIpc, stopSlack } from './slack/slackIpc'
 import { registerWorkspaceIpc, stopWorkspaces } from './mcp/hub'
-import { registerWorkspacePortalIpc, stopWorkspacePortals } from './mcp/workspacePortal'
 import { registerDispatchMcpIpc, stopDispatchConnector } from './mcp/dispatchIpc'
 import { join } from 'node:path'
 import { app, autoUpdater, BrowserWindow, ipcMain, Menu, shell } from 'electron'
 import { SETTINGS_MENU_CHANNEL } from '@shared/settingsMenu'
 import { createSettingsRequestQueue, settingsMenuTemplate } from './settingsMenu'
 import { attachWebViewManager, registerWebViewIpc } from './webViewIpc'
-import { attachMuseSessionManager, disposeAllMuseManagers, registerMuseIpc } from './muse/museIpc'
+import { attachMuseSessionManager } from './muse/museIpc'
 import { registerUpdaterIpc, startAutoUpdater } from './updater'
-import { registerGrokIpc } from './grok/grokIpc'
-import { stopGrokAccountWatch } from './grok/grokWatchManager'
-import { registerHarkIpc } from './hark/harkIpc'
-import { cancelHarkWatch } from './hark/harkClient'
-import { registerDotIpc } from './dot/dotIpc'
-import { closeCelsiusWatcher } from './dot/dotClient'
-import { registerHermesIpc } from './hermes/hermesIpc'
-import { cancelAllHermesRuns } from './hermes/hermesClient'
-import { registerAntigravityIpc } from './antigravity/antigravityIpc'
-import { cancelAllAntigravityRuns } from './antigravity/antigravityClient'
-import { registerCueIpc } from './cue/cueIpc'
 import { findCueCallbackArg, handleCueDesktopCallbackUrl } from './cue/cueDesktopHandoff'
-import { stopCueAccountWatch } from './cue/cueWatchManager'
-import { registerGeminiIpc, disposeGeminiIpc } from './gemini/geminiIpc'
-import { registerGeminiWebIpc } from './gemini-web/geminiWebIpc'
-import { cancelAllGeminiWebRuns } from './gemini-web/geminiWebClient'
-import { registerDsBotIpc } from './dsbot/dsBotIpc'
-import { registerOrcaIpc, cancelAllOrcaRuns } from './orca/orcaIpc'
-import { cancelAllDsBotRuns } from './dsbot/dsBotClient'
+import { registerMainPlatforms, shutdownMainPlatforms } from './platformRegistry'
 import { registerMobileSyncIpc, stopMobileSyncServer } from './mobileSync/mobileSyncIpc'
 import { applyAllStoredProxies } from './muse/accountProxy'
 import { closeAllLocalProxyBridges } from './localProxyBridge'
@@ -152,10 +133,10 @@ if (!gotLock) {
 // should be logged cleanly instead of crashing the whole desktop workspace.
 process.on('unhandledRejection', (reason) => {
   const text = reason instanceof Error ? `${reason.name}: ${reason.message}` : typeof reason
-  console.error('[bothub] unhandled rejection:', text.slice(0, 300))
+  console.error('[botloft] unhandled rejection:', text.slice(0, 300))
 })
 process.on('uncaughtException', (error) => {
-  console.error('[bothub] uncaught exception:', `${error.name}: ${error.message}`.slice(0, 300))
+  console.error('[botloft] uncaught exception:', `${error.name}: ${error.message}`.slice(0, 300))
 })
 
 function createMainWindow(): BrowserWindow {
@@ -230,7 +211,7 @@ function createMainWindow(): BrowserWindow {
   // Self-heal if Chromium's renderer process crashes or runs out of memory.
   win.webContents.on('render-process-gone', (_event, details) => {
     settingsRequests.rendererUnavailable()
-    console.error('[bothub] renderer gone:', details.reason, 'exitCode=', details.exitCode)
+    console.error('[botloft] renderer gone:', details.reason, 'exitCode=', details.exitCode)
     if (!quitting && !win.isDestroyed() && details.reason !== 'clean-exit') {
       setTimeout(() => {
         if (!quitting && !win.isDestroyed()) win.webContents.reload()
@@ -238,7 +219,7 @@ function createMainWindow(): BrowserWindow {
     }
   })
   win.on('unresponsive', () => {
-    console.warn('[bothub] main window became unresponsive')
+    console.warn('[botloft] main window became unresponsive')
   })
 
   const wantGrokLogin = process.argv.includes('--open-grok-login')
@@ -267,21 +248,9 @@ app.on('before-quit', (event) => {
   event.preventDefault()
   if (shutdownStarted) return
   shutdownStarted = true
-  stopGrokAccountWatch('*')
-  closeCelsiusWatcher('*')
-  cancelHarkWatch('*')
-  cancelAllHermesRuns('*')
-  cancelAllAntigravityRuns('*')
-  disposeGeminiIpc()
-  cancelAllGeminiWebRuns('*')
-  cancelAllDsBotRuns('*')
-  cancelAllOrcaRuns('*')
-  stopCueAccountWatch('*')
-  disposeAllMuseManagers()
+  shutdownMainPlatforms()
   const cleanup = Promise.allSettled([
-    stopSlack(),
     stopWorkspaces(),
-    stopWorkspacePortals(),
     stopDispatchConnector(),
     stopMobileSyncServer(),
     closeAllLocalProxyBridges()
@@ -302,24 +271,12 @@ app.whenReady().then(async () => {
   // Finish restoring the Chromium partitions before starting account clients.
   await applyAllStoredProxies()
   registerWebViewIpc()
-  registerMuseIpc()
   registerUpdaterIpc()
-  registerGrokIpc()
-  registerHarkIpc()
-  registerDotIpc()
-  registerHermesIpc()
-  registerAntigravityIpc()
-  registerCueIpc()
-  registerGeminiIpc(() => mainWindow)
-  registerGeminiWebIpc()
-  registerDsBotIpc()
-  registerOrcaIpc(() => mainWindow)
+  registerMainPlatforms({ getMainWindow: () => mainWindow })
   registerMobileSyncIpc()
   registerVaultIpc()
   registerWorkspaceIpc(() => mainWindow)
-  registerWorkspacePortalIpc(() => mainWindow)
   registerDispatchMcpIpc(() => mainWindow)
-  registerSlackIpc(() => mainWindow)
   registerDisplayIpc()
   mainWindow = createMainWindow()
   readyForDeepLinks = true

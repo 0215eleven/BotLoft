@@ -20,6 +20,7 @@ import {
   MOBILE_SYNC_ORCA_PLATFORM_CAPABILITY,
   MOBILE_SYNC_ROOM_CREATE_CAPABILITY,
   MOBILE_SYNC_SNAPSHOT_PATCH_CAPABILITY,
+  normalizeMobileRelayUrl,
   stripOrcaFromMobileSnapshot,
   validateMobileRoomCreateInput,
   type DirectHermesCredential,
@@ -57,6 +58,9 @@ const MAX_ROOM_CREATE_RECORDS = 256
 const MAX_WS_BUFFERED_BYTES = 16 * 1024 * 1024
 const HEARTBEAT_INTERVAL_MS = 15_000
 const WS_HEARTBEAT_PAYLOAD = 'botark'
+const PAIR_FAIL_WINDOW_MS = 5 * 60_000
+const PAIR_FAIL_LIMIT = 10
+const MAX_PAIR_FAIL_TRACKED_KEYS = 256
 
 interface ClientSocket {
   deviceId: string
@@ -109,6 +113,7 @@ interface StoredDeviceRecord {
 
 interface StoredDeviceFile {
   devices: StoredDeviceRecord[]
+  relayUrl?: string | null
 }
 
 export interface MobileSyncServerOptions {
@@ -207,10 +212,12 @@ export class MobileSyncServer {
   private heartbeat: ReturnType<typeof setInterval> | null = null
   private port: number | null = null
   private hosts: string[] = []
+  private relayUrl: string | null = null
   private pairToken: string | null = null
   private pairKey: string | null = null
   private pairExpiresAtMs: number | null = null
   private includeDirectCredentials = true
+  private readonly pairFailures = new Map<string, number[]>()
   private latestSnapshot: MobileWorkspaceSnapshot
   /** Cached Orca-stripped view of `latestSnapshot`, keyed by its identity. */
   private legacySnapshotCache:
@@ -258,11 +265,20 @@ export class MobileSyncServer {
         this.devices.set(rec.deviceId, rec)
       }
     }
+    try {
+      this.relayUrl = normalizeMobileRelayUrl(file.relayUrl)
+    } catch {
+      this.relayUrl = null
+    }
   }
 
   private persistDevicesToDisk(): void {
     if (!this.options.storePath) return
-    writeJsonAtomic(this.options.storePath, { devices: [...this.devices.values()] }, 0o600)
+    const payload: StoredDeviceFile = {
+      devices: [...this.devices.values()],
+      ...(this.relayUrl ? { relayUrl: this.relayUrl } : {})
+    }
+    writeJsonAtomic(this.options.storePath, payload, 0o600)
   }
 
   private emitState(): void {
@@ -316,7 +332,7 @@ export class MobileSyncServer {
     const running = Boolean(this.server && this.port)
     const fp = this.pairKey ? fingerprintFromKey(this.pairKey) : '--------'
     const pairUri =
-      running && this.port && this.pairToken && this.pairKey && this.hosts.length > 0
+      running && this.port && this.pairToken && this.pairKey && (this.hosts.length > 0 || Boolean(this.relayUrl))
         ? buildPairingUri({
             version: 1,
             hosts: this.hosts,
@@ -324,7 +340,8 @@ export class MobileSyncServer {
             token: this.pairToken,
             key: this.pairKey,
             name: this.hostLabel,
-            fp
+            fp,
+            ...(this.relayUrl ? { relayUrl: this.relayUrl } : {})
           })
         : null
 
@@ -333,6 +350,7 @@ export class MobileSyncServer {
       port: this.port,
       hosts: [...this.hosts],
       primaryHost: this.hosts[0] ?? null,
+      relayUrl: this.relayUrl,
       hostName: this.hostLabel,
       fingerprint: fp,
       pairUri,
@@ -489,6 +507,48 @@ export class MobileSyncServer {
     this.includeDirectCredentials = Boolean(enabled)
     this.emitState()
     return this.getState()
+  }
+
+  setRelayUrl(rawUrl: string | null): MobileSyncStateView {
+    this.relayUrl = normalizeMobileRelayUrl(rawUrl)
+    this.persistDevicesToDisk()
+    this.emitState()
+    return this.getState()
+  }
+
+  private pairClientKey(req: IncomingMessage): string {
+    const remote = req.socket.remoteAddress || 'unknown'
+    const isLoopback = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1'
+    if (isLoopback) {
+      const forwarded = req.headers['x-forwarded-for']
+      const firstHop = typeof forwarded === 'string'
+        ? forwarded.split(',')[0]?.trim()
+        : Array.isArray(forwarded)
+          ? forwarded[0]?.split(',')[0]?.trim()
+          : undefined
+      if (firstHop) return firstHop
+    }
+    return remote
+  }
+
+  private isPairRateLimited(clientKey: string, now = Date.now()): boolean {
+    const recent = (this.pairFailures.get(clientKey) ?? []).filter((ts) => now - ts < PAIR_FAIL_WINDOW_MS)
+    if (recent.length === 0) {
+      this.pairFailures.delete(clientKey)
+      return false
+    }
+    this.pairFailures.set(clientKey, recent)
+    return recent.length >= PAIR_FAIL_LIMIT
+  }
+
+  private recordPairFailure(clientKey: string, now = Date.now()): void {
+    const recent = (this.pairFailures.get(clientKey) ?? []).filter((ts) => now - ts < PAIR_FAIL_WINDOW_MS)
+    recent.push(now)
+    this.pairFailures.set(clientKey, recent)
+    if (this.pairFailures.size > MAX_PAIR_FAIL_TRACKED_KEYS) {
+      const oldest = this.pairFailures.keys().next().value
+      if (oldest) this.pairFailures.delete(oldest)
+    }
   }
 
   revokeDevice(deviceId: string): MobileSyncStateView {
@@ -857,6 +917,11 @@ export class MobileSyncServer {
       }
 
       if (method === 'POST' && pathname === '/api/mobile/v1/pair') {
+        const clientKey = this.pairClientKey(req)
+        if (this.isPairRateLimited(clientKey)) {
+          sendJson(res, 429, { ok: false, message: '配对尝试过于频繁，请稍后再试' })
+          return
+        }
         const body = await readJsonBody(req)
         const token = typeof body['pairToken'] === 'string' ? body['pairToken'].trim() : ''
         if (
@@ -866,9 +931,11 @@ export class MobileSyncServer {
           Date.now() > this.pairExpiresAtMs ||
           !safeEqualText(token, this.pairToken)
         ) {
+          this.recordPairFailure(clientKey)
           sendJson(res, 401, { ok: false, message: '配对码无效或已过期，请在电脑端刷新二维码重试' })
           return
         }
+        this.pairFailures.delete(clientKey)
 
         const prefix = String(body.deviceModel || '').toLowerCase().includes('android') ? 'and' : 'ios'
         const deviceId = `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 12)}`

@@ -12,7 +12,6 @@
 		0DB9B3C5B66B7B8C7493110C /* SyncProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 063FAFCB0FC48429332792E7 /* SyncProtocolTests.swift */; };
 		19A641BF12E3005FD8CC3291 /* SyncCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3FA2D59707EA72BF86B1743 /* SyncCrypto.swift */; };
 		31836BB72159C6351E402046 /* SyncProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BED8010708C71AD4DDBD184 /* SyncProtocol.swift */; };
-		4C7ACF35171F48BB1F1DF925 /* DirectHermesClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5789E36DE6128E8D47A28888 /* DirectHermesClient.swift */; };
 		5F1CBEDCF035F059B10926E9 /* JetBrainsMono-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D844DC4D0F78A973224A8410 /* JetBrainsMono-Medium.ttf */; };
 		66503001C65F11F6E60CA420 /* SyncSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53CE6D2458F68E63E53D7FB4 /* SyncSettingsView.swift */; };
 		73BC6352995A317FB2376AB8 /* PlusJakartaSans-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = DAB5B52AC0D3EC596FEDB941 /* PlusJakartaSans-Medium.ttf */; };
@@ -33,6 +32,11 @@
 		F1EB6DA6B413A0414D6E7B39 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DAD3586F316948194631689 /* KeychainStore.swift */; };
 		F899D10530639F1FA1B3DD73 /* ApprovalsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D58FAF1BF12C3BADE6AF0C5 /* ApprovalsView.swift */; };
 		F8C40DA2C27CE2B9F0E55FE5 /* QRScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46B91B7B4B2C0786F1752C45 /* QRScannerView.swift */; };
+		A7B1C2D3E4F5061728394A01 /* RenderCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B1C2D3E4F5061728394A02 /* RenderCache.swift */; };
+		A7B1C2D3E4F5061728394A03 /* UIKitChatCollectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B1C2D3E4F5061728394A04 /* UIKitChatCollectionView.swift */; };
+		A7B1C2D3E4F5061728394A05 /* UIKitRoomCollectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B1C2D3E4F5061728394A06 /* UIKitRoomCollectionView.swift */; };
+		A7B1C2D3E4F5061728394A07 /* LiquidGlassChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B1C2D3E4F5061728394A08 /* LiquidGlassChrome.swift */; };
+		B8C2D3E4F5A6071829304B11 /* ThemeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8C2D3E4F5A6071829304B12 /* ThemeStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -62,7 +66,6 @@
 		402DAC420EF39516D2B0DFEB /* PlusJakartaSans-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "PlusJakartaSans-Bold.ttf"; sourceTree = "<group>"; };
 		46B91B7B4B2C0786F1752C45 /* QRScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScannerView.swift; sourceTree = "<group>"; };
 		53CE6D2458F68E63E53D7FB4 /* SyncSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncSettingsView.swift; sourceTree = "<group>"; };
-		5789E36DE6128E8D47A28888 /* DirectHermesClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectHermesClient.swift; sourceTree = "<group>"; };
 		6C4071142A7324A7DE5D74F1 /* BotLoftStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotLoftStore.swift; sourceTree = "<group>"; };
 		6C926A7C489C17FB34A432FA /* BotListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotListView.swift; sourceTree = "<group>"; };
 		6DAD3586F316948194631689 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
@@ -77,6 +80,11 @@
 		DD2C91A7CE05653D5CFEF104 /* RoomsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomsView.swift; sourceTree = "<group>"; };
 		F3FA2D59707EA72BF86B1743 /* SyncCrypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncCrypto.swift; sourceTree = "<group>"; };
 		F6F6463B8194B75E651BD4DE /* BotLoftApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotLoftApp.swift; sourceTree = "<group>"; };
+		A7B1C2D3E4F5061728394A02 /* RenderCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderCache.swift; sourceTree = "<group>"; };
+		A7B1C2D3E4F5061728394A04 /* UIKitChatCollectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIKitChatCollectionView.swift; sourceTree = "<group>"; };
+		A7B1C2D3E4F5061728394A06 /* UIKitRoomCollectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIKitRoomCollectionView.swift; sourceTree = "<group>"; };
+		A7B1C2D3E4F5061728394A08 /* LiquidGlassChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiquidGlassChrome.swift; sourceTree = "<group>"; };
+		B8C2D3E4F5A6071829304B12 /* ThemeStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -85,8 +93,8 @@
 			children = (
 				6C4071142A7324A7DE5D74F1 /* BotLoftStore.swift */,
 				3500FCC5FEFFD1300EDAA07E /* DesktopBridgeClient.swift */,
-				5789E36DE6128E8D47A28888 /* DirectHermesClient.swift */,
 				6DAD3586F316948194631689 /* KeychainStore.swift */,
+				A7B1C2D3E4F5061728394A02 /* RenderCache.swift */,
 				F3FA2D59707EA72BF86B1743 /* SyncCrypto.swift */,
 			);
 			path = Services;
@@ -126,6 +134,10 @@
 				DD2C91A7CE05653D5CFEF103 /* RootTabView.swift */,
 				25BD4034BCAC8D4410013E12 /* StandaloneBotWebView.swift */,
 				53CE6D2458F68E63E53D7FB4 /* SyncSettingsView.swift */,
+				A7B1C2D3E4F5061728394A04 /* UIKitChatCollectionView.swift */,
+				A7B1C2D3E4F5061728394A06 /* UIKitRoomCollectionView.swift */,
+				A7B1C2D3E4F5061728394A08 /* LiquidGlassChrome.swift */,
+				B8C2D3E4F5A6071829304B12 /* ThemeStore.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -280,16 +292,20 @@
 				C6E9D1C77DCF59509D0BF5DC /* BotListView.swift in Sources */,
 				AC99A0A9940C8F36BC566BF0 /* ChatView.swift in Sources */,
 				EEACECD7D25DF2FEDFD26B71 /* DesktopBridgeClient.swift in Sources */,
-				4C7ACF35171F48BB1F1DF925 /* DirectHermesClient.swift in Sources */,
 				F1EB6DA6B413A0414D6E7B39 /* KeychainStore.swift in Sources */,
 				D04F5894C92A08315C0D6FD7 /* PlatformBadgeView.swift in Sources */,
 				F8C40DA2C27CE2B9F0E55FE5 /* QRScannerView.swift in Sources */,
+				A7B1C2D3E4F5061728394A01 /* RenderCache.swift in Sources */,
 				75572630A7938AE162D6C924 /* RoomsView.swift in Sources */,
 				75572630A7938AE162D6C923 /* RootTabView.swift in Sources */,
 				83F7B36E9B9818C35287CD3C /* StandaloneBotWebView.swift in Sources */,
 				19A641BF12E3005FD8CC3291 /* SyncCrypto.swift in Sources */,
 				31836BB72159C6351E402046 /* SyncProtocol.swift in Sources */,
 				66503001C65F11F6E60CA420 /* SyncSettingsView.swift in Sources */,
+				A7B1C2D3E4F5061728394A03 /* UIKitChatCollectionView.swift in Sources */,
+				A7B1C2D3E4F5061728394A05 /* UIKitRoomCollectionView.swift in Sources */,
+				A7B1C2D3E4F5061728394A07 /* LiquidGlassChrome.swift in Sources */,
+				B8C2D3E4F5A6071829304B11 /* ThemeStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -343,7 +359,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.qybaihe.botark.ios.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.eleven0215.botloft.ios.tests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/BotLoft.app/BotLoft";
@@ -496,7 +512,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.qybaihe.botark.ios;
+				PRODUCT_BUNDLE_IDENTIFIER = com.eleven0215.botloft.ios;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -521,7 +537,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.qybaihe.botark.ios;
+				PRODUCT_BUNDLE_IDENTIFIER = com.eleven0215.botloft.ios;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -537,7 +553,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.qybaihe.botark.ios.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.eleven0215.botloft.ios.tests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/BotLoft.app/BotLoft";

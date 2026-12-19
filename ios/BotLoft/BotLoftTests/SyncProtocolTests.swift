@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import BotLoft
 
@@ -34,7 +35,7 @@ final class SyncProtocolTests: XCTestCase {
     }
 
     func testDesktopSnapshotReconcilesOptimisticSendByID() {
-        let bot = SyncedBot(id: "bot", platformId: .hermes, name: "Fixture", groupId: "group",
+        let bot = SyncedBot(id: "bot", platformId: .metaMuse, name: "Fixture", groupId: "group",
                             activeAccountId: "account", activeSessionId: "session")
         var current = WorkspaceSnapshot.empty
         current.bots = [bot]
@@ -108,32 +109,30 @@ final class SyncProtocolTests: XCTestCase {
         XCTAssertThrowsError(try SyncCrypto.decryptAesGcmCombined(nodeCombined, keyBase64Url: wrongKey))
     }
 
-    func testHermesSseParserHandlesCrlfCommentsAndMultipleEvents() {
-        var parser = HermesSseParser()
-        XCTAssertNil(parser.feedLine(": keepalive\r"))
-        XCTAssertNil(parser.feedLine("event: assistant.delta\r"))
-        XCTAssertNil(parser.feedLine("data: {\"delta\":\"Hello\"}\r"))
-        let first = parser.feedLine("\r")
-        XCTAssertEqual(first?.event, "assistant.delta")
-        XCTAssertEqual(first?.data, "{\"delta\":\"Hello\"}")
+    func testParsePairingUriWithHttpsRelayAndEndpointHelpers() {
+        let uri = "botloft://pair?v=1&hosts=192.168.1.24&port=19472&token=abc123token&key=QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI&name=MacBook&fp=9A12BC34&relay=https%3A%2F%2Fbotloft.example.com%2F"
+        let payload = PairingPayload.parse(uri)
+        XCTAssertNotNil(payload)
+        XCTAssertEqual(payload?.hosts, ["192.168.1.24"])
+        XCTAssertEqual(payload?.relayUrl, "https://botloft.example.com")
 
-        XCTAssertNil(parser.feedLine("event: tool.started"))
-        XCTAssertNil(parser.feedLine("data: {\"tool_name\":\"terminal\"}"))
-        let second = parser.feedLine("")
-        XCTAssertEqual(second?.event, "tool.started")
-        XCTAssertEqual(second?.data, "{\"tool_name\":\"terminal\"}")
+        // Relay-only URI (no LAN hosts) must also parse cleanly
+        let relayOnly = PairingPayload.parse("botloft://pair?v=1&hosts=&port=19472&token=t1&key=k1&relay=https%3A%2F%2Fbotloft.example.com")
+        XCTAssertNotNil(relayOnly)
+        XCTAssertEqual(relayOnly?.hosts, [])
+        XCTAssertEqual(relayOnly?.relayUrl, "https://botloft.example.com")
 
-        XCTAssertNil(parser.feedLine("event: approval.request"))
-        XCTAssertNil(parser.feedLine("data: {\"request_id\":\"req_1\",\"command\":\"git status\"}"))
-        let third = parser.feedLine("")
-        XCTAssertEqual(third?.event, "approval.request")
-        XCTAssertEqual(third?.data, "{\"request_id\":\"req_1\",\"command\":\"git status\"}")
-    }
+        // Reject insecure remote HTTP or credential-bearing relay URLs
+        XCTAssertNil(PairingPayload.normalizeRelayUrl("http://botloft.example.com"))
+        XCTAssertNil(PairingPayload.normalizeRelayUrl("https://user:pass@botloft.example.com"))
+        XCTAssertNil(PairingPayload.normalizeRelayUrl("https://botloft.example.com?x=1"))
+        XCTAssertEqual(PairingPayload.normalizeRelayUrl("http://127.0.0.1:19472/"), "http://127.0.0.1:19472")
 
-    func testDirectHermesUrlNormalization() {
-        XCTAssertEqual(DirectHermesClient.normalizeBaseUrl("127.0.0.1:8642/v1/chat/completions"), "http://127.0.0.1:8642")
-        XCTAssertEqual(DirectHermesClient.normalizeBaseUrl("https://hermes.ts.net:8642/v1/"), "https://hermes.ts.net:8642")
-        XCTAssertEqual(DirectHermesClient.normalizeBaseUrl("http://localhost:8642///"), "http://localhost:8642")
+        // Endpoint base URL helpers
+        XCTAssertEqual(DesktopBridgeClient.httpBaseUrl(endpoint: "192.168.1.24", port: 19472), "http://192.168.1.24:19472")
+        XCTAssertEqual(DesktopBridgeClient.wsBaseUrl(endpoint: "192.168.1.24", port: 19472), "ws://192.168.1.24:19472")
+        XCTAssertEqual(DesktopBridgeClient.httpBaseUrl(endpoint: "https://botloft.example.com/", port: 19472), "https://botloft.example.com")
+        XCTAssertEqual(DesktopBridgeClient.wsBaseUrl(endpoint: "https://botloft.example.com/", port: 19472), "wss://botloft.example.com")
     }
 
     func testDecodesCollaborationRoomsAndToleratesLegacySnapshotsAndUnknownPlatforms() throws {
@@ -471,5 +470,34 @@ final class SyncProtocolTests: XCTestCase {
             reopenedSheet.clientRequestId(title: "评审", goal: "开始", memberIds: ["b1", "b2"], mode: .auto, turnLimit: 8),
             first
         )
+    }
+
+    func testRenderCacheCachesImagesAndMarkdown() {
+        RenderCache.shared.clearAll()
+        // 1x1 transparent PNG data URI
+        let pngDataUri = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        XCTAssertNil(RenderCache.shared.cachedImage(for: pngDataUri))
+        let firstImage = RenderCache.shared.decodedImage(for: pngDataUri)
+        XCTAssertNotNil(firstImage)
+        let cachedImage = RenderCache.shared.cachedImage(for: pngDataUri)
+        XCTAssertTrue(firstImage === cachedImage)
+        XCTAssertNil(RenderCache.shared.decodedImage(for: "workspace/relative/image.png"))
+
+        let firstMd = RenderCache.shared.markdownAttributedString(
+            for: "Hello **BotLoft** `code`",
+            isUser: false,
+            textColor: .label,
+            linkColor: .systemBlue,
+            colorSignature: "light"
+        )
+        let secondMd = RenderCache.shared.markdownAttributedString(
+            for: "Hello **BotLoft** `code`",
+            isUser: false,
+            textColor: .label,
+            linkColor: .systemBlue,
+            colorSignature: "light"
+        )
+        XCTAssertTrue(firstMd === secondMd)
+        XCTAssertEqual(firstMd.string, "Hello BotLoft code")
     }
 }

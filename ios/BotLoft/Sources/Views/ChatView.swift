@@ -20,6 +20,8 @@ struct ChatView: View {
     @Bindable var store: BotLoftStore
     let botId: String
     let onBack: () -> Void
+    /// Switch directly to another agent without going back to the list.
+    var onSwitchBot: ((String) -> Void)? = nil
 
     @State private var draft = ""
     @State private var selectedPickerItems: [PhotosPickerItem] = []
@@ -100,264 +102,279 @@ struct ChatView: View {
         let canSend = store.canSend(to: bot)
         let canAttach = store.connectionState.isBridgeConnected
 
-        return VStack(spacing: 0) {
-            // Custom minimal studio header
-            HStack(spacing: 10) {
-                Button(action: onBack) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 34, height: 34)
-                        .background(ArkTheme.surface, in: Circle())
-                        .overlay(Circle().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "Back"))
-
-                PlatformIconView(platform: bot.platformId, size: 22)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(bot.name)
-                        .font(ArkFont.semibold(14.5))
-                        .lineLimit(1)
-                    HStack(spacing: 4) {
-                        LivingPulseDot(
-                            color: store.status(for: bot).dotColor,
-                            size: 5.5,
-                            animated: store.status(for: bot).isLive
-                        )
-                        Text(shortTransportLabel(for: bot))
-                            .font(ArkFont.medium(10.5))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Spacer()
-
-                if bot.platformId.supportsQuickNewSession {
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        store.startNewSession(for: bot)
-                    } label: {
-                        Image(systemName: "square.and.pencil")
-                            .font(.system(size: 13.5, weight: .medium))
-                            .foregroundStyle(canSend ? .primary : .tertiary)
-                            .frame(width: 34, height: 34)
-                            .background(ArkTheme.surface, in: Circle())
-                            .overlay(Circle().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!canSend)
-                    .accessibilityLabel(String(localized: "New Chat"))
+        return UIKitChatCollectionView(
+            bot: bot,
+            botStatus: store.status(for: bot),
+            messages: messages,
+            isTyping: isTyping,
+            onOpenImage: { img in
+                previewImageItem = PreviewableImageItem(image: img)
+            },
+            onOpenVideo: { part in
+                if let url = materializeTempVideo(part) {
+                    previewVideoItem = PreviewableVideoItem(url: url)
+                } else {
+                    attachError = String(localized: "The video is still syncing. Try again in a moment.")
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
+        )
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                // Floating Liquid Glass header bar over scrolling messages
+                LiquidGlassContainer(spacing: 10) {
+                    HStack(spacing: 10) {
+                        Button(action: onBack) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.primary)
+                                .frame(width: 38, height: 38)
+                                .liquidGlassCircle(interactive: true)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(String(localized: "Back"))
 
-            // Floating editorial approval card(s)
-            if !botApprovals.isEmpty {
-                VStack(spacing: 6) {
-                    ForEach(botApprovals) { item in
-                        InlineApprovalCard(item: item) { decision in
-                            Task { await store.decideApproval(item: item, decision: decision) }
+                        agentSwitcher(current: bot) {
+                            HStack(spacing: 8) {
+                                AgentMarkTile(platform: bot.platformId, size: 28)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(bot.name)
+                                        .font(ArkFont.semibold(14.5))
+                                        .lineLimit(1)
+                                    HStack(spacing: 4) {
+                                        LivingPulseDot(
+                                            color: store.status(for: bot).dotColor,
+                                            size: 5.5,
+                                            animated: store.status(for: bot).isLive
+                                        )
+                                        Text(shortTransportLabel(for: bot))
+                                            .font(ArkFont.medium(10.5))
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                if onSwitchBot != nil, store.snapshot.bots.count > 1 {
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
+                            .liquidGlassCapsule(interactive: false)
+                        }
+
+                        Spacer(minLength: 4)
+
+                        if bot.platformId.supportsQuickNewSession {
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                store.startNewSession(for: bot)
+                            } label: {
+                                Image(systemName: "square.and.pencil")
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(canSend ? .primary : .tertiary)
+                                    .frame(width: 38, height: 38)
+                                    .liquidGlassCircle(interactive: true)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!canSend)
+                            .accessibilityLabel(String(localized: "New Chat"))
                         }
                     }
                 }
                 .padding(.horizontal, 14)
-                .padding(.top, 2)
-                .padding(.bottom, 6)
-            }
+                .padding(.vertical, 8)
 
-            // Messages canvas
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 12) {
-                        if messages.isEmpty {
-                            VStack(spacing: 8) {
-                                BotAvatarView(bot: bot, status: store.status(for: bot), size: 52)
-                                Text(bot.name)
-                                    .font(ArkFont.semibold(15))
-                                PlatformBadgePill(platform: bot.platformId)
-                            }
-                            .padding(.top, 72)
-                        } else {
-                            ForEach(messages) { message in
-                                MessageBubbleRow(
-                                    message: message,
-                                    platform: bot.platformId,
-                                    onOpenImage: { img in
-                                        previewImageItem = PreviewableImageItem(image: img)
-                                    },
-                                    onOpenVideo: { part in
-                                        if let url = materializeTempVideo(part) {
-                                            previewVideoItem = PreviewableVideoItem(url: url)
-                                        } else {
-                                            attachError = String(localized: "The video is still syncing. Try again in a moment.")
-                                        }
-                                    }
-                                )
-                                .id(message.id)
+                // Floating editorial approval card(s)
+                if !botApprovals.isEmpty {
+                    VStack(spacing: 6) {
+                        ForEach(botApprovals) { item in
+                            InlineApprovalCard(item: item) { decision in
+                                Task { await store.decideApproval(item: item, decision: decision) }
                             }
                         }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 2)
+                    .padding(.bottom, 6)
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                if let attachError, !attachError.isEmpty {
+                    HStack {
+                        Text(attachError)
+                            .font(ArkFont.medium(11.5))
+                            .foregroundStyle(ArkTheme.rose)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 2)
+                }
+
+                if !pendingAttachments.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(Array(pendingAttachments.enumerated()), id: \.offset) { idx, att in
+                                PendingAttachmentChipView(attachment: att) {
+                                    pendingAttachments.remove(at: idx)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 4)
+                    }
+                }
+
+                // Floating Liquid Glass composer over scrolling messages
+                LiquidGlassContainer(spacing: 8) {
+                    HStack(alignment: .bottom, spacing: 6) {
+                        if canAttach {
+                            PhotosPicker(
+                                selection: $selectedPickerItems,
+                                maxSelectionCount: 4,
+                                matching: .any(of: [.images, .videos])
+                            ) {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                    .frame(width: 32, height: 32)
+                                    .background(ArkTheme.subtleFill, in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.leading, 5)
+                            .padding(.vertical, 5)
+                            .accessibilityLabel(String(localized: "Add Photo or Video"))
+                            .onChange(of: selectedPickerItems) { _, items in
+                                guard !items.isEmpty else { return }
+                                attachError = nil
+                                Task {
+                                    await loadPickedItems(items)
+                                    selectedPickerItems = []
+                                }
+                            }
+                        } else {
+                            Button {
+                                attachError = String(localized: "Connect to the desktop app before sending photos or videos.")
+                            } label: {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(.tertiary)
+                                    .frame(width: 32, height: 32)
+                                    .background(ArkTheme.subtleFill, in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!canSend)
+                            .padding(.leading, 5)
+                            .padding(.vertical, 5)
+                        }
+
+                        TextField(
+                            canSend ? String.localizedStringWithFormat(String(localized: "Message %@…"), bot.name) : String(localized: "Offline · Read Only"),
+                            text: $draft,
+                            axis: .vertical
+                        )
+                        .font(ArkFont.regular(15))
+                        .lineLimit(1...5)
+                        .focused($composerFocused)
+                        .disabled(!canSend)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 10)
 
                         if isTyping {
-                            HStack {
-                                TypingIndicatorBubble()
-                                Spacer(minLength: 60)
+                            Button {
+                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                store.stopGeneration(for: bot)
+                            } label: {
+                                Image(systemName: "stop.fill")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 32, height: 32)
+                                    .background(ArkTheme.rose, in: Circle())
                             }
-                            .id("typing-indicator")
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                }
-                .scrollDismissesKeyboard(.interactively)
-                .onChange(of: messages.count) { _, _ in
-                    scrollToBottom(proxy: proxy, isTyping: isTyping)
-                }
-                .onChange(of: messages.last?.text) { _, _ in
-                    scrollToBottom(proxy: proxy, isTyping: isTyping)
-                }
-                .onChange(of: messages.last?.media?.count) { _, _ in
-                    scrollToBottom(proxy: proxy, isTyping: isTyping)
-                }
-                .onChange(of: isTyping) { _, newVal in
-                    if newVal { scrollToBottom(proxy: proxy, isTyping: true) }
-                }
-                .onAppear {
-                    scrollToBottom(proxy: proxy, isTyping: isTyping)
-                }
-            }
-
-            if let attachError, !attachError.isEmpty {
-                HStack {
-                    Text(attachError)
-                        .font(ArkFont.medium(11.5))
-                        .foregroundStyle(ArkTheme.rose)
-                    Spacer()
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 2)
-            }
-
-            if !pendingAttachments.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(Array(pendingAttachments.enumerated()), id: \.offset) { idx, att in
-                            PendingAttachmentChipView(attachment: att) {
-                                pendingAttachments.remove(at: idx)
+                            .buttonStyle(.plain)
+                            .padding(5)
+                        } else {
+                            let trimmedDraft = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let ready = canSend && (!trimmedDraft.isEmpty || !pendingAttachments.isEmpty)
+                            Button {
+                                let textToSend = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                                let attachmentsToSend = pendingAttachments
+                                guard !textToSend.isEmpty || !attachmentsToSend.isEmpty else { return }
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                draft = ""
+                                pendingAttachments = []
+                                attachError = nil
+                                Task {
+                                    await store.sendMessage(to: bot, text: textToSend, attachments: attachmentsToSend)
+                                }
+                            } label: {
+                                Image(systemName: "arrow.up")
+                                    .font(.system(size: 13.5, weight: .bold))
+                                    .foregroundStyle(ready ? Color.white : Color.secondary)
+                                    .frame(width: 32, height: 32)
+                                    .background(
+                                        ready ? AnyShapeStyle(ArkTheme.accentGradient) : AnyShapeStyle(ArkTheme.subtleFill),
+                                        in: Circle()
+                                    )
+                                    .animation(.easeOut(duration: 0.15), value: ready)
                             }
+                            .buttonStyle(.plain)
+                            .disabled(!ready)
+                            .padding(5)
                         }
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 4)
+                    .liquidGlassRect(cornerRadius: 26, interactive: true)
                 }
+                .padding(.horizontal, 14)
+                .padding(.top, 6)
+                .padding(.bottom, 10)
             }
-
-            // Floating tactile pill composer
-            HStack(alignment: .bottom, spacing: 6) {
-                if canAttach {
-                    PhotosPicker(
-                        selection: $selectedPickerItems,
-                        maxSelectionCount: 4,
-                        matching: .any(of: [.images, .videos])
-                    ) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.primary)
-                            .frame(width: 32, height: 32)
-                            .background(ArkTheme.subtleFill, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.leading, 5)
-                    .padding(.vertical, 4)
-                    .accessibilityLabel(String(localized: "Add Photo or Video"))
-                    .onChange(of: selectedPickerItems) { _, items in
-                        guard !items.isEmpty else { return }
-                        attachError = nil
-                        Task {
-                            await loadPickedItems(items)
-                            selectedPickerItems = []
-                        }
-                    }
-                } else {
-                    Button {
-                        attachError = String(localized: "Connect to the desktop app before sending photos or videos.")
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                            .frame(width: 32, height: 32)
-                            .background(ArkTheme.subtleFill, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!canSend)
-                    .padding(.leading, 5)
-                    .padding(.vertical, 4)
-                }
-
-                TextField(
-                    canSend ? String.localizedStringWithFormat(String(localized: "Message %@…"), bot.name) : String(localized: "Offline · Read Only"),
-                    text: $draft,
-                    axis: .vertical
-                )
-                .font(ArkFont.regular(14))
-                .lineLimit(1...5)
-                .focused($composerFocused)
-                .disabled(!canSend)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 9)
-
-                if isTyping {
-                    Button {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        store.stopGeneration(for: bot)
-                    } label: {
-                        Image(systemName: "stop.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 32, height: 32)
-                            .background(ArkTheme.rose, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .padding(4)
-                } else {
-                    let trimmedDraft = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let ready = canSend && (!trimmedDraft.isEmpty || !pendingAttachments.isEmpty)
-                    Button {
-                        let textToSend = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let attachmentsToSend = pendingAttachments
-                        guard !textToSend.isEmpty || !attachmentsToSend.isEmpty else { return }
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        draft = ""
-                        pendingAttachments = []
-                        attachError = nil
-                        Task {
-                            await store.sendMessage(to: bot, text: textToSend, attachments: attachmentsToSend)
-                        }
-                    } label: {
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 13.5, weight: .bold))
-                            .foregroundStyle(ready ? ArkTheme.onInk : .secondary)
-                            .frame(width: 32, height: 32)
-                            .background(ready ? ArkTheme.ink : ArkTheme.subtleFill, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!ready)
-                    .padding(4)
-                }
-            }
-            .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(ArkTheme.hairline, lineWidth: 0.9)
-            )
-            .shadow(color: ArkTheme.cardShadow, radius: 12, y: 4)
-            .padding(.horizontal, 14)
-            .padding(.top, 6)
-            .padding(.bottom, 10)
         }
         .background { ArkBackdrop() }
+    }
+
+    /// Wraps the agent title capsule in a menu listing the other agents, so the user can hop
+    /// between conversations without returning to the list.
+    @ViewBuilder
+    private func agentSwitcher<Label: View>(current bot: SyncedBot, @ViewBuilder label: () -> Label) -> some View {
+        let others = store.snapshot.bots.filter { $0.id != bot.id }
+        if let onSwitchBot, !others.isEmpty {
+            Menu {
+                Section(String(localized: "Switch Agent")) {
+                    ForEach(others) { other in
+                        Button {
+                            onSwitchBot(other.id)
+                        } label: {
+                            if let icon = AgentMark.menuImage(for: other.platformId) {
+                                SwiftUI.Label {
+                                    Text(other.name)
+                                } icon: {
+                                    Image(uiImage: icon)
+                                }
+                            } else {
+                                Text(other.name)
+                            }
+                        }
+                    }
+                }
+                Button {
+                    onBack()
+                } label: {
+                    SwiftUI.Label(String(localized: "All Agents"), systemImage: "list.bullet")
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    label()
+                }
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(String(localized: "Switch Agent"))
+        } else {
+            label()
+        }
     }
 
     private func loadPickedItems(_ items: [PhotosPickerItem]) async {
@@ -449,22 +466,12 @@ struct ChatView: View {
 
     private func shortTransportLabel(for bot: SyncedBot) -> String {
         if case .connected(let host, _) = store.connectionState {
+            if store.pairedDesktop?.isRelayActive == true {
+                return String.localizedStringWithFormat(String(localized: "%@ · HTTPS Relay"), host)
+            }
             return String.localizedStringWithFormat(String(localized: "%@ · Desktop Bridge"), host)
         }
-        if store.directCredential(for: bot) != nil {
-            return String(localized: "Direct Hermes Connection")
-        }
         return String(localized: "Offline")
-    }
-
-    private func scrollToBottom(proxy: ScrollViewProxy, isTyping: Bool) {
-        withAnimation(.easeOut(duration: 0.18)) {
-            if isTyping {
-                proxy.scrollTo("typing-indicator", anchor: .bottom)
-            } else if let lastId = messages.last?.id {
-                proxy.scrollTo(lastId, anchor: .bottom)
-            }
-        }
     }
 }
 
@@ -514,259 +521,6 @@ private struct PendingAttachmentChipView: View {
     }
 }
 
-private struct MessageBubbleRow: View {
-    let message: SyncedMessage
-    let platform: PlatformId
-    let onOpenImage: (UIImage) -> Void
-    let onOpenVideo: (SyncedMediaPart) -> Void
-
-    var body: some View {
-        HStack(alignment: .bottom) {
-            if message.isUser { Spacer(minLength: 48) }
-
-            VStack(alignment: message.isUser ? .trailing : .leading, spacing: 6) {
-                if let tools = message.tools, !tools.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(tools) { tool in
-                            ToolCallPill(tool: tool)
-                        }
-                    }
-                }
-
-                if let media = message.media, !media.isEmpty {
-                    ForEach(Array(media.enumerated()), id: \.offset) { _, part in
-                        let lowerPath = part.path.lowercased()
-                        let isVideoPart = part.kind == "video"
-                            || (part.mimeType?.hasPrefix("video/") == true)
-                            || lowerPath.hasPrefix("data:video/")
-                            || lowerPath.hasSuffix(".mp4")
-                            || lowerPath.hasSuffix(".mov")
-                            || lowerPath.hasSuffix(".webm")
-                        if part.kind == "image" || (!isVideoPart && lowerPath.hasPrefix("data:image/")) {
-                            if let img = BotAvatarView.decodeBase64Image(part.path) {
-                                Button {
-                                    onOpenImage(img)
-                                } label: {
-                                    Image(uiImage: img)
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(maxWidth: 232, maxHeight: 240)
-                                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                                .strokeBorder(ArkTheme.hairline, lineWidth: 0.8)
-                                        )
-                                }
-                                .buttonStyle(.plain)
-                            } else {
-                                let syncing = !part.path.hasPrefix("data:")
-                                MediaAttachmentPill(
-                                    title: part.name ?? (part.path as NSString).lastPathComponent,
-                                    subtitle: syncing ? String(localized: "Syncing image from workspace…") : String(localized: "Image Attachment"),
-                                    isSyncing: syncing,
-                                    isVideo: false,
-                                    isImage: true,
-                                    action: nil
-                                )
-                            }
-                        } else if isVideoPart {
-                            let ready = part.path.hasPrefix("data:video/")
-                            MediaAttachmentPill(
-                                title: part.name ?? (part.path as NSString).lastPathComponent,
-                                subtitle: ready ? String(localized: "Tap to Play Video") : String(localized: "Syncing video…"),
-                                isSyncing: !ready,
-                                isVideo: true,
-                                isImage: false,
-                                action: ready ? { onOpenVideo(part) } : nil
-                            )
-                        } else {
-                            MediaAttachmentPill(
-                                title: part.name ?? (part.path as NSString).lastPathComponent,
-                                subtitle: part.mimeType ?? String(localized: "File Attachment"),
-                                isSyncing: false,
-                                isVideo: false,
-                                isImage: false,
-                                action: nil
-                            )
-                        }
-                    }
-                }
-
-                if !message.text.isEmpty {
-                    let bubbleShape = UnevenRoundedRectangle(
-                        topLeadingRadius: 18,
-                        bottomLeadingRadius: message.isUser ? 18 : 6,
-                        bottomTrailingRadius: message.isUser ? 6 : 18,
-                        topTrailingRadius: 18,
-                        style: .continuous
-                    )
-                    markdownText(message.text)
-                        .font(ArkFont.regular(13.8))
-                        .lineSpacing(3.5)
-                        .foregroundStyle(message.isUser ? ArkTheme.onInk : .primary)
-                        .textSelection(.enabled)
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 10)
-                        .background(message.isUser ? ArkTheme.ink : ArkTheme.surface, in: bubbleShape)
-                        .overlay(
-                            bubbleShape.strokeBorder(message.isUser ? .clear : ArkTheme.hairline, lineWidth: 0.8)
-                        )
-                        .shadow(color: ArkTheme.cardShadow, radius: message.isUser ? 10 : 8, y: 3)
-                }
-
-                if let error = message.error, !error.isEmpty {
-                    Label(error, systemImage: "exclamationmark.circle.fill")
-                        .font(ArkFont.medium(11))
-                        .foregroundStyle(ArkTheme.rose)
-                } else if message.isUser && message.delivery == "sending" {
-                    Text(String(localized: "Sending"))
-                        .font(ArkFont.mono(10))
-                        .foregroundStyle(.tertiary)
-                }
-            }
-
-            if !message.isUser { Spacer(minLength: 36) }
-        }
-    }
-
-    private func markdownText(_ raw: String) -> Text {
-        if let attr = try? AttributedString(
-            markdown: raw,
-            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        ) {
-            return Text(attr)
-        }
-        return Text(raw)
-    }
-}
-
-private struct MediaAttachmentPill: View {
-    let title: String
-    let subtitle: String
-    let isSyncing: Bool
-    let isVideo: Bool
-    let isImage: Bool
-    let action: (() -> Void)?
-
-    var body: some View {
-        let content = HStack(spacing: 9) {
-            ZStack {
-                Circle()
-                    .fill(isVideo ? ArkTheme.ink : ArkTheme.subtleFill)
-                    .frame(width: 30, height: 30)
-                if isSyncing {
-                    ProgressView().controlSize(.mini)
-                } else if isVideo {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(ArkTheme.onInk)
-                } else if isImage {
-                    Image(systemName: "photo")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary)
-                } else {
-                    Image(systemName: "doc.fill")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            VStack(alignment: .leading, spacing: 1.5) {
-                Text(title.isEmpty ? String(localized: "Media Attachment") : title)
-                    .font(ArkFont.medium(12))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                Text(subtitle)
-                    .font(ArkFont.regular(10.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 8.5)
-        .frame(maxWidth: 240, alignment: .leading)
-        .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(ArkTheme.hairline, lineWidth: 0.8)
-        )
-
-        if let action {
-            Button(action: action) { content }.buttonStyle(.plain)
-        } else {
-            content
-        }
-    }
-}
-
-private struct ToolCallPill: View {
-    let tool: SyncedToolCall
-
-    var body: some View {
-        HStack(spacing: 5) {
-            statusIcon
-            Text(tool.name)
-                .font(ArkFont.mono(10.5))
-                .foregroundStyle(.primary)
-            if let summary = tool.summary, !summary.isEmpty {
-                Text(summary)
-                    .font(ArkFont.regular(11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4.5)
-        .background(ArkTheme.surface, in: Capsule())
-        .overlay(Capsule().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
-    }
-
-    @ViewBuilder
-    private var statusIcon: some View {
-        switch tool.status {
-        case "running":
-            ProgressView().controlSize(.mini)
-        case "completed":
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 11))
-                .foregroundStyle(ArkTheme.emerald)
-        case "errored", "failed":
-            Image(systemName: "xmark.circle.fill")
-                .font(.system(size: 11))
-                .foregroundStyle(ArkTheme.rose)
-        default:
-            Image(systemName: "terminal.fill")
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
-        }
-    }
-}
-
-private struct TypingIndicatorBubble: View {
-    @State private var phase = 0
-
-    var body: some View {
-        HStack(spacing: 4.5) {
-            ForEach(0..<3, id: \.self) { idx in
-                Circle()
-                    .fill(Color.secondary.opacity(phase == idx ? 0.85 : 0.25))
-                    .frame(width: 6, height: 6)
-            }
-        }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 10)
-        .background(ArkTheme.surface, in: Capsule())
-        .overlay(Capsule().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
-        .task {
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 340_000_000)
-                withAnimation(.easeInOut(duration: 0.22)) {
-                    phase = (phase + 1) % 3
-                }
-            }
-        }
-    }
-}
-
 struct InlineApprovalCard: View {
     let item: PendingApprovalItem
     let onDecide: (String) -> Void
@@ -798,12 +552,7 @@ struct InlineApprovalCard: View {
             }
         }
         .padding(12)
-        .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(ArkTheme.amber.opacity(0.45), lineWidth: 1)
-        )
-        .shadow(color: ArkTheme.amber.opacity(0.08), radius: 10, y: 4)
+        .liquidGlassCard(cornerRadius: 18, accentBorder: ArkTheme.amber.opacity(0.45))
     }
 
     private enum PillStyle { case primary, secondary, destructive }

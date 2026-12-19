@@ -4,8 +4,8 @@ import { basename, dirname, join, resolve } from 'node:path'
 const CLI_FLAG = '--user-data-dir'
 const PORTABLE_DATA_DIRNAME = 'BotLoftData'
 const PORTABLE_MARKER = '.botloft-portable'
-const LEGACY_PORTABLE_DATA_DIRNAME = 'BotArkData'
-const LEGACY_PORTABLE_MARKER = '.botark-portable'
+const LEGACY_PORTABLE_DATA_DIRNAMES = ['BoxLoftData', 'BotArkData'] as const
+const LEGACY_PORTABLE_MARKERS = ['.boxloft-portable', '.botark-portable'] as const
 
 export interface UserDataDirContext {
   argv: readonly string[]
@@ -81,9 +81,15 @@ function findPortableCandidate(context: UserDataDirContext): string | null {
 
   const dataDir = join(anchorDir, PORTABLE_DATA_DIRNAME)
   if (isDirectory(dataDir)) return dataDir
-  const legacyDir = join(anchorDir, LEGACY_PORTABLE_DATA_DIRNAME)
-  if (isDirectory(legacyDir)) return legacyDir
-  if (portableExeDir || existsSync(join(anchorDir, PORTABLE_MARKER)) || existsSync(join(anchorDir, LEGACY_PORTABLE_MARKER))) {
+  for (const legacyName of LEGACY_PORTABLE_DATA_DIRNAMES) {
+    const legacyDir = join(anchorDir, legacyName)
+    if (isDirectory(legacyDir)) return legacyDir
+  }
+  if (
+    portableExeDir ||
+    existsSync(join(anchorDir, PORTABLE_MARKER)) ||
+    LEGACY_PORTABLE_MARKERS.some((marker) => existsSync(join(anchorDir, marker)))
+  ) {
     return dataDir
   }
   return null
@@ -138,7 +144,9 @@ function resolveLegacyUserDataDir(appDataPath: string): string | null {
 
 /** Branding must not reset where Electron reads an already paired profile. */
 export function resolveCompatibleProfilePath(appDataPath: string, isPackaged: boolean): string {
-  const names = isPackaged ? ['BotLoft', 'botloft', 'BotArk', 'botark'] : ['botloft', 'botark']
+  const names = isPackaged
+    ? ['BotLoft', 'botloft', 'BoxLoft', 'boxloft', 'BotArk', 'botark']
+    : ['botloft', 'boxloft', 'botark']
   for (const name of names) {
     const path = join(appDataPath, name)
     if (isDirectory(path)) return path
@@ -163,7 +171,7 @@ export function resolveUserDataDir(context: UserDataDirContext): UserDataDirReso
     return {
       source: 'fallback',
       dir: context.defaultUserDataPath,
-      warning: `[bothub] portable data directory "${target}" is not writable (${reason}); using "${context.defaultUserDataPath}"`
+      warning: `[botloft] portable data directory "${target}" is not writable (${reason}); using "${context.defaultUserDataPath}"`
     }
   }
 

@@ -196,3 +196,34 @@
 "Pair Desktop for Native Chat" = "配对电脑，使用原生聊天";
 "Scan the desktop QR code to use supported bots in BotLoft’s native chat." = "扫电脑端二维码，在 BotLoft 原生聊天里使用受支持的 Agent。";
 "Web bots open an embedded web session. Hermes connects directly without a webpage." = "网页 Agent 会打开内置网页；Hermes 可直接连接，不用打开网页。";
+"Opens an isolated web session on this device without needing the desktop app." = "在手机本地打开独立网页会话，无需依赖电脑端在线。";
+"Public HTTPS Relay" = "公网 HTTPS 中转";
+"Used automatically on 4G/5G when your phone leaves the desktop Wi-Fi. LAN is always tried first." = "脱离电脑 Wi-Fi 后自动切到自建 HTTPS 中转（4G/5G 可用）；同一局域网下始终优先直连。";
+"Save Relay" = "保存中转地址";
+"Clear" = "清除";
+"Relay saved" = "中转地址已保存";
+"Relay cleared" = "已清除中转地址";
+"Relay URL must start with https:// (without query or credentials)." = "中转地址必须以 https:// 开头，且不能包含账号密码或查询参数。";
+"Connected via HTTPS Relay · %@" = "已通过 HTTPS 中转连接 · %@";
+"%@ · HTTPS Relay" = "%@ · HTTPS 中转";
+"Could not reach the desktop (tried %@). Check that both devices share a network, Tailscale, or a reachable HTTPS relay, and that Mobile Sync is on." = "无法连接电脑端（已尝试 %@）。请确认两台设备在同一局域网、Tailscale 或已配置可访问的 HTTPS 中转，且电脑端已开启手机同步。";
+
+/* Themes & navigation */
+"Settings" = "设置";
+"Appearance" = "外观";
+"Follow System" = "跟随系统";
+"Light" = "浅色";
+"Dark" = "深色";
+"Color Theme" = "色彩主题";
+"Aurora" = "极光";
+"Mist" = "晨雾";
+"Sunset" = "暮光";
+"Sakura" = "樱花";
+"Forest" = "森林";
+"Graphite" = "石墨";
+"Switch Agent" = "切换智能体";
+"All Agents" = "全部智能体";
+"Tab.Chats" = "对话";
+"Tab.Rooms" = "群聊";
+"Tab.Approvals" = "审批";
+"Tab.Settings" = "设置";

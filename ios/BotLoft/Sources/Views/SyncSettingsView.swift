@@ -4,7 +4,6 @@ import UniformTypeIdentifiers
 struct SyncSettingsView: View {
     @Bindable var store: BotLoftStore
     @Binding var showQRScanner: Bool
-    @Binding var showAddHermes: Bool
 
     @State private var showBundleImporter = false
     @State private var pendingBundleData: Data?
@@ -14,38 +13,60 @@ struct SyncSettingsView: View {
     @State private var importNotice: String?
     @State private var importError: String?
     @State private var showWipeConfirm = false
+    @State private var relayDraft = ""
+    @State private var relaySaving = false
+    @State private var relayNotice: String?
+    @State private var relayError: String?
+    private let theme = ThemeStore.shared
+
+    init(store: BotLoftStore, showQRScanner: Binding<Bool>) {
+        self._store = Bindable(store)
+        self._showQRScanner = showQRScanner
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                sectionLabel(String(localized: "Appearance"))
+                appearanceCard
+                sectionLabel(String(localized: "Sync"))
+                    .padding(.top, 2)
+                obsidianBridgeHeroCard
+                if store.pairedDesktop != nil {
+                    relaySettingsCard
+                }
+                offlineBundleCard
+                footerActions
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 4)
+            .padding(.bottom, 24)
+        }
+        .liquidGlassScrollEdge()
+        .safeAreaInset(edge: .top, spacing: 0) {
             HStack {
-                Text(String(localized: "Sync"))
+                Text(String(localized: "Settings"))
                     .font(ArkFont.bold(19))
                     .tracking(-0.4)
                 Spacer()
-                Text("ZERO-SERVER")
+                Text("SELF-HOSTED")
                     .font(ArkFont.mono(10))
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(ArkTheme.surface, in: Capsule())
-                    .overlay(Capsule().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4.5)
+                    .liquidGlassCapsule(interactive: false)
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
             .padding(.bottom, 12)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    obsidianBridgeHeroCard
-                    offlineBundleCard
-                    directHermesCard
-                    footerActions
-                }
-                .padding(.horizontal, 18)
-                .padding(.bottom, 88)
-            }
         }
         .background { ArkBackdrop() }
+        .onAppear {
+            relayDraft = store.pairedDesktop?.relayUrl ?? ""
+        }
+        .onChange(of: store.pairedDesktop?.relayUrl) { _, newValue in
+            relayDraft = newValue ?? ""
+        }
         .fileImporter(
             isPresented: $showBundleImporter,
             allowedContentTypes: [.data, .json],
@@ -78,14 +99,115 @@ struct SyncSettingsView: View {
             .padding(.horizontal, 2)
     }
 
-    /// Signature Teenage-Engineering / Hardware-inspired Obsidian Bridge Card
+    // MARK: - Appearance (light / dark / system + color themes)
+
+    private let paletteColumns = [
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10)
+    ]
+
+    private var appearanceCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 6) {
+                ForEach(ArkAppearanceMode.allCases) { mode in
+                    let active = theme.mode == mode
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            theme.mode = mode
+                        }
+                    } label: {
+                        VStack(spacing: 5) {
+                            Image(systemName: mode.icon)
+                                .font(.system(size: 15, weight: .semibold))
+                            Text(mode.label)
+                                .font(ArkFont.semibold(11.5))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .foregroundStyle(active ? ArkTheme.accent : Color.secondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 58)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(active ? ArkTheme.accent.opacity(0.14) : ArkTheme.subtleFill)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(active ? ArkTheme.accent.opacity(0.45) : Color.clear, lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                }
+            }
+
+            Text(String(localized: "Color Theme"))
+                .font(ArkFont.semibold(11.5))
+                .foregroundStyle(.secondary)
+
+            LazyVGrid(columns: paletteColumns, spacing: 10) {
+                ForEach(ArkPalette.all) { palette in
+                    paletteSwatch(palette)
+                }
+            }
+        }
+        .padding(14)
+        .liquidGlassCard(cornerRadius: 22)
+    }
+
+    private func paletteSwatch(_ palette: ArkPalette) -> some View {
+        let active = theme.paletteId == palette.id
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.easeInOut(duration: 0.3)) {
+                theme.paletteId = palette.id
+            }
+        } label: {
+            VStack(spacing: 7) {
+                ZStack {
+                    PaletteSwatchView(palette: palette)
+                        .frame(height: 54)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    if active {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 22, height: 22)
+                            .background(Color(uiColor: palette.accentUI), in: Circle())
+                            .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
+                    }
+                }
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(
+                            active ? Color(uiColor: palette.accentUI) : ArkTheme.hairline,
+                            lineWidth: active ? 2 : 0.8
+                        )
+                )
+                Text(palette.name)
+                    .font(ArkFont.medium(11.5))
+                    .foregroundStyle(active ? .primary : .secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(palette.name)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    /// Luminous Liquid Glass Desktop Bridge Hero Card
     private var obsidianBridgeHeroCard: some View {
         ZStack(alignment: .topTrailing) {
             RadialGradient(
-                colors: [ArkTheme.prismBlue.opacity(0.26), ArkTheme.prismViolet.opacity(0.10), .clear],
+                colors: [
+                    (store.connectionState.isBridgeConnected ? ArkTheme.emerald : ArkTheme.prismBlue).opacity(0.16),
+                    ArkTheme.prismViolet.opacity(0.08),
+                    .clear
+                ],
                 center: .topTrailing,
                 startRadius: 4,
-                endRadius: 180
+                endRadius: 190
             )
 
             VStack(alignment: .leading, spacing: 14) {
@@ -98,77 +220,84 @@ struct SyncSettingsView: View {
                                     size: 6.5,
                                     animated: store.connectionState.isBridgeConnected
                                 )
-                                Text(store.connectionState.isBridgeConnected ? "LIVE BRIDGE" : "OFFLINE")
+                                Text(
+                                    store.connectionState.isBridgeConnected
+                                        ? (desktop.isRelayActive ? "LIVE · HTTPS RELAY" : "LIVE · LAN")
+                                        : "OFFLINE"
+                                )
                                     .font(ArkFont.mono(10))
-                                    .foregroundStyle(store.connectionState.isBridgeConnected ? ArkTheme.emerald : Color.white.opacity(0.55))
+                                    .foregroundStyle(store.connectionState.isBridgeConnected ? ArkTheme.emerald : .secondary)
                             }
 
                             Text(desktop.hostName)
                                 .font(ArkFont.bold(17))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                                 .padding(.top, 2)
 
-                            Text("\(desktop.activeHost):\(String(desktop.port)) · \(desktop.fingerprint)")
+                            Text("\(desktop.activeEndpointLabel) · \(desktop.fingerprint)")
                                 .font(ArkFont.mono(11))
-                                .foregroundStyle(Color.white.opacity(0.62))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
                         }
 
                         Spacer()
 
                         Text("\(store.snapshot.bots.count) BOTS")
                             .font(ArkFont.mono(10))
-                            .foregroundStyle(Color.white.opacity(0.75))
+                            .foregroundStyle(.secondary)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .background(Color.white.opacity(0.09), in: Capsule())
+                            .background(ArkTheme.subtleFill, in: Capsule())
                     }
 
-                    HStack(spacing: 8) {
-                        Button {
-                            Task { await store.reconnectDesktop() }
-                        } label: {
-                            Label(String(localized: "Reconnect"), systemImage: "arrow.clockwise")
-                                .font(ArkFont.semibold(12.5))
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 36)
-                                .background(Color.white.opacity(0.11), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
+                    LiquidGlassContainer(spacing: 8) {
+                        HStack(spacing: 8) {
+                            Button {
+                                Task { await store.reconnectDesktop() }
+                            } label: {
+                                Label(String(localized: "Reconnect"), systemImage: "arrow.clockwise")
+                                    .font(ArkFont.semibold(12.5))
+                                    .foregroundStyle(.primary)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 36)
+                                    .liquidGlassCapsule(interactive: true)
+                            }
+                            .buttonStyle(.plain)
 
-                        Button {
-                            showQRScanner = true
-                        } label: {
-                            Label(String(localized: "Scan Again"), systemImage: "qrcode.viewfinder")
-                                .font(ArkFont.semibold(12.5))
-                                .foregroundStyle(ArkTheme.obsidian)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 36)
-                                .background(Color(red: 0.985, green: 0.980, blue: 0.972), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
+                            Button {
+                                showQRScanner = true
+                            } label: {
+                                Label(String(localized: "Scan Again"), systemImage: "qrcode.viewfinder")
+                                    .font(ArkFont.semibold(12.5))
+                                    .foregroundStyle(ArkTheme.onInk)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 36)
+                                    .background(ArkTheme.ink, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
 
-                        Button {
-                            store.unpairDesktop()
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(Color(red: 1.0, green: 0.50, blue: 0.50))
-                                .frame(width: 36, height: 36)
-                                .background(Color.red.opacity(0.18), in: Circle())
+                            Button {
+                                store.unpairDesktop()
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(ArkTheme.rose)
+                                    .frame(width: 36, height: 36)
+                                    .liquidGlassCircle(interactive: true, tint: ArkTheme.rose.opacity(0.18))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(String(localized: "Unpair"))
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(String(localized: "Unpair"))
                     }
                 } else {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(String(localized: "No Desktop Paired"))
                                 .font(ArkFont.bold(16))
-                                .foregroundStyle(.white)
-                            Text("LAN · Hotspot · Tailscale")
+                                .foregroundStyle(.primary)
+                            Text("LAN · Tailscale · HTTPS Relay")
                                 .font(ArkFont.mono(11))
-                                .foregroundStyle(Color.white.opacity(0.6))
+                                .foregroundStyle(.secondary)
                         }
                         Spacer()
                         Button {
@@ -180,10 +309,10 @@ struct SyncSettingsView: View {
                                 Text(String(localized: "Scan"))
                                     .font(ArkFont.semibold(12.5))
                             }
-                            .foregroundStyle(ArkTheme.obsidian)
+                            .foregroundStyle(ArkTheme.onInk)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
-                            .background(Color(red: 0.985, green: 0.980, blue: 0.972), in: Capsule())
+                            .background(ArkTheme.ink, in: Capsule())
                         }
                         .buttonStyle(.plain)
                     }
@@ -191,13 +320,7 @@ struct SyncSettingsView: View {
             }
             .padding(16)
         }
-        .background(ArkTheme.obsidian, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.09), lineWidth: 0.8)
-        )
-        .shadow(color: .black.opacity(0.16), radius: 18, y: 8)
+        .liquidGlassCard(cornerRadius: 22)
     }
 
     private var offlineBundleCard: some View {
@@ -249,64 +372,78 @@ struct SyncSettingsView: View {
                         .padding(.vertical, 9)
                 }
             }
-            .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
-            .shadow(color: ArkTheme.cardShadow, radius: 10, y: 4)
+            .liquidGlassCard(cornerRadius: 20)
         }
     }
 
-    private var directHermesCard: some View {
+    private var relaySettingsCard: some View {
         VStack(alignment: .leading, spacing: 7) {
-            sectionLabel(String(localized: "Standalone Hermes"))
+            sectionLabel(String(localized: "Public HTTPS Relay"))
 
-            VStack(spacing: 0) {
-                ForEach(store.directHermesCredentials) { cred in
-                    HStack(spacing: 10) {
-                        PlatformIconView(platform: .hermes, size: 24)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(cred.botName ?? cred.displayName ?? "Hermes")
-                                .font(ArkFont.semibold(13.5))
-                            Text(cred.baseUrl)
-                                .font(ArkFont.mono(10.5))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(String(localized: "Used automatically on 4G/5G when your phone leaves the desktop Wi-Fi. LAN is always tried first."))
+                    .font(ArkFont.regular(12))
+                    .foregroundStyle(.secondary)
+
+                TextField("https://botloft.example.com", text: $relayDraft)
+                    .font(ArkFont.mono(12.5))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .padding(.horizontal, 12)
+                    .frame(height: 40)
+                    .background(ArkTheme.subtleFill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+                HStack(spacing: 8) {
+                    Button {
+                        Task { await saveRelayUrl(relayDraft) }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if relaySaving {
+                                ProgressView()
+                                    .controlSize(.small)
+                            }
+                            Text(String(localized: "Save Relay"))
+                                .font(ArkFont.semibold(12.5))
                         }
-                        Spacer()
-                        Text("Keychain")
-                            .font(ArkFont.mono(10))
-                            .foregroundStyle(ArkTheme.emerald)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3.5)
-                            .background(ArkTheme.emerald.opacity(0.11), in: Capsule())
+                        .foregroundStyle(ArkTheme.onInk)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .background(ArkTheme.ink, in: Capsule())
                     }
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 11)
+                    .buttonStyle(.plain)
+                    .disabled(relaySaving)
 
-                    Divider().padding(.leading, 47)
+                    if store.pairedDesktop?.relayUrl != nil || !relayDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Button {
+                            relayDraft = ""
+                            Task { await saveRelayUrl("") }
+                        } label: {
+                            Text(String(localized: "Clear"))
+                                .font(ArkFont.medium(12.5))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 14)
+                                .frame(height: 36)
+                                .background(ArkTheme.subtleFill, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(relaySaving)
+                    }
                 }
 
-                Button {
-                    showAddHermes = true
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(ArkTheme.onInk)
-                            .frame(width: 24, height: 24)
-                            .background(ArkTheme.ink, in: Circle())
-                        Text(String(localized: "Add Standalone Hermes Server"))
-                            .font(ArkFont.medium(13.5))
-                            .foregroundStyle(.primary)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 11)
+                if let relayNotice {
+                    Label(relayNotice, systemImage: "checkmark.circle.fill")
+                        .font(ArkFont.medium(12))
+                        .foregroundStyle(ArkTheme.emerald)
                 }
-                .buttonStyle(.plain)
+                if let relayError {
+                    Label(relayError, systemImage: "exclamationmark.triangle.fill")
+                        .font(ArkFont.medium(12))
+                        .foregroundStyle(ArkTheme.rose)
+                }
             }
-            .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
-            .shadow(color: ArkTheme.cardShadow, radius: 10, y: 4)
+            .padding(14)
+            .liquidGlassCard(cornerRadius: 20)
         }
     }
 
@@ -320,17 +457,32 @@ struct SyncSettingsView: View {
                     .foregroundStyle(ArkTheme.rose)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 11)
-                    .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
+                    .liquidGlassCard(cornerRadius: 16)
             }
             .buttonStyle(.plain)
 
-            Text("AES-256-GCM · Keychain · No Cloud Relay")
+            Text("AES-256-GCM · Keychain · Direct or Self-Hosted Relay")
                 .font(ArkFont.mono(10))
                 .foregroundStyle(.tertiary)
                 .frame(maxWidth: .infinity)
         }
         .padding(.top, 2)
+    }
+
+    private func saveRelayUrl(_ value: String) async {
+        relaySaving = true
+        relayNotice = nil
+        relayError = nil
+        defer { relaySaving = false }
+        do {
+            try await store.updateRelayUrl(value)
+            relayDraft = store.pairedDesktop?.relayUrl ?? ""
+            relayNotice = relayDraft.isEmpty
+                ? String(localized: "Relay cleared")
+                : String(localized: "Relay saved")
+        } catch {
+            relayError = error.localizedDescription
+        }
     }
 
     private func handleFileImport(_ result: Result<[URL], Error>) {
@@ -368,78 +520,29 @@ struct SyncSettingsView: View {
     }
 }
 
-struct AddStandaloneHermesSheet: View {
-    @Bindable var store: BotLoftStore
-    @Environment(\.dismiss) private var dismiss
 
-    @State private var name = "Hermes"
-    @State private var baseUrl = "http://127.0.0.1:8642"
-    @State private var apiKey = ""
-    @State private var model = ""
-    @State private var busy = false
-    @State private var errorMessage: String?
+/// Miniature of a color theme: its ambient glows over the canvas, with an accent gradient chip.
+private struct PaletteSwatchView: View {
+    let palette: ArkPalette
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section(String(localized: "Connection Details")) {
-                    TextField(String(localized: "Name"), text: $name)
-                        .font(ArkFont.regular(14))
-                    TextField("Base URL", text: $baseUrl)
-                        .font(ArkFont.mono(13))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                    SecureField(String(localized: "API Key (Optional)"), text: $apiKey)
-                        .font(ArkFont.regular(14))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    TextField(String(localized: "Model (Blank to Auto-Detect)"), text: $model)
-                        .font(ArkFont.regular(14))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                }
-
-                if let errorMessage {
-                    Section {
-                        Text(errorMessage)
-                            .font(ArkFont.regular(12.5))
-                            .foregroundStyle(ArkTheme.rose)
-                    }
-                }
-            }
-            .navigationTitle(String(localized: "Connect to Hermes"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: "Cancel")) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        Task { await connect() }
-                    } label: {
-                        if busy { ProgressView() } else { Text(String(localized: "Add")).fontWeight(.semibold) }
-                    }
-                    .disabled(busy || baseUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-        }
-    }
-
-    private func connect() async {
-        busy = true
-        errorMessage = nil
-        defer { busy = false }
-        do {
-            try await store.addStandaloneHermes(
-                name: name,
-                baseUrl: baseUrl,
-                apiKey: apiKey.isEmpty ? nil : apiKey,
-                model: model.isEmpty ? nil : model
-            )
-            dismiss()
-        } catch {
-            errorMessage = error.localizedDescription
+        let dark = colorScheme == .dark
+        ZStack(alignment: .bottomTrailing) {
+            ArkTheme.canvas
+            RadialGradient(colors: [palette.glow(0, dark: dark), palette.glow(0, dark: dark).opacity(0)], center: .topLeading, startRadius: 0, endRadius: 70)
+            RadialGradient(colors: [palette.glow(1, dark: dark), palette.glow(1, dark: dark).opacity(0)], center: .topTrailing, startRadius: 0, endRadius: 60)
+            RadialGradient(colors: [palette.glow(2, dark: dark), palette.glow(2, dark: dark).opacity(0)], center: .bottomLeading, startRadius: 0, endRadius: 60)
+            Capsule()
+                .fill(
+                    LinearGradient(
+                        colors: [Color(uiColor: palette.accentUI), Color(uiColor: palette.accent2UI)],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .frame(width: 30, height: 10)
+                .padding(8)
         }
     }
 }

@@ -7,12 +7,9 @@ import type { PlatformId } from '@adapters/types'
 import { createId } from '@shared/id'
 import { Camera, ChevronLeft, ChevronRight, ExternalLink, ListPlus, Plus, RefreshCw } from 'lucide-react'
 import { MuseBatchImport } from './MuseBatchImport'
-import { DsBotConnectForm } from '@/components/dsbot/DsBotConnectForm'
-import { OrcaConnectForm } from '@/components/orca/OrcaConnectForm'
 import { ArkRelayOrbSvg } from '@/components/ui/ArkGlyphs'
 import { BotAvatar } from '@/components/ui/Avatar'
 import { Button } from '@/components/ui/Button'
-import { SwitchPill } from '@/components/ui/Controls'
 import { Dialog } from '@/components/ui/Dialog'
 import { IconButton } from '@/components/ui/IconButton'
 import { PlatformGlyph } from '@/components/ui/PlatformGlyph'
@@ -57,7 +54,6 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
   const bots = useBotStore((s) => s.bots)
   const accounts = useBotStore((s) => s.accounts)
   const syncGrokAccountBots = useBotStore((s) => s.syncGrokAccountBots)
-  const syncDsBotAccountBots = useBotStore((s) => s.syncDsBotAccountBots)
   const selectBot = useBotStore((s) => s.selectBot)
   const initialPlatform = useBotStore((s) => s.addBotInitialPlatform)
   const botId = useRef(createId('bot')).current
@@ -72,11 +68,6 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
   const [grokAccountChoiceOpen, setGrokAccountChoiceOpen] = useState(false)
   const [grokSyncError, setGrokSyncError] = useState<string>()
   const [geminiOpen, setGeminiOpen] = useState(false)
-  const [hermesConnectOpen, setHermesConnectOpen] = useState(false)
-  const [hermesReady, setHermesReady] = useState<{ handle: string; displayName: string } | null>(null)
-  const [dsBotConnectOpen, setDsBotConnectOpen] = useState(false)
-  const [orcaConnectOpen, setOrcaConnectOpen] = useState(false)
-  const [orcaReady, setOrcaReady] = useState<{ handle: string; displayName: string } | null>(null)
   const activeGeminiAccount = useRef<string | null>(null)
   activeGeminiAccount.current = geminiOpen ? login.accountId : null
   const { phase } = login
@@ -115,9 +106,6 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
     } else if (initialPlatform === 'gemini') {
       autoStartedRef.current = true
       setGeminiOpen(true)
-    } else if (initialPlatform === 'hermes') {
-      autoStartedRef.current = true
-      setHermesConnectOpen(true)
     } else if (initialPlatform === 'antigravity') {
       autoStartedRef.current = true
       login.start('antigravity')
@@ -127,12 +115,6 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
     } else if (initialPlatform === 'cue') {
       autoStartedRef.current = true
       login.start('cue')
-    } else if (initialPlatform === 'ds-bot') {
-      autoStartedRef.current = true
-      setDsBotConnectOpen(true)
-    } else if (initialPlatform === 'orca') {
-      autoStartedRef.current = true
-      setOrcaConnectOpen(true)
     }
   }, [open, initialPlatform, isCurrentWizard, liveGrokAccounts.length])
 
@@ -168,12 +150,6 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
 
   const close = () => {
     if (!isCurrentWizard() || !confirmLeaveBatch()) return
-    if (hermesReady && !created.current) {
-      void window.electron?.hermes?.clearAuth?.(login.accountId).catch(() => undefined)
-    }
-    if (orcaReady && !created.current) {
-      void window.electron?.orca?.clearAuth?.(login.accountId).catch(() => undefined)
-    }
     login.discard()
     onClose()
   }
@@ -185,18 +161,6 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
     }
     if (platformId === 'gemini') {
       setGeminiOpen(true)
-      return
-    }
-    if (platformId === 'hermes') {
-      setHermesConnectOpen(true)
-      return
-    }
-    if (platformId === 'ds-bot') {
-      setDsBotConnectOpen(true)
-      return
-    }
-    if (platformId === 'orca') {
-      setOrcaConnectOpen(true)
       return
     }
     login.start(platformId)
@@ -233,8 +197,8 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
         {
           key: login.accountId,
           accountId: login.accountId,
-          displayName: hermesReady?.displayName || orcaReady?.displayName || name,
-          handle: hermesReady?.handle || orcaReady?.handle || ''
+          displayName: name,
+          handle: ''
         }
       ]
     })
@@ -247,15 +211,7 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
   const title = batch
     ? t('Batch import Muse accounts')
     : geminiOpen ? t('Configure Gemini connection')
-    : hermesReady || orcaReady
-      ? t('Set up your bot')
-      : hermesConnectOpen && phase.kind === 'idle'
-        ? t('Connect Hermes')
-        : dsBotConnectOpen && phase.kind === 'idle'
-          ? t('Connect DS Bot')
-          : orcaConnectOpen && phase.kind === 'idle'
-            ? t('Connect Orca')
-          : grokAccountChoiceOpen && phase.kind === 'idle'
+    : grokAccountChoiceOpen && phase.kind === 'idle'
           ? desktopCopy("添加 Grok Bot", "Add Grok Bot")
           : phase.kind === 'idle'
             ? t('New bot')
@@ -283,42 +239,6 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
           </IconButton>
         ) : geminiOpen ? (
           <IconButton label={t('Back')} size="sm" onClick={() => { login.discard(); setGeminiOpen(false) }}>
-            <ChevronLeft />
-          </IconButton>
-        ) : hermesConnectOpen && !hermesReady && phase.kind === 'idle' ? (
-          <IconButton
-            label={t('Back')}
-            size="sm"
-            onClick={() => {
-              login.discard()
-              setHermesConnectOpen(false)
-            }}
-            className="-ml-1"
-          >
-            <ChevronLeft />
-          </IconButton>
-        ) : dsBotConnectOpen && phase.kind === 'idle' ? (
-          <IconButton
-            label={t('Back')}
-            size="sm"
-            onClick={() => {
-              login.discard()
-              setDsBotConnectOpen(false)
-            }}
-            className="-ml-1"
-          >
-            <ChevronLeft />
-          </IconButton>
-        ) : orcaConnectOpen && !orcaReady && phase.kind === 'idle' ? (
-          <IconButton
-            label={t('Back')}
-            size="sm"
-            onClick={() => {
-              login.discard()
-              setOrcaConnectOpen(false)
-            }}
-            className="-ml-1"
-          >
             <ChevronLeft />
           </IconButton>
         ) : grokAccountChoiceOpen && phase.kind === 'idle' ? (
@@ -391,76 +311,7 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
             }
             finish('gemini', freshName('Google Gemini', bots.map((b) => b.name)), undefined)
           }} />}
-          {!batch && phase.kind === 'idle' && hermesConnectOpen && !hermesReady && (
-            <HermesConnectStep
-              key="hermes-connect"
-              accountId={login.accountId}
-              isCurrentWizard={isCurrentWizard}
-              onConnected={(info) => {
-                setHermesReady(info)
-              }}
-            />
-          )}
-          {!batch && phase.kind === 'idle' && hermesReady && (
-            <NameStep
-              key="hermes-name"
-              platformId="hermes"
-              isCurrentWizard={isCurrentWizard}
-              template={template}
-              onTemplate={setTemplate}
-              defaultName={freshName(
-                localizeTemplate(template, locale).name || 'Hermes',
-                bots.map((b) => b.name)
-              )}
-              takenNames={bots.map((b) => b.name)}
-              onDone={(name, avatar) => finish('hermes', name, avatar)}
-            />
-          )}
-          {!batch && phase.kind === 'idle' && dsBotConnectOpen && (
-            <div key="dsbot-connect" className="pt-1">
-              <DsBotConnectForm
-                accountId={login.accountId}
-                onConnected={(status) => {
-                  if (!isCurrentWizard()) return
-                  login.keep()
-                  created.current = true
-                  void syncDsBotAccountBots(status.accountId, {
-                    includeDismissed: true,
-                    selectFirst: true
-                  }).finally(() => {
-                    if (isCurrentWizard()) onClose()
-                  })
-                }}
-              />
-            </div>
-          )}
-          {!batch && phase.kind === 'idle' && orcaConnectOpen && !orcaReady && (
-            <div key="orca-connect" className="pt-1">
-              <OrcaConnectForm
-                accountId={login.accountId}
-                onConnected={(info) => {
-                  if (!isCurrentWizard()) return
-                  setOrcaReady(info)
-                }}
-              />
-            </div>
-          )}
-          {!batch && phase.kind === 'idle' && orcaReady && (
-            <NameStep
-              key="orca-name"
-              platformId="orca"
-              isCurrentWizard={isCurrentWizard}
-              template={template}
-              onTemplate={setTemplate}
-              defaultName={freshName(
-                orcaReady.displayName || localizeTemplate(template, locale).name || 'Orca',
-                bots.map((b) => b.name)
-              )}
-              takenNames={bots.map((b) => b.name)}
-              onDone={(name, avatar) => finish('orca', name, avatar)}
-            />
-          )}
-          {!batch && phase.kind === 'idle' && !grokAccountChoiceOpen && !geminiOpen && !hermesConnectOpen && !hermesReady && !dsBotConnectOpen && !orcaConnectOpen && !orcaReady && (
+          {!batch && phase.kind === 'idle' && !grokAccountChoiceOpen && !geminiOpen && (
             <PlatformStep
               key="platform"
               listRef={listRef}
@@ -1384,233 +1235,5 @@ function TemplateStep({ selected, onPick }: { selected: string; onPick: (templat
         })}
       </ul>
     </div>
-  )
-}
-
-function isLocalHermesUrl(raw: string): boolean {
-  const trimmed = raw.trim()
-  if (!trimmed) return false
-  try {
-    const url = new URL(/^[a-z]+:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`)
-    return (url.protocol === 'http:' || url.protocol === 'https:') &&
-      (url.hostname === 'localhost' || url.hostname === '[::1]' || /^127\./.test(url.hostname) && /^[\d.]+$/.test(url.hostname))
-  } catch {
-    return false
-  }
-}
-
-function HermesConnectStep({
-  accountId,
-  isCurrentWizard,
-  onConnected
-}: {
-  accountId: string
-  isCurrentWizard: () => boolean
-  onConnected: (info: { handle: string; displayName: string }) => void
-}) {
-  useDesktopLocale()
-  const platform = getPlatform('hermes')
-  const t = useT()
-  const [baseUrl, setBaseUrl] = useState('http://127.0.0.1:8642')
-  const [apiKey, setApiKey] = useState('')
-  const [model, setModel] = useState('')
-  const [useLocalKey, setUseLocalKey] = useState(false)
-  const [detecting, setDetecting] = useState(false)
-  const [detected, setDetected] = useState<{
-    reachable: boolean
-    version?: string
-    hasLocalEnvKey: boolean
-    requiresAuth?: boolean
-  } | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const detectionId = useRef(0)
-  const connectionId = useRef(0)
-  const localUrl = isLocalHermesUrl(baseUrl)
-
-  useLayoutEffect(() => () => {
-    detectionId.current++
-    connectionId.current++
-  }, [])
-
-  const runDetect = async (overrideUrl?: string) => {
-    const hermes = getBridge()?.hermes
-    if (!hermes?.detectLocal || (overrideUrl !== undefined && !isLocalHermesUrl(overrideUrl))) return
-    const detection = ++detectionId.current
-    const isCurrent = () => detectionId.current === detection && isCurrentWizard()
-    setDetecting(true)
-    setError('')
-    try {
-      const info = await hermes.detectLocal(overrideUrl)
-      if (!isCurrent()) return
-      const hasLocalEnvKey = isLocalHermesUrl(overrideUrl ?? info.baseUrl) && info.hasLocalEnvKey
-      setDetected({
-        reachable: info.reachable,
-        version: info.version,
-        hasLocalEnvKey,
-        requiresAuth: info.requiresAuth
-      })
-      if (!overrideUrl && info.baseUrl) setBaseUrl(info.baseUrl)
-      setUseLocalKey(hasLocalEnvKey)
-    } catch {
-      /* ignore */
-    } finally {
-      if (isCurrent()) setDetecting(false)
-    }
-  }
-
-  useEffect(() => {
-    void runDetect()
-  }, [])
-
-  const handleConnect = async (event: React.FormEvent) => {
-    event.preventDefault()
-    if (busy) return
-    const hermes = getBridge()?.hermes
-    if (!hermes?.configure) {
-      setError(desktopCopy("需要在 Electron 桌面端中连接 Hermes", "Connect Hermes using the desktop app."))
-      return
-    }
-    const connection = ++connectionId.current
-    const isCurrent = () => connectionId.current === connection && isCurrentWizard()
-    detectionId.current++
-    setDetecting(false)
-    setBusy(true)
-    setError('')
-    try {
-      const st = await hermes.configure({
-        accountId,
-        baseUrl: baseUrl.trim(),
-        apiKey: apiKey.trim() || undefined,
-        ...(localUrl && !apiKey.trim() && useLocalKey ? { useLocalKey: true } : {}),
-        model: model.trim() || undefined,
-        displayName: 'Hermes'
-      })
-      if (!isCurrent()) {
-        if (st.signedIn) await hermes.clearAuth?.(accountId)
-        return
-      }
-      if (!st.signedIn) {
-        setError(st.error || desktopCopy("无法连接 Hermes API Server，请检查地址与 API_SERVER_KEY", "Couldn’t connect to Hermes. Check the server address and API key."))
-        return
-      }
-      onConnected({
-        handle: st.handle || st.baseUrl || 'hermes',
-        displayName: st.displayName || 'Hermes'
-      })
-    } catch (e) {
-      if (isCurrent()) setError(errorMessage(e))
-    } finally {
-      if (isCurrent()) setBusy(false)
-    }
-  }
-
-  return (
-    <form onSubmit={(e) => void handleConnect(e)} className="flex animate-step-in flex-col gap-3 pt-1">
-      <div className="flex items-center gap-3 rounded-xl border border-line bg-surface p-3">
-        <PlatformGlyph platform={platform} size="md" />
-        <div className="min-w-0 flex-1">
-          <p className="text-[13.5px] font-medium text-ink">Hermes Agent · Nous Research</p>
-          <p className="text-[11.5px] text-ink-secondary">
-            {detected?.reachable
-              ? desktopCopy("已检测到本机服务在线{0}", "Local service detected{0}", [(detected.version ? ` (v${detected.version})` : '')])
-              : t('Connect local or remote Hermes API Server')}
-          </p>
-        </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={detecting || busy || !localUrl}
-          onClick={() => void runDetect(baseUrl.trim())}
-        >
-          <RefreshCw className={cn('size-3.5', detecting && 'animate-spin')} />
-          {t('Detect')}
-        </Button>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <label className="flex flex-col gap-1">
-          <span className="text-[12px] font-medium text-ink-secondary">{t('Server URL')}</span>
-          <input
-            value={baseUrl}
-            disabled={busy}
-            onChange={(e) => {
-              detectionId.current++
-              setBaseUrl(e.target.value)
-              setUseLocalKey(false)
-              setDetected(null)
-              setDetecting(false)
-            }}
-            placeholder="http://127.0.0.1:8642"
-            spellCheck={false}
-            required
-            className="h-9 w-full rounded-lg border border-line-strong bg-surface px-3 font-mono text-[12.5px] text-ink outline-none focus:border-accent-600 focus:ring-3 focus:ring-accent-100"
-          />
-        </label>
-
-        <label className="flex flex-col gap-1">
-          <span className="text-[12px] font-medium text-ink-secondary">
-            API Key <span className="font-normal text-ink-muted">(API_SERVER_KEY)</span>
-          </span>
-          <input
-            type="password"
-            value={apiKey}
-            onChange={(e) => {
-              setApiKey(e.target.value)
-              if (e.target.value.trim()) setUseLocalKey(false)
-            }}
-            placeholder={
-              useLocalKey
-                ? desktopCopy("将自动从本机 ~/.hermes/.env 读取（可留空）", "Automatically read the key from ~/.hermes/.env (optional)")
-                : desktopCopy("粘贴 API_SERVER_KEY（无鉴权本地服务可留空）", "Paste the API key (optional for an unauthenticated local service)")
-            }
-            spellCheck={false}
-            className="h-9 w-full rounded-lg border border-line bg-surface px-3 font-mono text-[12.5px] text-ink outline-none focus:border-accent-600 focus:ring-3 focus:ring-accent-100"
-          />
-        </label>
-
-        {localUrl && detected?.hasLocalEnvKey && !apiKey.trim() && (
-          <div className="flex items-center justify-between gap-3 rounded-xl bg-sunken/50 px-3 py-2">
-            <span className="text-[12px] text-ink-secondary">{desktopCopy("自动读取 ~/.hermes/.env 密钥", "Read the key from ~/.hermes/.env automatically")}</span>
-            <SwitchPill checked={useLocalKey} onCheckedChange={setUseLocalKey} />
-          </div>
-        )}
-
-        <label className="flex flex-col gap-1">
-          <span className="text-[12px] font-medium text-ink-secondary">
-            {t('Model')} <span className="font-normal text-ink-muted">({t('optional')})</span>
-          </span>
-          <input
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            placeholder="hermes-agent"
-            spellCheck={false}
-            className="h-9 w-full rounded-lg border border-line bg-surface px-3 font-mono text-[12.5px] text-ink outline-none focus:border-accent-600 focus:ring-3 focus:ring-accent-100"
-          />
-        </label>
-      </div>
-
-      {!detected?.reachable && (
-        <div className="rounded-lg border border-line bg-hover/50 px-3 py-2 text-[11.5px] leading-[17px] text-ink-secondary">
-          <p className="font-medium text-ink">{desktopCopy("如何启动 Hermes API Server：", "How to start the Hermes API server")}</p>
-          <pre className="mt-1 overflow-x-auto font-mono text-[11px] text-ink-secondary">
-            {`hermes config set API_SERVER_ENABLED true\nhermes gateway`}
-          </pre>
-        </div>
-      )}
-
-      {error && (
-        <p className="text-[12px] text-status-error" role="alert">
-          {desktopNotice(error)}
-        </p>
-      )}
-
-      <div className="flex items-center justify-end gap-2 pt-1">
-        <Button type="submit" variant="primary" disabled={busy || !baseUrl.trim()}>
-          {busy ? t('Connecting…') : t('Connect & Continue')}
-        </Button>
-      </div>
-    </form>
   )
 }

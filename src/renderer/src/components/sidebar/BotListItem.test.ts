@@ -363,7 +363,7 @@ function makeBot(id = 'bot-1'): Bot {
     name: 'Helper Bot',
     emoji: '',
     description: '',
-    platformId: 'hermes',
+    platformId: 'meta-muse',
     groupId: 'grp-a',
     accountIds: ['acc-1'],
     activeAccountId: 'acc-1',

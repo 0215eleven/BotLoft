@@ -43,7 +43,7 @@ function setupRoom(opts: {
     messages: [],
     ...(opts.coordinatorId ? { coordinatorId: opts.coordinatorId } : {})
   }
-  useRooms.setState({ rooms: [room], speakers: {}, liveReplies: {}, turnProgress: {}, errors: {}, slackDestinations: {} })
+  useRooms.setState({ rooms: [room], speakers: {}, liveReplies: {}, turnProgress: {}, errors: {} })
   const accounts: Record<string, BotAccount> = {}
   const bots: Bot[] = opts.roster.map((member) => {
     accounts[member.accountId] = {

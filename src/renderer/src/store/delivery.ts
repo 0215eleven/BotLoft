@@ -1,4 +1,7 @@
-import type { BotAccount, ChatMessage } from "@/types"
+import { PLATFORMS } from "@adapters/platforms"
+import type { Bot, BotAccount, ChatMessage } from "@/types"
+
+const SUPPORTED_PLATFORM_IDS: ReadonlySet<string> = new Set(PLATFORMS.map((p) => p.id))
 
 /**
  * Upper bound for one adapter `sendMessage` call. Adapters wait for the reply
@@ -130,13 +133,35 @@ export function withTimeout<T>(
  * otherwise stay stuck forever (connectAccount bails while `pending`).
  */
 export function sanitizePersisted<
-  S extends { messages?: Record<string, ChatMessage[]>; accounts?: Record<string, BotAccount> }
+  S extends {
+    bots?: Bot[]
+    messages?: Record<string, ChatMessage[]>
+    accounts?: Record<string, BotAccount>
+    selectedBotId?: string | null
+  }
 >(state: S): S {
+  let bots = state.bots
+  let removedBotIds: Set<string> | undefined
+  if (Array.isArray(bots)) {
+    const kept = bots.filter((b) => {
+      const ok = Boolean(b && SUPPORTED_PLATFORM_IDS.has(b.platformId))
+      if (!ok && b?.id) {
+        removedBotIds ??= new Set()
+        removedBotIds.add(b.id)
+      }
+      return ok
+    })
+    if (kept.length !== bots.length) bots = kept
+  }
   let messages = state.messages
   if (messages) {
     let changed = false
     const next: Record<string, ChatMessage[]> = {}
     for (const [botId, list] of Object.entries(messages)) {
+      if (removedBotIds?.has(botId)) {
+        changed = true
+        continue
+      }
       if (!Array.isArray(list)) continue
       const fixed = list.map((m) => {
         if (m.delivery === "accepted") {
@@ -160,17 +185,32 @@ export function sanitizePersisted<
     let changed = false
     const next: Record<string, BotAccount> = {}
     for (const [id, acc] of Object.entries(accounts)) {
-      if (acc && (acc.pending || acc.status === "busy")) {
+      if (!acc || !SUPPORTED_PLATFORM_IDS.has(acc.platformId)) {
+        changed = true
+        continue
+      }
+      if (acc.pending || acc.status === "busy") {
         changed = true
         next[id] = { ...acc, pending: false, status: acc.status === "busy" ? "offline" : acc.status }
-      } else if (acc) {
+      } else {
         next[id] = acc
       }
     }
     if (changed) accounts = next
   }
-  if (messages === state.messages && accounts === state.accounts) return state
-  return { ...state, messages, accounts }
+  let selectedBotId = state.selectedBotId
+  if (selectedBotId && removedBotIds?.has(selectedBotId)) {
+    selectedBotId = bots?.[0]?.id ?? null
+  }
+  if (
+    bots === state.bots &&
+    messages === state.messages &&
+    accounts === state.accounts &&
+    selectedBotId === state.selectedBotId
+  ) {
+    return state
+  }
+  return { ...state, bots, messages, accounts, selectedBotId }
 }
 
 /** Most recent messages kept on disk per bot; older ones reload from the platform. */

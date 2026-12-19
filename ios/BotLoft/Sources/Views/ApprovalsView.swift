@@ -5,25 +5,7 @@ struct ApprovalsView: View {
     @Bindable var store: BotLoftStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(String(localized: "Approvals"))
-                    .font(ArkFont.bold(19))
-                    .tracking(-0.4)
-                if !store.pendingApprovals.isEmpty {
-                    Text("\(store.pendingApprovals.count)")
-                        .font(ArkFont.mono(11))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(ArkTheme.amber, in: Capsule())
-                }
-                Spacer()
-            }
-            .padding(.horizontal, 18)
-            .padding(.top, 10)
-            .padding(.bottom, 12)
-
+        Group {
             if store.pendingApprovals.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "checkmark.shield")
@@ -43,9 +25,30 @@ struct ApprovalsView: View {
                         }
                     }
                     .padding(.horizontal, 18)
-                    .padding(.bottom, 86)
+                    .padding(.top, 4)
+                    .padding(.bottom, 24)
                 }
+                .liquidGlassScrollEdge()
             }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            HStack {
+                Text(String(localized: "Approvals"))
+                    .font(ArkFont.bold(19))
+                    .tracking(-0.4)
+                if !store.pendingApprovals.isEmpty {
+                    Text("\(store.pendingApprovals.count)")
+                        .font(ArkFont.mono(11))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(ArkTheme.amber, in: Capsule())
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 12)
         }
         .background { ArkBackdrop() }
     }
@@ -53,7 +56,7 @@ struct ApprovalsView: View {
     private func approvalCard(_ item: PendingApprovalItem) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 7) {
-                PlatformIconView(platform: item.platformId, size: 17)
+                AgentMarkTile(platform: item.platformId, size: 22)
                 Text(item.botName)
                     .font(ArkFont.semibold(13))
                 PlatformBadgePill(platform: item.platformId)
@@ -86,12 +89,7 @@ struct ApprovalsView: View {
             }
         }
         .padding(14)
-        .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(ArkTheme.hairline, lineWidth: 0.8)
-        )
-        .shadow(color: ArkTheme.cardShadow, radius: 10, y: 4)
+        .liquidGlassCard(cornerRadius: 20)
     }
 
     private func pillButton(_ label: String, fill: Color, fg: Color, action: @escaping () -> Void) -> some View {
