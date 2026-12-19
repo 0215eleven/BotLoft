@@ -305,6 +305,7 @@ async function runHarkRpc(req: HarkRequest, signal?: AbortSignal): Promise<HarkR
             result: sent.result,
             idempotencyKey: sent.idempotencyKey,
             responseMessageId: sent.responseMessageId,
+            userMessageId: sent.userMessageId,
             conversationId: req.conversationId
           }
         }
@@ -313,9 +314,14 @@ async function runHarkRpc(req: HarkRequest, signal?: AbortSignal): Promise<HarkR
         if (!harkProjectId(req.conversationId)) {
           return { ok: false, status: 400, message: 'conversationId required' }
         }
-        const afterIds = new Set(Array.isArray(req.afterMessageIds) ? req.afterMessageIds : [])
+        const afterIds = Array.isArray(req.afterMessageIds) ? new Set(req.afterMessageIds) : undefined
+        const userMessageId =
+          typeof req.userMessageId === 'string' && req.userMessageId.trim()
+            ? req.userMessageId.trim()
+            : undefined
         const watched = await watchHarkConversationSync(req.accountId, req.conversationId, {
           responseMessageId: req.responseMessageId === undefined ? undefined : String(req.responseMessageId),
+          userMessageId,
           afterMessageIds: afterIds,
           timeoutMs: req.timeoutMs ?? 90_000,
           signal,

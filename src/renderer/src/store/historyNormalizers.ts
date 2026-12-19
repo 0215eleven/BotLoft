@@ -404,7 +404,7 @@ export function mergeHydratedMessages(
     const live = liveIds.has(localMsg.id)
     if (
       localMsg.text && localMsg.delivery !== 'failed' &&
-      (live || (localMsg.role === 'user' && (localMsg.id.startsWith('msg_') || localMsg.id.startsWith('opt_'))))
+      (live || (localMsg.role === 'user' && /^(?:msg_|opt_|ios_msg_|android_msg_|mobile_)/.test(localMsg.id)))
     ) {
       const candidates = fallbackRows.get(fallbackKey(localMsg))
       const match = candidates?.find((remote) => !localByHistoryId.has(remote.id) &&

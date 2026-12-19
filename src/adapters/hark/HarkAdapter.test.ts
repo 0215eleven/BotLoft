@@ -16,6 +16,24 @@ it('reads, sends and watches the explicitly selected conversation', async () => 
   expect(rpc.mock.calls[2]?.[0]).toMatchObject({ afterMessageIds: ['old'] })
 })
 
+it('keeps afterMessageIds and userMessageId alongside responseMessageId so server-assigned reply IDs still match', async () => {
+  const rpc = vi.fn(async (req: HarkRequest) => {
+    if (req.op === 'conversationSnapshot') return { ok: true, data: { conversationId: 'project', messages: [{ id: 'old' }] } }
+    if (req.op === 'sendMessage') {
+      return { ok: true, data: { responseMessageId: 'client-resp', idempotencyKey: 'idem-1', userMessageId: 'srv-user-1' } }
+    }
+    return { ok: true, data: { outcome: 'completed', reply: { id: 'srv-bot-1', role: 'assistant', content: 'ok' } } }
+  })
+  vi.stubGlobal('window', { electron: { hark: { onEvent: () => () => {}, rpc } } })
+  await new HarkAdapter().sendMessage({ accountId: 'account', conversationId: 'bot', sessionId: 'project', text: 'Hi' })
+  expect(rpc.mock.calls[2]?.[0]).toMatchObject({
+    op: 'pollReply',
+    responseMessageId: 'client-resp',
+    userMessageId: 'srv-user-1',
+    afterMessageIds: ['old', 'idem-1', 'srv-user-1']
+  })
+})
+
 it('does not send a stopped turn after the conversation lookup completes', async () => {
   const controller = new AbortController()
   let finish!: () => void

@@ -284,6 +284,24 @@ describe('history normalizers', () => {
     expect(merged[0]?.media?.[1]).toBe(notes)
   })
 
+  it('deduplicates mobile ios_msg_ user turns against hydrated server history', () => {
+    const existing = [
+      chatMessage('ios_msg_57c79e3f', { role: 'user', text: '优化了不少钱', createdAt: 1000, delivery: 'accepted' })
+    ]
+    const hydrated = harkHistory({
+      messages: [
+        { id: 'd3e6e2ec', role: 'user', content: '优化了不少钱', createdAt: 2500 },
+        { id: '17091777', role: 'assistant', content: '确实省了不少。', createdAt: 15000 }
+      ]
+    }, botId, accountId)
+    const merged = mergeHydratedMessages(existing, hydrated)
+    expect(merged).toHaveLength(2)
+    expect(merged.map((m) => [m.role, m.text])).toEqual([
+      ['user', '优化了不少钱'],
+      ['bot', '确实省了不少。']
+    ])
+  })
+
   it('keeps distinct files and unsigned query-param URLs as separate attachment cards', () => {
     const previous = chatMessage('reply', {
       role: 'bot',

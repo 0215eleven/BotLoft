@@ -218,3 +218,80 @@ it('backs off on transient poll failures and stops immediately on 401 instead of
     vi.useRealTimers()
   }
 })
+
+it('recovers replies when Hark assigns a server message ID different from the client responseMessageId', async () => {
+  const sse = openStream([
+    snapshot([
+      { id: 'old-user', role: 'user', content: 'earlier' },
+      { id: 'old-bot', role: 'assistant', content: 'earlier reply', jobStatus: 'completed' }
+    ]),
+    JSON.stringify({
+      type: 'patches',
+      data: [
+        { op: 'entry_add', entry: 'message', id: 'user-srv-1', value: { role: 'user', content: '优化了不少钱' } },
+        {
+          op: 'entry_add',
+          entry: 'message',
+          id: 'bot-srv-999',
+          value: { role: 'assistant', content: '确实省了不少。', jobStatus: 'completed' }
+        }
+      ]
+    })
+  ])
+  sessionFetch.mockResolvedValueOnce(sse.response)
+  const onUpdate = vi.fn()
+  await expect(watchHarkConversationSync('account', 'project', {
+    responseMessageId: 'client-random-uuid',
+    userMessageId: 'user-srv-1',
+    afterMessageIds: new Set(['old-user', 'old-bot', 'user-srv-1']),
+    onUpdate
+  })).resolves.toMatchObject({
+    outcome: 'completed',
+    reply: { id: 'bot-srv-999', content: '确实省了不少。' }
+  })
+  expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ id: 'bot-srv-999', content: '确实省了不少。' }), expect.anything(), true)
+})
+
+it('prefers triggeredByMessageId when matching a server-assigned assistant reply', async () => {
+  const sse = openStream([
+    snapshot([
+      { id: 'old-bot', role: 'assistant', content: 'old', jobStatus: 'completed' },
+      { id: 'other-bot', role: 'assistant', content: 'unrelated', triggeredByMessageId: 'other-user', jobStatus: 'completed' },
+      { id: 'matched-bot', role: 'assistant', content: 'exact match', triggeredByMessageId: 'my-user', jobStatus: 'completed' }
+    ])
+  ])
+  sessionFetch.mockResolvedValueOnce(sse.response)
+  await expect(watchHarkConversationSync('account', 'project', {
+    responseMessageId: 'client-uuid',
+    userMessageId: 'my-user',
+    afterMessageIds: new Set(['old-bot'])
+  })).resolves.toMatchObject({
+    outcome: 'completed',
+    reply: { id: 'matched-bot', content: 'exact match' }
+  })
+})
+
+it('does not let unrecognized SSE JSON heartbeats block idle fallback to poll', async () => {
+  vi.useFakeTimers()
+  try {
+    const sse = openStream([JSON.stringify({ type: 'heartbeat' })])
+    sessionFetch.mockResolvedValueOnce(sse.response)
+      .mockResolvedValueOnce(Response.json({
+        cursor: 'c1',
+        frames: [snapshot([{ id: 'target', role: 'assistant', content: 'from poll', jobStatus: 'completed' }])]
+      }))
+    const watched = watchHarkConversationSync('account', 'project', {
+      responseMessageId: 'target',
+      idleTimeoutMs: 25
+    })
+    await vi.advanceTimersByTimeAsync(15)
+    sse.stream.enqueue(encodeEvent(JSON.stringify({ type: 'heartbeat' })))
+    await vi.advanceTimersByTimeAsync(20)
+    await expect(watched).resolves.toMatchObject({
+      outcome: 'completed',
+      reply: { id: 'target', content: 'from poll' }
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})

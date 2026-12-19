@@ -293,6 +293,7 @@ export class HarkAdapter implements PlatformAdapter {
       })) as {
         responseMessageId?: string
         idempotencyKey?: string
+        userMessageId?: string
       }
 
       accepted = true
@@ -300,6 +301,7 @@ export class HarkAdapter implements PlatformAdapter {
       message.onAccepted?.()
       message.signal?.throwIfAborted()
       if (sent?.idempotencyKey) afterIds.push(sent.idempotencyKey)
+      if (sent?.userMessageId) afterIds.push(sent.userMessageId)
 
       const polled = (await invokeHarkRpc({
         accountId: message.accountId,
@@ -307,8 +309,9 @@ export class HarkAdapter implements PlatformAdapter {
         conversationId,
         botId: message.conversationId,
         responseMessageId: sent?.responseMessageId,
+        userMessageId: sent?.userMessageId,
         timezone: timeZone,
-        afterMessageIds: sent?.responseMessageId ? undefined : afterIds,
+        afterMessageIds: afterIds,
         requestId: createId('hark_watch'),
         timeoutMs: 90_000
       }, message.signal)) as {

@@ -998,6 +998,7 @@ export type HarkRpcRequest =
       conversationId: string
       botId?: string
       responseMessageId?: string
+      userMessageId?: string
       timezone?: string
       afterMessageCount?: number
       afterMessageIds?: string[]
