@@ -226,6 +226,11 @@ struct SidebarDrawer<Sidebar: View, Content: View>: View {
             } completion: {
                 completion()
             }
+            // `.removed` completions can be dropped (e.g. a sheet covers the window mid-spring);
+            // a stuck `isAnimating` would leave the drawer refusing every touch.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+                completion()
+            }
         }
     }
 

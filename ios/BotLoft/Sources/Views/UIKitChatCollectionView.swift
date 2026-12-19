@@ -418,7 +418,8 @@ final class ChatCollectionContainerView: UIView {
             jumpGlassView.widthAnchor.constraint(equalToConstant: 40),
             jumpGlassView.heightAnchor.constraint(equalToConstant: 40),
             jumpGlassView.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -16),
-            jumpGlassView.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -12),
+            // Clear of the composer's bottom fade (ChatEdgeScrims) so the pill never looks dimmed.
+            jumpGlassView.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -26),
 
             jumpButton.topAnchor.constraint(equalTo: jumpGlassView.contentView.topAnchor),
             jumpButton.bottomAnchor.constraint(equalTo: jumpGlassView.contentView.bottomAnchor),

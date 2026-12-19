@@ -41,12 +41,17 @@ struct RootTabView: View {
     /// Which conversation the chat card shows: an agent chat or a collaboration room.
     @State private var showingRoom = false
 
-    @State private var showQRScanner = false
-    @State private var showAddPicker = false
-    @State private var showApprovals = false
-    @State private var showSettings = false
+    /// Every root-level sheet goes through this one item. Five separate `.sheet` modifiers on the
+    /// same view used to get stuck: a sheet that asked for the next one (Add Agent → Scan QR,
+    /// Add Web Agent → Scan QR) dismissed itself and set the next flag ~0.2 s later, while UIKit
+    /// was still animating the dismissal. That presentation silently failed but its flag stayed
+    /// `true`, so SwiftUI believed a sheet was still up and ignored every later request
+    /// (Settings / Approvals buttons appeared dead after the first-run setup).
+    @State private var activeSheet: RootSheet?
+    /// A sheet requested while another is up or still dismissing; shown from `onDismiss`.
+    @State private var queuedSheet: RootSheet?
+    @State private var sheetDismissing = false
     @State private var createRoomRequest = 0
-    @State private var pendingWebPlatform: PlatformId? = nil
 
     @State private var didAutoOpenInitialChat = false
     @AppStorage("botloft.lastOpenedBotId") private var lastOpenedBotId: String = ""
@@ -70,15 +75,18 @@ struct RootTabView: View {
                 // Nothing synced yet: the original onboarding (pair / add an agent), full screen.
                 BotListView(
                     store: store,
-                    showQRScanner: $showQRScanner,
-                    showAddPicker: $showAddPicker,
+                    showQRScanner: sheetBinding(.qrScanner),
+                    showAddPicker: sheetBinding(.addPicker),
                     onPickPlatform: handlePickPlatform,
                     onSelectBot: { openChat($0) }
                 )
             }
         }
         .tint(ArkTheme.accent)
-        .preferredColorScheme(theme.mode.colorScheme)
+        // No `.preferredColorScheme` here: ThemeStore already sets the windows'
+        // `overrideUserInterfaceStyle` (which sheets inherit). Changing preferredColorScheme on the
+        // presenter while the Settings sheet is up re-applies the override to the presentation
+        // and could leave it in a stale state.
         .onAppear {
             theme.applyAll()
             autoOpenInitialChatIfNeeded()
@@ -93,40 +101,43 @@ struct RootTabView: View {
                 activeChatBotId = first
             }
         }
-        .sheet(isPresented: $showQRScanner) {
-            QRScannerSheet(store: store)
+        .sheet(item: $activeSheet, onDismiss: presentQueuedSheet) { sheet in
+            switch sheet {
+            case .qrScanner:
+                QRScannerSheet(store: store)
+            case .addPicker:
+                AddBotPickerSheet(
+                    store: store,
+                    onPickPlatform: handlePickPlatform,
+                    onOpenScanner: { present(.qrScanner) }
+                )
+            case .approvals:
+                ApprovalsView(store: store)
+                    .presentationDragIndicator(.visible)
+            case .settings:
+                SettingsSheetHost(store: store)
+                    .presentationDragIndicator(.visible)
+            case .addWebBot(let platform):
+                AddStandaloneWebBotSheet(
+                    store: store,
+                    platform: platform,
+                    onCreated: { created in
+                        drawerSegment = .chats
+                        openChat(created.id)
+                    },
+                    onSwitchToQR: { present(.qrScanner) }
+                )
+            }
         }
-        .sheet(isPresented: $showAddPicker) {
-            AddBotPickerSheet(
-                store: store,
-                onPickPlatform: handlePickPlatform,
-                onOpenScanner: { showQRScanner = true }
-            )
-        }
-        .sheet(isPresented: $showApprovals) {
-            ApprovalsView(store: store)
-                .presentationDragIndicator(.visible)
-        }
-        .sheet(isPresented: $showSettings) {
-            SettingsSheetHost(store: store)
-                .presentationDragIndicator(.visible)
-        }
-        .sheet(item: $pendingWebPlatform) { platform in
-            AddStandaloneWebBotSheet(
-                store: store,
-                platform: platform,
-                onCreated: { created in
-                    drawerSegment = .chats
-                    openChat(created.id)
-                },
-                onSwitchToQR: { showQRScanner = true }
-            )
+        .onChange(of: activeSheet) { old, new in
+            // Dismissal started (swipe, Close button or `dismiss()`); onDismiss ends it.
+            if old != nil && new == nil { sheetDismissing = true }
         }
         #if DEBUG
         .task {
             switch ProcessInfo.processInfo.environment["BOTLOFT_TEST_TAB"] {
-            case "approvals": showApprovals = true
-            case "sync": showSettings = true
+            case "approvals": present(.approvals)
+            case "sync": present(.settings)
             case "drawer": drawerOpen = true
             default: break
             }
@@ -217,7 +228,7 @@ struct RootTabView: View {
                 if drawerSegment == .rooms {
                     RoomsView(
                         store: store,
-                        onOpenScanner: { showQRScanner = true },
+                        onOpenScanner: { present(.qrScanner) },
                         onSelectRoom: { openRoom($0) },
                         embedded: true,
                         selectedRoomId: showingRoom ? activeRoomId : nil,
@@ -226,8 +237,8 @@ struct RootTabView: View {
                 } else {
                     BotListView(
                         store: store,
-                        showQRScanner: $showQRScanner,
-                        showAddPicker: $showAddPicker,
+                        showQRScanner: sheetBinding(.qrScanner),
+                        showAddPicker: sheetBinding(.addPicker),
                         onPickPlatform: handlePickPlatform,
                         onSelectBot: { botId in
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -262,7 +273,7 @@ struct RootTabView: View {
                     .font(ArkFont.bold(20))
                     .tracking(-0.4)
                 Spacer(minLength: 6)
-                ConnectionStatusChip(store: store, onPair: { showQRScanner = true })
+                ConnectionStatusChip(store: store, onPair: { present(.qrScanner) })
             }
 
             DrawerSegmentedControl(selection: $drawerSegment)
@@ -288,7 +299,7 @@ struct RootTabView: View {
                     title: String(localized: "Drawer.AddAgent", defaultValue: "Add Agent"),
                     icon: "square.and.pencil"
                 ) {
-                    showAddPicker = true
+                    present(.addPicker)
                 }
             }
 
@@ -297,10 +308,10 @@ struct RootTabView: View {
             LiquidGlassContainer(spacing: 8) {
                 HStack(spacing: 8) {
                     drawerCircleButton(tab: .approvals, badge: store.pendingApprovals.count) {
-                        showApprovals = true
+                        present(.approvals)
                     }
                     drawerCircleButton(tab: .sync, badge: 0) {
-                        showSettings = true
+                        present(.settings)
                     }
                 }
             }
@@ -361,7 +372,41 @@ struct RootTabView: View {
 
     private func handlePickPlatform(_ platform: PlatformId) {
         if platform == .orca || platform == .hermes { return }
-        pendingWebPlatform = platform
+        present(.addWebBot(platform))
+    }
+
+    // MARK: - Sheets
+
+    private func present(_ sheet: RootSheet) {
+        if activeSheet == sheet { return }
+        if activeSheet != nil || sheetDismissing {
+            // Never stack a presentation on one that is still on screen or animating away.
+            queuedSheet = sheet
+            activeSheet = nil
+            // Safety net: if UIKit never reports the dismissal, don't leave the queue stuck.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+                if activeSheet == nil, queuedSheet != nil { presentQueuedSheet() }
+            }
+        } else {
+            activeSheet = sheet
+        }
+    }
+
+    private func presentQueuedSheet() {
+        sheetDismissing = false
+        guard let next = queuedSheet else { return }
+        queuedSheet = nil
+        DispatchQueue.main.async { activeSheet = next }
+    }
+
+    /// Bool bridge for child views that still take `showQRScanner` / `showAddPicker` bindings.
+    private func sheetBinding(_ sheet: RootSheet) -> Binding<Bool> {
+        Binding(
+            get: { activeSheet == sheet },
+            set: { show in
+                if show { present(sheet) } else if activeSheet == sheet { activeSheet = nil }
+            }
+        )
     }
 
     private func openDrawer() {
@@ -404,6 +449,24 @@ struct RootTabView: View {
 }
 
 // MARK: - Drawer pieces
+
+private enum RootSheet: Identifiable, Equatable {
+    case qrScanner
+    case addPicker
+    case approvals
+    case settings
+    case addWebBot(PlatformId)
+
+    var id: String {
+        switch self {
+        case .qrScanner: return "qr"
+        case .addPicker: return "add"
+        case .approvals: return "approvals"
+        case .settings: return "settings"
+        case .addWebBot(let platform): return "web-\(platform.rawValue)"
+        }
+    }
+}
 
 /// Glass two-way switch at the top of the drawer: 对话 / 群聊.
 private struct DrawerSegmentedControl: View {
