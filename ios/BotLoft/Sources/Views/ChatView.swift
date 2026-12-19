@@ -35,6 +35,7 @@ struct ChatView: View {
     @State private var showHarkProjectsSheet = false
     @State private var showGeminiWebDirectLogin = false
     @State private var showDotDirectLogin = false
+    @State private var showMuseDirectLogin = false
     /// Global y of the header's bottom edge / composer's top edge, for the edge scrims.
     @State private var chromeHeaderBottomY: CGFloat = 0
     @State private var chromeComposerTopY: CGFloat = 0
@@ -135,6 +136,11 @@ struct ChatView: View {
                 showDotDirectLogin = false
             }
         }
+        .sheet(isPresented: $showMuseDirectLogin) {
+            MuseDirectLoginSheet(store: store) {
+                showMuseDirectLogin = false
+            }
+        }
     }
 
     private func studioCanvas(for bot: SyncedBot) -> some View {
@@ -142,10 +148,12 @@ struct ChatView: View {
         let isDirectHark = store.isHarkDirectActive(for: bot)
         let isDirectGeminiWeb = store.isGeminiWebDirectActive(for: bot)
         let isDirectDot = store.isDotDirectActive(for: bot)
+        let isDirectMuse = store.isMuseDirectActive(for: bot)
         let canSend = store.canSend(to: bot)
-        let canAttach = (store.connectionState.isBridgeConnected && !isDirectHark && !isDirectGeminiWeb && !isDirectDot)
+        let canAttach = (store.connectionState.isBridgeConnected && !isDirectHark && !isDirectGeminiWeb && !isDirectDot && !isDirectMuse)
             || (isDirectGeminiWeb && store.isGeminiWebDirectSignedIn)
             || (isDirectDot && store.isDotDirectSignedIn && store.selectedDotModelId.isEmpty)
+            || (isDirectMuse && store.isMuseDirectSignedIn)
 
         let refreshHandler: (() async -> Void)? = {
             if isDirectHark && store.isHarkDirectSignedIn {
@@ -164,6 +172,12 @@ struct ChatView: View {
                 return {
                     await store.refreshDotProfiles()
                     await store.refreshDotDirectHistory(for: bot, force: true)
+                }
+            }
+            if isDirectMuse && store.isMuseDirectSignedIn {
+                return {
+                    await store.refreshMuseSessions()
+                    await store.refreshMuseDirectHistory(for: bot, force: true)
                 }
             }
             return nil
@@ -202,6 +216,11 @@ struct ChatView: View {
                     await store.refreshDotProfiles()
                     await store.refreshDotDirectHistory(for: bot, force: false)
                 }
+            } else if isDirectMuse && store.isMuseDirectSignedIn {
+                Task {
+                    await store.refreshMuseSessions()
+                    await store.refreshMuseDirectHistory(for: bot, force: false)
+                }
             }
         }
         .onChange(of: scenePhase) { _, newPhase in
@@ -218,6 +237,11 @@ struct ChatView: View {
                 Task {
                     await store.refreshDotProfiles()
                     await store.refreshDotDirectHistory(for: bot, force: false)
+                }
+            } else if isDirectMuse && store.isMuseDirectSignedIn {
+                Task {
+                    await store.refreshMuseSessions()
+                    await store.refreshMuseDirectHistory(for: bot, force: false)
                 }
             }
         }
@@ -238,6 +262,12 @@ struct ChatView: View {
 
                 if isDirectDot && store.isDotDirectSignedIn {
                     dotDirectControlsBar(for: bot)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 6)
+                }
+
+                if isDirectMuse && store.isMuseDirectSignedIn {
+                    museDirectControlsBar(for: bot)
                         .padding(.horizontal, 14)
                         .padding(.bottom, 6)
                 }
@@ -294,6 +324,20 @@ struct ChatView: View {
                     .padding(.bottom, 6)
                 }
 
+                if isDirectMuse && !store.isMuseDirectSignedIn {
+                    MuseDirectAuthBanner(expired: store.museDirectAuthExpired) {
+                        showMuseDirectLogin = true
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
+                } else if isDirectMuse, let err = store.museDirectStatusError, !err.isEmpty {
+                    directStatusErrorPill(err) {
+                        store.museDirectStatusError = nil
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
+                }
+
                 // Floating editorial approval card(s)
                 if !botApprovals.isEmpty {
                     VStack(spacing: 6) {
@@ -326,6 +370,12 @@ struct ChatView: View {
                     await store.refreshDotModels(force: false)
                     await store.refreshDotProfiles()
                     await store.refreshDotDirectHistory(for: bot)
+                }
+            }
+            .task(id: "\(bot.id)-\(bot.activeSessionId ?? "")-\(isDirectMuse)-\(store.isMuseDirectSignedIn)") {
+                if isDirectMuse && store.isMuseDirectSignedIn {
+                    await store.refreshMuseSessions()
+                    await store.refreshMuseDirectHistory(for: bot)
                 }
             }
             .task(id: "\(bot.id)-\(isDirectHark)-\(store.isHarkDirectSignedIn)-\(store.canManageHarkProjects(for: bot))") {
@@ -1015,6 +1065,92 @@ struct ChatView: View {
         }
     }
 
+    /// Floating sub-header bar for Meta Muse Direct: session history switcher + New Chat.
+    private func museDirectControlsBar(for bot: SyncedBot) -> some View {
+        let activeSession = store.museSessions.first { $0.id == bot.activeSessionId }
+        let sessionLabel = activeSession?.title ?? String(localized: "GeminiWeb.Direct.History", defaultValue: "History")
+        let busy = store.museDirectHistoryLoadingBotId == bot.id || store.museSessionsLoading
+
+        return HStack(spacing: 8) {
+            Menu {
+                Button {
+                    Task { await store.startNewMuseSession(for: bot) }
+                } label: {
+                    Label(String(localized: "New Chat"), systemImage: "square.and.pencil")
+                }
+
+                if !store.museSessions.isEmpty {
+                    Section(String(localized: "Muse.Direct.SessionsSection", defaultValue: "Muse Sessions")) {
+                        ForEach(store.museSessions.filter { !$0.archived }.prefix(30)) { sess in
+                            Button {
+                                store.switchMuseSession(for: bot, sessionId: sess.id)
+                            } label: {
+                                if sess.id == bot.activeSessionId {
+                                    Label(sess.title, systemImage: "checkmark")
+                                } else {
+                                    Text(sess.title)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Divider()
+                Button {
+                    Task {
+                        await store.refreshMuseSessions()
+                        await store.refreshMuseDirectHistory(for: bot, force: true)
+                    }
+                } label: {
+                    Label(String(localized: "Hark.Projects.Refresh", defaultValue: "Refresh List"), systemImage: "arrow.clockwise")
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "bubble.left.and.bubble.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(PlatformId.metaMuse.brandColor)
+                    Text(sessionLabel)
+                        .font(ArkFont.medium(11.5))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .frame(maxWidth: 220, alignment: .leading)
+                .liquidGlassCapsule(interactive: true)
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                Task { await store.startNewMuseSession(for: bot) }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(String(localized: "New Chat"))
+                        .font(ArkFont.semibold(11.5))
+                }
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .liquidGlassCapsule(interactive: true)
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 0)
+
+            if busy {
+                ProgressView()
+                    .controlSize(.mini)
+                    .padding(.trailing, 4)
+            }
+        }
+    }
+
     private func shortTransportLabel(for bot: SyncedBot) -> String {
         if store.isHarkDirectActive(for: bot) {
             if store.isHarkDirectSignedIn {
@@ -1039,6 +1175,15 @@ struct ChatView: View {
                 return String(localized: "Hark.Direct.Badge", defaultValue: "Direct")
             }
             if store.dotDirectAuthExpired {
+                return String(localized: "Hark.Direct.ExpiredBadge", defaultValue: "Direct · Expired")
+            }
+            return String(localized: "Hark.Direct.SignInBadge", defaultValue: "Direct · Sign In")
+        }
+        if store.isMuseDirectActive(for: bot) {
+            if store.isMuseDirectSignedIn {
+                return String(localized: "Hark.Direct.Badge", defaultValue: "Direct")
+            }
+            if store.museDirectAuthExpired {
                 return String(localized: "Hark.Direct.ExpiredBadge", defaultValue: "Direct · Expired")
             }
             return String(localized: "Hark.Direct.SignInBadge", defaultValue: "Direct · Sign In")
@@ -1703,5 +1848,59 @@ private struct DotDirectAuthBanner: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .liquidGlassCard(cornerRadius: 18, accentBorder: (expired ? ArkTheme.amber : PlatformId.dot.brandColor).opacity(0.35))
+    }
+}
+
+private struct MuseDirectAuthBanner: View {
+    let expired: Bool
+    let onSignIn: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: expired ? "exclamationmark.triangle.fill" : "sparkles")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(expired ? ArkTheme.amber : PlatformId.metaMuse.brandColor)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(
+                    expired
+                        ? String(localized: "Muse.Direct.ExpiredBannerTitle", defaultValue: "Meta Muse Sign-In Expired")
+                        : String(localized: "Muse.Direct.SignInBannerTitle", defaultValue: "Chat Directly with Meta Muse")
+                )
+                .font(ArkFont.semibold(12.5))
+                .foregroundStyle(.primary)
+
+                Text(
+                    expired
+                        ? String(localized: "Muse.Direct.ExpiredBannerSubtitle", defaultValue: "Sign in again to keep chatting while your computer is offline.")
+                        : String(localized: "Muse.Direct.SignInBannerSubtitle", defaultValue: "Sign in on this iPhone to chat with Meta Muse even when your computer is offline.")
+                )
+                .font(ArkFont.regular(11))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+            }
+
+            Spacer(minLength: 4)
+
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                onSignIn()
+            } label: {
+                Text(
+                    expired
+                        ? String(localized: "Hark.Direct.SignInAgain", defaultValue: "Sign In Again")
+                        : String(localized: "Hark.Direct.SignIn", defaultValue: "Sign In")
+                )
+                .font(ArkFont.semibold(12))
+                .foregroundStyle(ArkTheme.onInk)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(ArkTheme.ink, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .liquidGlassCard(cornerRadius: 18, accentBorder: (expired ? ArkTheme.amber : PlatformId.metaMuse.brandColor).opacity(0.35))
     }
 }

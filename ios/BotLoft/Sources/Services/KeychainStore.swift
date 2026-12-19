@@ -11,6 +11,7 @@ public enum KeychainStore {
     private static let harkDirectCredentialsKey = "direct_hark_credentials_v1"
     private static let geminiWebDirectCredentialsKey = "direct_gemini_web_credentials_v1"
     private static let dotDirectCredentialsKey = "direct_dot_credentials_v1"
+    private static let museDirectCredentialsKey = "direct_muse_credentials_v1"
 
     private static func simulatorFallbackUrl(forKey account: String) -> URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -137,5 +138,17 @@ public enum KeychainStore {
 
     public static func clearDotDirectCredentials() {
         delete(forKey: dotDirectCredentialsKey)
+    }
+
+    public static func saveMuseDirectCredentials(_ credentials: MuseDirectCredentials) {
+        save(credentials, forKey: museDirectCredentialsKey)
+    }
+
+    public static func loadMuseDirectCredentials() -> MuseDirectCredentials? {
+        load(MuseDirectCredentials.self, forKey: museDirectCredentialsKey)
+    }
+
+    public static func clearMuseDirectCredentials() {
+        delete(forKey: museDirectCredentialsKey)
     }
 }

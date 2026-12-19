@@ -100,6 +100,19 @@ public final class BotLoftStore {
     /// Active native threadId per bot when using Codex App-Server model mode.
     public var dotNativeThreadByBotId: [String: String] = [:]
 
+    // MARK: - Direct Meta Muse State (Mobile Direct Mode)
+    public var museDirectCredentials: MuseDirectCredentials?
+    public var preferDirectMuse: Bool {
+        didSet {
+            UserDefaults.standard.set(preferDirectMuse, forKey: MuseDirectAuth.preferDirectDefaultsKey)
+        }
+    }
+    public var museDirectAuthExpired = false
+    public var museDirectStatusError: String?
+    public var museDirectHistoryLoadingBotId: String?
+    public var museSessions: [MuseDirectSession] = []
+    public var museSessionsLoading = false
+
     // MARK: - Locally Hidden Bots (Desktop-synced & Native Direct only)
     public static let hiddenBotIdsDefaultsKey = "botloft.hiddenBotIds"
     public private(set) var hiddenBotIds: Set<String> = []
@@ -120,6 +133,8 @@ public final class BotLoftStore {
     private var dotDirectTasks: [String: Task<Void, Never>] = [:]
     private var dotDirectGeneration: [String: UInt64] = [:]
     private var dotDirectActiveDotIdByBotId: [String: String] = [:]
+    private var museDirectTasks: [String: Task<Void, Never>] = [:]
+    private var museDirectGeneration: [String: UInt64] = [:]
 
     private static var cacheUrl: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -138,6 +153,8 @@ public final class BotLoftStore {
         self.dotDirectCredentials = KeychainStore.loadDotDirectCredentials()
         self.preferDirectDot = UserDefaults.standard.bool(forKey: DotDirectAuth.preferDirectDefaultsKey)
         self.selectedDotModelId = UserDefaults.standard.string(forKey: DotDirectAuth.selectedModelIdDefaultsKey) ?? ""
+        self.museDirectCredentials = KeychainStore.loadMuseDirectCredentials()
+        self.preferDirectMuse = UserDefaults.standard.bool(forKey: MuseDirectAuth.preferDirectDefaultsKey)
         let savedHidden = UserDefaults.standard.stringArray(forKey: Self.hiddenBotIdsDefaultsKey) ?? []
         self.hiddenBotIds = Set(savedHidden)
         loadCacheFromDisk()
@@ -242,6 +259,16 @@ public final class BotLoftStore {
         return dotModels.first { $0.id == selectedDotModelId }
     }
 
+    public var isMuseDirectSignedIn: Bool {
+        guard let creds = museDirectCredentials, creds.hasHatchSession else { return false }
+        return !museDirectAuthExpired
+    }
+
+    public func isMuseDirectActive(for bot: SyncedBot) -> Bool {
+        guard bot.platformId == .metaMuse, !bot.isStandaloneWeb else { return false }
+        return preferDirectMuse || !connectionState.isBridgeConnected
+    }
+
     public func status(for bot: SyncedBot) -> ConnectionStatus {
         if bot.isStandaloneWeb { return .online }
         if isHarkDirectActive(for: bot) {
@@ -253,6 +280,9 @@ public final class BotLoftStore {
         if isDotDirectActive(for: bot) {
             return isDotDirectSignedIn ? .online : .offline
         }
+        if isMuseDirectActive(for: bot) {
+            return isMuseDirectSignedIn ? .online : .offline
+        }
         // The snapshot's account status is the desktop's last report; while the bridge to that
         // computer is down it is stale, so don't show a green "online" dot next to "Offline".
         guard connectionState.isBridgeConnected else { return .offline }
@@ -263,7 +293,7 @@ public final class BotLoftStore {
     }
 
     public var hasStandaloneBots: Bool {
-        snapshot.bots.contains(where: \.isStandaloneWeb) || isHarkDirectSignedIn || isGeminiWebDirectSignedIn || isDotDirectSignedIn
+        snapshot.bots.contains(where: \.isStandaloneWeb) || isHarkDirectSignedIn || isGeminiWebDirectSignedIn || isDotDirectSignedIn || isMuseDirectSignedIn
     }
 
     public func canSend(to bot: SyncedBot) -> Bool {
@@ -271,6 +301,7 @@ public final class BotLoftStore {
         if isHarkDirectActive(for: bot) { return isHarkDirectSignedIn }
         if isGeminiWebDirectActive(for: bot) { return isGeminiWebDirectSignedIn }
         if isDotDirectActive(for: bot) { return isDotDirectSignedIn }
+        if isMuseDirectActive(for: bot) { return isMuseDirectSignedIn }
         return connectionState.isBridgeConnected
     }
 
@@ -304,6 +335,15 @@ public final class BotLoftStore {
                 return String(localized: "Dot.Direct.SessionExpired", defaultValue: "Your ChatGPT Dot sign-in expired. Please sign in again.")
             }
             return String(localized: "Dot.Direct.NotSignedIn", defaultValue: "Sign in to ChatGPT Dot to chat directly from this iPhone.")
+        }
+        if isMuseDirectActive(for: bot) {
+            if isMuseDirectSignedIn {
+                return String(localized: "Muse.Direct.TransportSummary", defaultValue: "Direct from this iPhone · Meta Muse")
+            }
+            if museDirectAuthExpired {
+                return String(localized: "Muse.Direct.SessionExpired", defaultValue: "Your Meta Muse sign-in expired. Please sign in again.")
+            }
+            return String(localized: "Muse.Direct.NotSignedIn", defaultValue: "Sign in to Meta Muse to chat directly from this iPhone.")
         }
         if case .connected(let hostName, _) = connectionState {
             if pairedDesktop?.isRelayActive == true {
@@ -416,6 +456,7 @@ public final class BotLoftStore {
         signOutHarkDirect()
         signOutGeminiWebDirect()
         signOutDotDirect()
+        signOutMuseDirect()
         KeychainStore.clearLegacyDirectHermesCredentials()
         cacheSaveTask?.cancel()
         cacheSaveTask = nil
@@ -602,6 +643,7 @@ public final class BotLoftStore {
             case .hark: !isHarkDirectSignedIn
             case .geminiWeb: !isGeminiWebDirectSignedIn
             case .dot: !isDotDirectSignedIn
+            case .metaMuse: !isMuseDirectSignedIn
             default: false
             }
             return (existingNative, needsLogin)
@@ -620,6 +662,9 @@ public final class BotLoftStore {
             case .dot:
                 acc.handle = dotDirectCredentials?.email ?? "chatgpt.com/dots"
                 acc.status = isDotDirectSignedIn ? .online : .offline
+            case .metaMuse:
+                acc.handle = museDirectCredentials?.displayName ?? "muse.ai"
+                acc.status = isMuseDirectSignedIn ? .online : .offline
             default:
                 break
             }
@@ -631,6 +676,7 @@ public final class BotLoftStore {
         case .hark: !isHarkDirectSignedIn
         case .geminiWeb: !isGeminiWebDirectSignedIn
         case .dot: !isDotDirectSignedIn
+        case .metaMuse: !isMuseDirectSignedIn
         default: false
         }
         return (converted, needsLogin)
@@ -681,6 +727,10 @@ public final class BotLoftStore {
         }
         if isDotDirectActive(for: bot) {
             await sendDirectDotMessage(to: bot, text: trimmed, attachments: attachments, optimisticUserMsg: userMsg)
+            return
+        }
+        if isMuseDirectActive(for: bot) {
+            await sendDirectMuseMessage(to: bot, text: trimmed, attachments: attachments, optimisticUserMsg: userMsg)
             return
         }
         if let desktop = pairedDesktop, connectionState.isBridgeConnected {
@@ -737,6 +787,13 @@ public final class BotLoftStore {
         return next
     }
 
+    @discardableResult
+    private func bumpMuseDirectGeneration(for botId: String) -> UInt64 {
+        let next = (museDirectGeneration[botId] ?? 0) &+ 1
+        museDirectGeneration[botId] = next
+        return next
+    }
+
     public func stopGeneration(for bot: SyncedBot) {
         bumpHarkDirectGeneration(for: bot.id)
         harkDirectWatchTokens.removeValue(forKey: bot.id)
@@ -756,9 +813,17 @@ public final class BotLoftStore {
                 Task { await DotDirectClient.shared.cancelRoomTurn(credentials: creds, dotId: dotId) }
             }
         }
+        bumpMuseDirectGeneration(for: bot.id)
+        if let museTask = museDirectTasks.removeValue(forKey: bot.id) {
+            museTask.cancel()
+            if let creds = museDirectCredentials,
+               let sid = bot.activeSessionId, !sid.isEmpty {
+                Task { await MuseDirectClient.shared.cancelChat(credentials: creds, sessionId: sid) }
+            }
+        }
         pendingDeltas.removeValue(forKey: bot.id)
         typingByBotId[bot.id] = false
-        if !isHarkDirectActive(for: bot) && !isGeminiWebDirectActive(for: bot) && !isDotDirectActive(for: bot),
+        if !isHarkDirectActive(for: bot) && !isGeminiWebDirectActive(for: bot) && !isDotDirectActive(for: bot) && !isMuseDirectActive(for: bot),
            let desktop = pairedDesktop, connectionState.isBridgeConnected {
             Task { await bridge.stopGeneration(desktop: desktop, botId: bot.id) }
         }
@@ -771,6 +836,10 @@ public final class BotLoftStore {
         }
         if isDotDirectActive(for: bot) {
             Task { await startNewDotConversation(for: bot) }
+            return
+        }
+        if isMuseDirectActive(for: bot) {
+            Task { await startNewMuseSession(for: bot) }
             return
         }
         if !isHarkDirectActive(for: bot), let desktop = pairedDesktop, connectionState.isBridgeConnected {
@@ -2161,6 +2230,372 @@ public final class BotLoftStore {
         dotDirectTasks[botId] = task
     }
 
+    // MARK: - Direct Meta Muse (Mobile Direct Native Chat)
+
+    public static let localDirectMuseBotId = "bot_ios_muse_direct"
+
+    public func completeMuseDirectLogin(_ credentials: MuseDirectCredentials) {
+        museDirectCredentials = credentials
+        museDirectAuthExpired = false
+        museDirectStatusError = nil
+        KeychainStore.saveMuseDirectCredentials(credentials)
+        ensureNativeMuseBotIfNeeded(credentials: credentials)
+        Task {
+            await refreshMuseSessions()
+        }
+    }
+
+    public func signOutMuseDirect() {
+        for (_, task) in museDirectTasks {
+            task.cancel()
+        }
+        let allBotIds = Set(snapshot.bots.map(\.id)).union(museDirectGeneration.keys)
+        for botId in allBotIds {
+            bumpMuseDirectGeneration(for: botId)
+        }
+        museDirectTasks.removeAll()
+        museDirectCredentials = nil
+        museDirectAuthExpired = false
+        museDirectStatusError = nil
+        museSessions = []
+        KeychainStore.clearMuseDirectCredentials()
+        Task { await MuseDirectClient.shared.clearCaches() }
+        for bot in snapshot.bots where bot.platformId == .metaMuse && !bot.isStandaloneWeb {
+            typingByBotId[bot.id] = false
+        }
+    }
+
+    private func ensureNativeMuseBotIfNeeded(credentials: MuseDirectCredentials) {
+        if let existingIdx = snapshot.bots.firstIndex(where: { $0.platformId == .metaMuse && !$0.isStandaloneWeb }) {
+            let accId = snapshot.bots[existingIdx].activeAccountId
+            if var acc = snapshot.accounts[accId] {
+                acc.displayName = credentials.displayName ?? acc.displayName
+                acc.handle = "muse.ai"
+                acc.status = .online
+                snapshot.accounts[accId] = acc
+            }
+            unhideBot(botId: snapshot.bots[existingIdx].id)
+            saveCacheToDisk()
+            return
+        }
+        let accountId = "acc_ios_muse_direct"
+        let groupId: String
+        if let firstGroup = snapshot.groups.first {
+            groupId = firstGroup.id
+        } else {
+            groupId = SyncedGroup.standaloneDefault.id
+            snapshot.groups.append(.standaloneDefault)
+        }
+        let name = credentials.displayName ?? "Meta Muse"
+        snapshot.accounts[accountId] = SyncedAccount(
+            id: accountId,
+            platformId: .metaMuse,
+            displayName: name,
+            handle: "muse.ai",
+            status: .online
+        )
+        let bot = SyncedBot(
+            id: Self.localDirectMuseBotId,
+            platformId: .metaMuse,
+            name: name,
+            groupId: groupId,
+            activeAccountId: accountId
+        )
+        snapshot.bots.insert(bot, at: 0)
+        if snapshot.messages[bot.id] == nil {
+            snapshot.messages[bot.id] = []
+        }
+        saveCacheToDisk()
+    }
+
+    public func refreshMuseSessions() async {
+        guard let credentials = museDirectCredentials, isMuseDirectSignedIn else { return }
+        museSessionsLoading = true
+        defer { museSessionsLoading = false }
+        do {
+            let list = try await MuseDirectClient.shared.listSessions(credentials: credentials)
+            museSessions = list
+            museDirectStatusError = nil
+            if let primary = list.first(where: { !$0.archived }) ?? list.first {
+                for idx in snapshot.bots.indices where snapshot.bots[idx].platformId == .metaMuse && !snapshot.bots[idx].isStandaloneWeb {
+                    if snapshot.bots[idx].activeSessionId == nil || snapshot.bots[idx].activeSessionId?.isEmpty == true {
+                        snapshot.bots[idx].activeSessionId = primary.id
+                    }
+                }
+            }
+        } catch let err as MuseDirectError where err.isAuthFailure {
+            museDirectAuthExpired = true
+            museDirectStatusError = err.localizedDescription
+        } catch is CancellationError {
+            return
+        } catch {
+            museDirectStatusError = error.localizedDescription
+        }
+    }
+
+    public func switchMuseSession(for bot: SyncedBot, sessionId: String) {
+        guard isMuseDirectActive(for: bot) else { return }
+        bumpMuseDirectGeneration(for: bot.id)
+        museDirectTasks.removeValue(forKey: bot.id)?.cancel()
+        typingByBotId[bot.id] = false
+        if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
+            snapshot.bots[idx].activeSessionId = sessionId
+        }
+        snapshot.messages[bot.id] = []
+        scheduleCacheSave()
+        let updatedBot = snapshot.bots.first(where: { $0.id == bot.id }) ?? bot
+        Task {
+            await refreshMuseDirectHistory(for: updatedBot, force: true)
+        }
+    }
+
+    public func startNewMuseSession(for bot: SyncedBot) async {
+        guard isMuseDirectActive(for: bot) else { return }
+        bumpMuseDirectGeneration(for: bot.id)
+        museDirectTasks.removeValue(forKey: bot.id)?.cancel()
+        typingByBotId[bot.id] = false
+        guard let credentials = museDirectCredentials, isMuseDirectSignedIn else { return }
+        do {
+            let newSessionId = try await MuseDirectClient.shared.startSession(credentials: credentials)
+            if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
+                snapshot.bots[idx].activeSessionId = newSessionId.isEmpty ? nil : newSessionId
+            }
+            snapshot.messages[bot.id] = []
+            museDirectStatusError = nil
+            scheduleCacheSave()
+            await refreshMuseSessions()
+        } catch let err as MuseDirectError where err.isAuthFailure {
+            museDirectAuthExpired = true
+            museDirectStatusError = err.localizedDescription
+        } catch {
+            museDirectStatusError = error.localizedDescription
+        }
+    }
+
+    public func refreshMuseDirectHistory(for bot: SyncedBot, force: Bool = false) async {
+        guard isMuseDirectActive(for: bot),
+              let credentials = museDirectCredentials,
+              isMuseDirectSignedIn else { return }
+        if !force && museDirectTasks[bot.id] != nil { return }
+
+        let gen = museDirectGeneration[bot.id] ?? 0
+        museDirectHistoryLoadingBotId = bot.id
+        defer {
+            if museDirectHistoryLoadingBotId == bot.id {
+                museDirectHistoryLoadingBotId = nil
+            }
+        }
+
+        do {
+            var sessionId = snapshot.bots.first(where: { $0.id == bot.id })?.activeSessionId ?? bot.activeSessionId ?? ""
+            if sessionId.isEmpty {
+                let sessions = try await MuseDirectClient.shared.listSessions(credentials: credentials)
+                guard (museDirectGeneration[bot.id] ?? 0) == gen else { return }
+                museSessions = sessions
+                if let primary = sessions.first(where: { !$0.archived }) ?? sessions.first {
+                    sessionId = primary.id
+                    if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
+                        snapshot.bots[idx].activeSessionId = sessionId
+                    }
+                }
+            }
+            guard !sessionId.isEmpty else { return }
+
+            let mapped = try await MuseDirectClient.shared.fetchHistory(
+                credentials: credentials,
+                sessionId: sessionId,
+                limit: 50,
+                botId: bot.id,
+                accountId: bot.activeAccountId
+            )
+            guard (museDirectGeneration[bot.id] ?? 0) == gen else { return }
+            if !mapped.isEmpty {
+                snapshot.messages[bot.id] = mapped
+                if let lastTs = mapped.last?.createdAt,
+                   let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
+                    snapshot.bots[idx].lastActivityAt = max(snapshot.bots[idx].lastActivityAt, lastTs)
+                }
+                scheduleCacheSave()
+            }
+            museDirectStatusError = nil
+        } catch let err as MuseDirectError where err.isAuthFailure {
+            museDirectAuthExpired = true
+            museDirectStatusError = err.localizedDescription
+        } catch is CancellationError {
+            return
+        } catch {
+            museDirectStatusError = error.localizedDescription
+        }
+    }
+
+    private func sendDirectMuseMessage(
+        to bot: SyncedBot,
+        text: String,
+        attachments: [MobileOutboundAttachment],
+        optimisticUserMsg: SyncedMessage
+    ) async {
+        guard let credentials = museDirectCredentials, isMuseDirectSignedIn else {
+            appendOrUpdateMessage(botId: bot.id, message: optimisticUserMsg)
+            markMessageDelivery(
+                botId: bot.id,
+                messageId: optimisticUserMsg.id,
+                delivery: "failed",
+                error: String(localized: "Muse.Direct.NotSignedIn", defaultValue: "Sign in to Meta Muse to chat directly from this iPhone.")
+            )
+            return
+        }
+
+        let generation = bumpMuseDirectGeneration(for: bot.id)
+        museDirectTasks.removeValue(forKey: bot.id)?.cancel()
+
+        let existingBotIds: Set<String> = Set(
+            (snapshot.messages[bot.id] ?? [])
+                .filter { $0.role == "bot" }
+                .map { msg -> String in
+                    if msg.id.hasPrefix("muse_native_") {
+                        return String(msg.id.dropFirst("muse_native_".count))
+                    }
+                    return msg.id
+                }
+        )
+
+        var sentUserMsg = optimisticUserMsg
+        sentUserMsg.delivery = "accepted"
+        appendOrUpdateMessage(botId: bot.id, message: sentUserMsg)
+
+        let replyId = "muse_reply_\(UUID().uuidString.prefix(12))"
+        let placeholderReply = SyncedMessage(
+            id: replyId,
+            botId: bot.id,
+            accountId: bot.activeAccountId,
+            role: "bot",
+            text: "",
+            createdAt: Date().timeIntervalSince1970 * 1000,
+            tools: [
+                SyncedToolCall(id: "\(replyId)_thinking", name: "Thinking", status: "running", summary: nil)
+            ]
+        )
+        appendOrUpdateMessage(botId: bot.id, message: placeholderReply)
+        typingByBotId[bot.id] = true
+        museDirectStatusError = nil
+
+        let activeSessionId = snapshot.bots.first(where: { $0.id == bot.id })?.activeSessionId ?? bot.activeSessionId
+        let botId = bot.id
+        let accountId = bot.activeAccountId
+
+        let task = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let finalUpdate = try await MuseDirectClient.shared.streamChat(
+                    credentials: credentials,
+                    text: text,
+                    sessionId: activeSessionId,
+                    attachments: attachments,
+                    knownAssistantIds: existingBotIds,
+                    onAck: { [weak self] ackedSessionId in
+                        await MainActor.run {
+                            guard let self, (self.museDirectGeneration[botId] ?? 0) == generation else { return }
+                            if !ackedSessionId.isEmpty,
+                               let idx = self.snapshot.bots.firstIndex(where: { $0.id == botId }) {
+                                self.snapshot.bots[idx].activeSessionId = ackedSessionId
+                            }
+                        }
+                    },
+                    onUpdate: { [weak self] partial in
+                        await MainActor.run {
+                            guard let self, (self.museDirectGeneration[botId] ?? 0) == generation else { return }
+                            let partialMedia = partial.media.map { $0.toSyncedMediaPart() }
+                            let msg = SyncedMessage(
+                                id: replyId,
+                                botId: botId,
+                                accountId: accountId,
+                                role: "bot",
+                                text: partial.text,
+                                createdAt: placeholderReply.createdAt,
+                                tools: partial.tools.isEmpty ? nil : partial.tools,
+                                media: partialMedia.isEmpty ? nil : partialMedia
+                            )
+                            self.appendOrUpdateMessage(botId: botId, message: msg)
+                        }
+                    }
+                )
+
+                guard (self.museDirectGeneration[botId] ?? 0) == generation else { return }
+                let resolvedMedia: [SyncedMediaPart]
+                if finalUpdate.media.isEmpty {
+                    resolvedMedia = []
+                } else {
+                    resolvedMedia = await MuseDirectClient.shared.resolveMediaParts(
+                        credentials: credentials,
+                        parts: finalUpdate.media
+                    )
+                }
+                guard (self.museDirectGeneration[botId] ?? 0) == generation else { return }
+
+                self.markMessageDelivery(botId: botId, messageId: optimisticUserMsg.id, delivery: "sent", error: nil)
+                let finalMsgId = finalUpdate.messageId.isEmpty ? replyId : "muse_native_\(finalUpdate.messageId)"
+                if finalMsgId != replyId {
+                    self.snapshot.messages[botId]?.removeAll { $0.id == replyId }
+                }
+                let finalMsg = SyncedMessage(
+                    id: finalMsgId,
+                    botId: botId,
+                    accountId: accountId,
+                    role: "bot",
+                    text: finalUpdate.text,
+                    createdAt: Date().timeIntervalSince1970 * 1000,
+                    tools: finalUpdate.tools.isEmpty ? nil : finalUpdate.tools,
+                    media: resolvedMedia.isEmpty ? nil : resolvedMedia
+                )
+                self.appendOrUpdateMessage(botId: botId, message: finalMsg)
+                if !finalUpdate.sessionId.isEmpty,
+                   let idx = self.snapshot.bots.firstIndex(where: { $0.id == botId }) {
+                    self.snapshot.bots[idx].activeSessionId = finalUpdate.sessionId
+                    self.snapshot.bots[idx].lastActivityAt = Date().timeIntervalSince1970 * 1000
+                }
+                self.typingByBotId[botId] = false
+                self.museDirectTasks.removeValue(forKey: botId)
+                self.scheduleCacheSave()
+                if let currentBot = self.snapshot.bots.first(where: { $0.id == botId }) {
+                    await self.refreshMuseDirectHistory(for: currentBot, force: true)
+                    await self.refreshMuseSessions()
+                }
+            } catch let err as MuseDirectError where err.isAuthFailure {
+                guard (self.museDirectGeneration[botId] ?? 0) == generation else { return }
+                self.museDirectAuthExpired = true
+                self.museDirectStatusError = err.localizedDescription
+                self.typingByBotId[botId] = false
+                self.museDirectTasks.removeValue(forKey: botId)
+                self.snapshot.messages[botId]?.removeAll { $0.id == replyId && $0.text.isEmpty }
+                self.markMessageDelivery(botId: botId, messageId: optimisticUserMsg.id, delivery: "failed", error: err.localizedDescription)
+            } catch is CancellationError {
+                self.typingByBotId[botId] = false
+                self.museDirectTasks.removeValue(forKey: botId)
+            } catch let err as MuseDirectError {
+                guard (self.museDirectGeneration[botId] ?? 0) == generation else { return }
+                self.typingByBotId[botId] = false
+                self.museDirectTasks.removeValue(forKey: botId)
+                if case .cancelled = err {
+                    return
+                }
+                self.museDirectStatusError = err.localizedDescription
+                self.snapshot.messages[botId]?.removeAll { $0.id == replyId && $0.text.isEmpty }
+                self.markMessageDelivery(botId: botId, messageId: optimisticUserMsg.id, delivery: "failed", error: err.localizedDescription)
+                if let currentBot = self.snapshot.bots.first(where: { $0.id == botId }) {
+                    await self.refreshMuseDirectHistory(for: currentBot, force: true)
+                }
+            } catch {
+                guard (self.museDirectGeneration[botId] ?? 0) == generation else { return }
+                self.museDirectStatusError = error.localizedDescription
+                self.typingByBotId[botId] = false
+                self.museDirectTasks.removeValue(forKey: botId)
+                self.snapshot.messages[botId]?.removeAll { $0.id == replyId && $0.text.isEmpty }
+                self.markMessageDelivery(botId: botId, messageId: optimisticUserMsg.id, delivery: "failed", error: error.localizedDescription)
+            }
+        }
+        museDirectTasks[botId] = task
+    }
+
     public var canSendToRooms: Bool {
         connectionState.isBridgeConnected
     }
@@ -2496,6 +2931,7 @@ public final class BotLoftStore {
         let incomingHasDesktopHark = incoming.bots.contains { $0.platformId == .hark && !$0.isStandaloneWeb }
         let incomingHasDesktopGeminiWeb = incoming.bots.contains { $0.platformId == .geminiWeb && !$0.isStandaloneWeb }
         let incomingHasDesktopDot = incoming.bots.contains { $0.platformId == .dot && !$0.isStandaloneWeb }
+        let incomingHasDesktopMuse = incoming.bots.contains { $0.platformId == .metaMuse && !$0.isStandaloneWeb }
         let localOnlyBots = snapshot.bots.filter { bot in
             if bot.id == Self.localDirectHarkBotId && incomingHasDesktopHark {
                 return false
@@ -2504,6 +2940,9 @@ public final class BotLoftStore {
                 return false
             }
             if bot.id == Self.localDirectDotBotId && incomingHasDesktopDot {
+                return false
+            }
+            if bot.id == Self.localDirectMuseBotId && incomingHasDesktopMuse {
                 return false
             }
             return (bot.isStandaloneWeb || bot.id.hasPrefix("bot_ios_")) &&
@@ -2529,6 +2968,13 @@ public final class BotLoftStore {
         if preferDirectDot {
             for bot in merged.bots where bot.platformId == .dot && !bot.isStandaloneWeb {
                 if dotDirectTasks[bot.id] != nil, let localMsgs = snapshot.messages[bot.id] {
+                    merged.messages[bot.id] = localMsgs
+                }
+            }
+        }
+        if preferDirectMuse {
+            for bot in merged.bots where bot.platformId == .metaMuse && !bot.isStandaloneWeb {
+                if museDirectTasks[bot.id] != nil, let localMsgs = snapshot.messages[bot.id] {
                     merged.messages[bot.id] = localMsgs
                 }
             }

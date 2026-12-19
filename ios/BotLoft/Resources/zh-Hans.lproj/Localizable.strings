@@ -346,3 +346,21 @@
 "Dot.Direct.ModeRoom" = "Dot 房间";
 "Dot.Direct.ModeRoomDefault" = "Dot 房间（默认）";
 "Dot.Direct.ProfilesSection" = "Dot 会话 / 实例";
+
+/* Meta Muse Direct (Mobile Native Direct Chat) */
+"Muse.Direct.SettingsSection" = "Meta Muse 手机直连（本机）";
+"Muse.Direct.CardTitle" = "Meta Muse 原生直连";
+"Muse.Direct.SignIn" = "登录 Meta Muse";
+"Muse.Direct.LoginTitle" = "登录 Meta Muse";
+"Muse.Direct.NotSignedIn" = "在本机登录 Meta Muse 后，电脑离线时也可直接对话。";
+"Muse.Direct.SessionExpired" = "Meta Muse 登录已过期，请重新登录。";
+"Muse.Direct.SessionIncomplete" = "尚未完成登录，请先在 muse.ai 完成登录。";
+"Muse.Direct.MissingCookies" = "请先登录 muse.ai。";
+"Muse.Direct.TransportSummary" = "手机直连 · Meta Muse";
+"Muse.Direct.Cancelled" = "已取消生成。";
+"Muse.Direct.CvmRequired" = "当前 Meta Muse 虚拟机需要机密计算验证，请先在网页版 Muse 中完成验证。";
+"Muse.Direct.SignInBannerTitle" = "开启 Meta Muse 手机直连";
+"Muse.Direct.SignInBannerSubtitle" = "在本机登录 Meta Muse 后，电脑离线时也能在原生聊天页直连对话。";
+"Muse.Direct.ExpiredBannerTitle" = "Meta Muse 直连登录已过期";
+"Muse.Direct.ExpiredBannerSubtitle" = "请重新登录以继续在手机上直连对话。";
+"Muse.Direct.SessionsSection" = "Muse 会话历史";

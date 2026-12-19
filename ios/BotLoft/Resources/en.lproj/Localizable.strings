@@ -346,3 +346,21 @@
 "Dot.Direct.ModeRoom" = "Dot Room";
 "Dot.Direct.ModeRoomDefault" = "Dot Room (Default)";
 "Dot.Direct.ProfilesSection" = "Dot Profiles";
+
+/* Meta Muse Direct (Mobile Native Direct Chat) */
+"Muse.Direct.SettingsSection" = "Meta Muse Direct (On-Device)";
+"Muse.Direct.CardTitle" = "Meta Muse Direct Chat";
+"Muse.Direct.SignIn" = "Sign In to Meta Muse";
+"Muse.Direct.LoginTitle" = "Sign in to Meta Muse";
+"Muse.Direct.NotSignedIn" = "Sign in to Meta Muse to chat directly from this iPhone.";
+"Muse.Direct.SessionExpired" = "Your Meta Muse sign-in expired. Please sign in again.";
+"Muse.Direct.SessionIncomplete" = "Sign-in is not complete yet. Finish signing in on muse.ai first.";
+"Muse.Direct.MissingCookies" = "Sign in to muse.ai first.";
+"Muse.Direct.TransportSummary" = "Direct from this iPhone · Meta Muse";
+"Muse.Direct.Cancelled" = "Generation cancelled.";
+"Muse.Direct.CvmRequired" = "This Meta Muse VM requires confidential-VM verification. Please open Muse in the web view to complete verification.";
+"Muse.Direct.SignInBannerTitle" = "Chat Directly with Meta Muse";
+"Muse.Direct.SignInBannerSubtitle" = "Sign in on this iPhone to chat with Meta Muse even when your computer is offline.";
+"Muse.Direct.ExpiredBannerTitle" = "Meta Muse Sign-In Expired";
+"Muse.Direct.ExpiredBannerSubtitle" = "Sign in again to keep chatting while your computer is offline.";
+"Muse.Direct.SessionsSection" = "Muse Sessions";
