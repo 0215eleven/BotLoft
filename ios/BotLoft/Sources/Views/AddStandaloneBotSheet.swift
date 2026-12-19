@@ -89,12 +89,7 @@ struct PlatformPickerCard: View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .center) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .fill(platform.brandColor.opacity(0.11))
-                            .frame(width: 36, height: 36)
-                        PlatformIconView(platform: platform, size: 22)
-                    }
+                    AgentMarkTile(platform: platform, size: 36)
 
                     Spacer(minLength: 4)
 
@@ -146,7 +141,7 @@ struct AddStandaloneWebBotSheet: View {
                     // Platform emblem with soft brand aura
                     ZStack {
                         Circle()
-                            .fill(platform.brandColor.opacity(0.16))
+                            .fill(ArkTheme.accent.opacity(0.16))
                             .frame(width: 78, height: 78)
                             .blur(radius: 16)
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -157,7 +152,7 @@ struct AddStandaloneWebBotSheet: View {
                                     .strokeBorder(ArkTheme.hairline, lineWidth: 0.8)
                             )
                             .shadow(color: ArkTheme.cardShadow, radius: 12, y: 4)
-                        PlatformIconView(platform: platform, size: 36)
+                        PlatformIconView(platform: platform, size: 34, color: ArkTheme.ink)
                     }
                     .padding(.top, 10)
 

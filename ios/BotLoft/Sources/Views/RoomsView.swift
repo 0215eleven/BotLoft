@@ -620,28 +620,10 @@ struct RoomMemberAvatar: View {
     let member: SyncedRoomMember
     var size: CGFloat = 32
 
+    /// Same monochrome mark tile as the chat list; unknown runtimes fall back to the shared SF Symbol.
     var body: some View {
-        ZStack {
-            if let platform = member.platform {
-                LinearGradient(
-                    colors: [platform.brandColor.opacity(0.16), platform.brandColor.opacity(0.05)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                PlatformIconView(platform: platform, size: size * 0.62)
-            } else {
-                ArkTheme.subtleFill
-                Text(String(member.name.prefix(1)))
-                    .font(ArkFont.semibold(size * 0.46))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-                .strokeBorder(ArkTheme.hairline, lineWidth: 0.8)
-        )
+        AgentMarkTile(platform: member.platform, size: size)
+            .accessibilityLabel(member.name)
     }
 }
 
@@ -966,12 +948,7 @@ struct CreateRoomSheet: View {
                                         toggleBot(bot.id)
                                     } label: {
                                         HStack(spacing: 10) {
-                                            PlatformIconView(platform: bot.platformId, size: 24)
-                                                .frame(width: 34, height: 34)
-                                                .background(
-                                                    bot.platformId.brandColor.opacity(0.12),
-                                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                )
+                                            AgentMarkTile(platform: bot.platformId, size: 34)
 
                                             VStack(alignment: .leading, spacing: 2) {
                                                 Text(bot.name)

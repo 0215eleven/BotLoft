@@ -343,10 +343,10 @@ private final class RoomMessageCell: UICollectionViewCell {
         avatarContainer.addSubview(avatarSymbolView)
 
         NSLayoutConstraint.activate([
-            avatarImageView.topAnchor.constraint(equalTo: avatarContainer.topAnchor, constant: 4),
-            avatarImageView.bottomAnchor.constraint(equalTo: avatarContainer.bottomAnchor, constant: -4),
-            avatarImageView.leadingAnchor.constraint(equalTo: avatarContainer.leadingAnchor, constant: 4),
-            avatarImageView.trailingAnchor.constraint(equalTo: avatarContainer.trailingAnchor, constant: -4),
+            avatarImageView.topAnchor.constraint(equalTo: avatarContainer.topAnchor, constant: 6.5),
+            avatarImageView.bottomAnchor.constraint(equalTo: avatarContainer.bottomAnchor, constant: -6.5),
+            avatarImageView.leadingAnchor.constraint(equalTo: avatarContainer.leadingAnchor, constant: 6.5),
+            avatarImageView.trailingAnchor.constraint(equalTo: avatarContainer.trailingAnchor, constant: -6.5),
             avatarSymbolView.centerXAnchor.constraint(equalTo: avatarContainer.centerXAnchor),
             avatarSymbolView.centerYAnchor.constraint(equalTo: avatarContainer.centerYAnchor),
             avatarSymbolView.widthAnchor.constraint(equalToConstant: 13),
@@ -497,15 +497,17 @@ private final class RoomMessageCell: UICollectionViewCell {
                 platformBadge.textColor = brand
                 platformBadge.backgroundColor = brand.withAlphaComponent(0.10)
 
-                avatarContainer.backgroundColor = brand.withAlphaComponent(0.12)
-                avatarImageView.image = UIImage(named: platform.assetImageName)
+                avatarContainer.backgroundColor = AgentMark.uiTileFill
+                avatarImageView.image = AgentMark.uiImage(for: platform)
+                avatarImageView.tintColor = ArkTheme.uiInk
                 avatarImageView.isHidden = false
                 avatarSymbolView.isHidden = true
             } else {
                 platformBadge.isHidden = true
-                avatarContainer.backgroundColor = ArkTheme.uiSubtleFill
+                avatarContainer.backgroundColor = AgentMark.uiTileFill
                 avatarImageView.isHidden = true
-                avatarSymbolView.image = UIImage(systemName: "wrench.and.screwdriver.fill")
+                avatarSymbolView.image = UIImage(systemName: AgentMark.fallbackSymbol)
+                avatarSymbolView.tintColor = ArkTheme.uiInk
                 avatarSymbolView.isHidden = false
             }
             finalBadge.isHidden = !currentIsFinal

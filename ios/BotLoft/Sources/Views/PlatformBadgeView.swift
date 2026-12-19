@@ -294,16 +294,144 @@ struct LivingPulseDot: View {
     }
 }
 
+// MARK: - Monochrome agent marks
+//
+// Every agent is drawn with its own brand mark, flattened to a single-color template image
+// (Assets: Mark<Platform>.imageset, template-rendering-intent = template) so the list, chips,
+// headers and menus share one calm visual language. Color comes from the foreground style
+// (ink: black in light, white in dark). Agents without a mark fall back to one SF Symbol.
+
+extension PlatformId {
+    /// Template (single-color) brand mark asset.
+    var markImageName: String {
+        switch self {
+        case .metaMuse: return "MarkMuse"
+        case .grok: return "MarkGrok"
+        case .dot: return "MarkDot"
+        case .hark: return "MarkHark"
+        case .hermes: return "MarkHermes"
+        case .antigravity: return "MarkAntigravity"
+        case .cue: return "MarkCue"
+        case .orca: return "MarkOrca"
+        }
+    }
+
+    /// Optical size correction so solid round marks don't look bigger than open/line marks.
+    var markOpticalScale: CGFloat {
+        switch self {
+        case .dot, .grok: return 0.86
+        case .cue: return 0.92
+        case .hermes: return 1.04
+        default: return 1.0
+        }
+    }
+}
+
+enum AgentMark {
+    /// Unified fallback for agents/runtimes without their own mark.
+    static let fallbackSymbol = "sparkles"
+
+    private static var menuCache: [String: UIImage] = [:]
+
+    /// Small pre-sized template image for UIMenu / SwiftUI Menu rows (menus don't resize asset images).
+    static func menuImage(for platform: PlatformId?, pointSize: CGFloat = 18) -> UIImage? {
+        let key = "\(platform?.rawValue ?? "fallback")-\(pointSize)"
+        if let cached = menuCache[key] { return cached }
+        let image: UIImage?
+        if let platform, let source = UIImage(named: platform.markImageName) {
+            let side = pointSize * platform.markOpticalScale
+            let canvas = CGSize(width: pointSize, height: pointSize)
+            let renderer = UIGraphicsImageRenderer(size: canvas)
+            image = renderer.image { _ in
+                source.draw(in: CGRect(x: (pointSize - side) / 2, y: (pointSize - side) / 2, width: side, height: side))
+            }.withRenderingMode(.alwaysTemplate)
+        } else {
+            image = UIImage(systemName: fallbackSymbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: pointSize * 0.8, weight: .semibold))?
+                .withRenderingMode(.alwaysTemplate)
+        }
+        if let image { menuCache[key] = image }
+        return image
+    }
+
+    /// Template mark for UIKit image views (tint with ArkTheme.uiInk).
+    static func uiImage(for platform: PlatformId?) -> UIImage? {
+        if let platform, let img = UIImage(named: platform.markImageName) {
+            return img.withRenderingMode(.alwaysTemplate)
+        }
+        return UIImage(systemName: fallbackSymbol, withConfiguration: UIImage.SymbolConfiguration(weight: .semibold))?
+            .withRenderingMode(.alwaysTemplate)
+    }
+
+    /// Neutral tile fill shared by every avatar (no per-brand colors).
+    static let tileFill = Color(uiColor: uiTileFill)
+    static let uiTileFill = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(white: 1.0, alpha: 0.09)
+            : UIColor(white: 0.0, alpha: 0.05)
+    }
+}
+
+/// Bare monochrome brand mark. Inherits the foreground style unless `color` is given,
+/// so it follows e.g. the active/inactive state of a filter chip.
 struct PlatformIconView: View {
-    let platform: PlatformId
+    let platform: PlatformId?
     var size: CGFloat = 18
+    var color: Color? = nil
 
     var body: some View {
-        Image(platform.assetImageName)
-            .resizable()
-            .scaledToFit()
-            .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
+        Group {
+            if let platform {
+                Image(platform.markImageName)
+                    .renderingMode(.template)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: size * platform.markOpticalScale, height: size * platform.markOpticalScale)
+            } else {
+                Image(systemName: AgentMark.fallbackSymbol)
+                    .font(.system(size: size * 0.82, weight: .semibold))
+            }
+        }
+        .frame(width: size, height: size)
+        .modifier(OptionalForeground(color: color))
+        .accessibilityHidden(true)
+    }
+}
+
+private struct OptionalForeground: ViewModifier {
+    let color: Color?
+    func body(content: Content) -> some View {
+        if let color { content.foregroundStyle(color) } else { content }
+    }
+}
+
+/// Unified agent avatar: monochrome mark on a neutral rounded square, optional status dot.
+struct AgentMarkTile: View {
+    let platform: PlatformId?
+    var size: CGFloat = 40
+    var status: ConnectionStatus? = nil
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
+                .fill(AgentMark.tileFill)
+                .overlay(
+                    RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
+                        .strokeBorder(ArkTheme.hairline, lineWidth: 0.8)
+                )
+                .overlay(
+                    PlatformIconView(platform: platform, size: size * 0.54, color: ArkTheme.ink)
+                )
+                .frame(width: size, height: size)
+
+            if let status {
+                Circle()
+                    .fill(status.dotColor)
+                    .frame(width: max(8.5, size * 0.22), height: max(8.5, size * 0.22))
+                    .overlay(Circle().stroke(ArkTheme.surface, lineWidth: 1.8))
+                    .offset(x: 1.5, y: 1.5)
+            }
+        }
     }
 }
 
@@ -312,52 +440,11 @@ struct BotAvatarView: View {
     let status: ConnectionStatus
     var size: CGFloat = 40
 
+    // Emoji / custom avatars are intentionally not drawn here: every agent uses its own
+    // monochrome brand mark so the list reads as one consistent set.
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            avatarCore
-                .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-                        .strokeBorder(ArkTheme.hairline, lineWidth: 0.8)
-                )
-
-            Circle()
-                .fill(status.dotColor)
-                .frame(width: max(8.5, size * 0.22), height: max(8.5, size * 0.22))
-                .overlay(
-                    Circle()
-                        .stroke(ArkTheme.surface, lineWidth: 1.8)
-                )
-                .offset(x: 1.5, y: 1.5)
-        }
-    }
-
-    @ViewBuilder
-    private var avatarCore: some View {
-        if let rawAvatar = bot.avatar, let uiImage = Self.decodeBase64Image(rawAvatar) {
-            Image(uiImage: uiImage)
-                .resizable()
-                .scaledToFill()
-        } else if let emoji = bot.emoji, !emoji.isEmpty {
-            ZStack {
-                bot.platformId.brandColor.opacity(0.11)
-                Text(emoji)
-                    .font(.system(size: size * 0.46))
-            }
-        } else {
-            ZStack {
-                LinearGradient(
-                    colors: [bot.platformId.brandColor.opacity(0.14), bot.platformId.brandColor.opacity(0.04)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                Image(bot.platformId.assetImageName)
-                    .resizable()
-                    .scaledToFit()
-                    .padding(size * 0.18)
-            }
-        }
+        AgentMarkTile(platform: bot.platformId, size: size, status: status)
+            .accessibilityLabel(bot.name)
     }
 
     static func decodeBase64Image(_ raw: String) -> UIImage? {

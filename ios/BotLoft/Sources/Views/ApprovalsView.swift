@@ -53,7 +53,7 @@ struct ApprovalsView: View {
     private func approvalCard(_ item: PendingApprovalItem) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 7) {
-                PlatformIconView(platform: item.platformId, size: 17)
+                AgentMarkTile(platform: item.platformId, size: 22)
                 Text(item.botName)
                     .font(ArkFont.semibold(13))
                 PlatformBadgePill(platform: item.platformId)

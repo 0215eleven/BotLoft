@@ -1082,10 +1082,10 @@ private final class ChatEmptyCell: UICollectionViewCell {
         avatarContainer.addSubview(emojiLabel)
 
         NSLayoutConstraint.activate([
-            avatarImageView.topAnchor.constraint(equalTo: avatarContainer.topAnchor, constant: 8),
-            avatarImageView.bottomAnchor.constraint(equalTo: avatarContainer.bottomAnchor, constant: -8),
-            avatarImageView.leadingAnchor.constraint(equalTo: avatarContainer.leadingAnchor, constant: 8),
-            avatarImageView.trailingAnchor.constraint(equalTo: avatarContainer.trailingAnchor, constant: -8),
+            avatarImageView.topAnchor.constraint(equalTo: avatarContainer.topAnchor, constant: 13),
+            avatarImageView.bottomAnchor.constraint(equalTo: avatarContainer.bottomAnchor, constant: -13),
+            avatarImageView.leadingAnchor.constraint(equalTo: avatarContainer.leadingAnchor, constant: 13),
+            avatarImageView.trailingAnchor.constraint(equalTo: avatarContainer.trailingAnchor, constant: -13),
             emojiLabel.centerXAnchor.constraint(equalTo: avatarContainer.centerXAnchor),
             emojiLabel.centerYAnchor.constraint(equalTo: avatarContainer.centerYAnchor)
         ])
@@ -1119,25 +1119,17 @@ private final class ChatEmptyCell: UICollectionViewCell {
     func configure(bot: SyncedBot, status: ConnectionStatus) {
         nameLabel.text = bot.name
         let brand = bot.platformId.brandUIColor
-        avatarContainer.backgroundColor = brand.withAlphaComponent(0.11)
+        avatarContainer.backgroundColor = AgentMark.uiTileFill
+        avatarContainer.layer.borderColor = ArkTheme.uiHairline.resolvedColor(with: traitCollection).cgColor
         platformBadge.text = "  \(bot.platformId.shortLabel)  "
         platformBadge.textColor = brand
         platformBadge.backgroundColor = brand.withAlphaComponent(0.10)
 
-        if let rawAvatar = bot.avatar, let img = RenderCache.shared.decodedImage(for: rawAvatar) {
-            avatarImageView.image = img
-            avatarImageView.contentMode = .scaleAspectFill
-            avatarImageView.isHidden = false
-            emojiLabel.isHidden = true
-        } else if let emoji = bot.emoji, !emoji.isEmpty {
-            emojiLabel.text = emoji
-            emojiLabel.isHidden = false
-            avatarImageView.isHidden = true
-        } else {
-            avatarImageView.image = UIImage(named: bot.platformId.assetImageName)
-            avatarImageView.contentMode = .scaleAspectFit
-            avatarImageView.isHidden = false
-            emojiLabel.isHidden = true
-        }
+        // Monochrome brand mark (no emoji / per-brand tile colors), tinted with the theme ink.
+        avatarImageView.image = AgentMark.uiImage(for: bot.platformId)
+        avatarImageView.tintColor = ArkTheme.uiInk
+        avatarImageView.contentMode = .scaleAspectFit
+        avatarImageView.isHidden = false
+        emojiLabel.isHidden = true
     }
 }

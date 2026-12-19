@@ -118,7 +118,7 @@ struct ChatView: View {
 
                     agentSwitcher(current: bot) {
                         HStack(spacing: 8) {
-                            PlatformIconView(platform: bot.platformId, size: 20)
+                            AgentMarkTile(platform: bot.platformId, size: 28)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(bot.name)
                                     .font(ArkFont.semibold(14.5))
@@ -344,7 +344,15 @@ struct ChatView: View {
                         Button {
                             onSwitchBot(other.id)
                         } label: {
-                            Text(other.name)
+                            if let icon = AgentMark.menuImage(for: other.platformId) {
+                                SwiftUI.Label {
+                                    Text(other.name)
+                                } icon: {
+                                    Image(uiImage: icon)
+                                }
+                            } else {
+                                Text(other.name)
+                            }
                         }
                     }
                 }

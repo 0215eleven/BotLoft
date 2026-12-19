@@ -356,7 +356,7 @@ struct BotListView: View {
         return ZStack(alignment: .topTrailing) {
             // Subtle platform-tinted corner glow
             RadialGradient(
-                colors: [bot.platformId.brandColor.opacity(0.11), .clear],
+                colors: [ArkTheme.accent.opacity(0.10), .clear],
                 center: .topTrailing,
                 startRadius: 2,
                 endRadius: 96

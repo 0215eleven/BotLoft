@@ -122,7 +122,7 @@ struct StandaloneBotWebView: View {
             .accessibilityAction(.escape) { onBack() }
 
             if let bot {
-                PlatformIconView(platform: bot.platformId, size: 22)
+                AgentMarkTile(platform: bot.platformId, size: 28)
 
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 5) {
