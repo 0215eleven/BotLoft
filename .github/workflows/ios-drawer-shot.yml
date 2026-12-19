@@ -1,7 +1,7 @@
 name: iOS drawer shot (debug)
 on:
   push:
-    branches: [debug/drawer-shot]
+    branches: [debug/drawer-shot, debug/safearea-shot]
 permissions:
   contents: read
 jobs:
