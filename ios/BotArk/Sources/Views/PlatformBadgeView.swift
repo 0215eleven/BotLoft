@@ -10,6 +10,19 @@ enum ArkTheme {
             : UIColor(red: 0.980, green: 0.973, blue: 0.961, alpha: 1) // #FAF8F5
     })
 
+    // A slight cool tint at the top; long reading areas fade to the neutral canvas.
+    static let backdropTop = Color(uiColor: UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 23.0 / 255, green: 30.0 / 255, blue: 48.0 / 255, alpha: 1) // #171E30
+            : UIColor(red: 233.0 / 255, green: 238.0 / 255, blue: 252.0 / 255, alpha: 1) // #E9EEFC
+    })
+
+    static let backdropMid = Color(uiColor: UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 18.0 / 255, green: 21.0 / 255, blue: 31.0 / 255, alpha: 1) // #12151F
+            : UIColor(red: 245.0 / 255, green: 245.0 / 255, blue: 251.0 / 255, alpha: 1) // #F5F5FB
+    })
+
     static let surface = Color(uiColor: UIColor { trait in
         trait.userInterfaceStyle == .dark
             ? UIColor(red: 0.086, green: 0.094, blue: 0.125, alpha: 1) // #161820
@@ -57,6 +70,32 @@ enum ArkTheme {
     static let prismTeal = Color(red: 0.12, green: 0.76, blue: 0.68)
 
     static let cardShadow = Color(red: 0.11, green: 0.10, blue: 0.09).opacity(0.05)
+}
+
+/// Shared, static page backdrop. Not layered behind each row or message.
+struct ArkBackdrop: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        Group {
+            if contrast == .increased {
+                ArkTheme.canvas
+            } else {
+                LinearGradient(
+                    stops: [
+                        .init(color: ArkTheme.backdropTop, location: 0),
+                        .init(color: ArkTheme.backdropMid, location: 0.44),
+                        .init(color: ArkTheme.canvas, location: 0.82)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            }
+        }
+        .ignoresSafeArea(.container)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
 }
 
 /// Custom bundled Plus Jakarta Sans + JetBrains Mono typography scale

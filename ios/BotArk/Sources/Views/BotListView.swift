@@ -29,20 +29,7 @@ struct BotListView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            ArkTheme.canvas.ignoresSafeArea()
-
-            // Subtle ambient prismatic top glow (BotArk signature atmosphere)
-            LinearGradient(
-                colors: [
-                    ArkTheme.prismBlue.opacity(0.06),
-                    ArkTheme.prismViolet.opacity(0.03),
-                    .clear
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .frame(height: 220)
-            .ignoresSafeArea()
+            ArkBackdrop()
 
             VStack(spacing: 0) {
                 topBar
@@ -460,7 +447,7 @@ struct BotListView: View {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .strokeBorder(ArkTheme.hairline, lineWidth: 0.8)
             )
-            .shadow(color: ArkTheme.cardShadow, radius: 10, y: 4)
+            .shadow(color: ArkTheme.cardShadow, radius: 7, y: 3)
         }
     }
 

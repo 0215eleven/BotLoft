@@ -51,15 +51,7 @@ struct RoomsView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            ArkTheme.canvas.ignoresSafeArea()
-
-            LinearGradient(
-                colors: [ArkTheme.prismViolet.opacity(0.06), ArkTheme.prismBlue.opacity(0.03), .clear],
-                startPoint: .topTrailing,
-                endPoint: .bottomLeading
-            )
-            .frame(height: 220)
-            .ignoresSafeArea()
+            ArkBackdrop()
 
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
@@ -267,7 +259,7 @@ struct RoomsView: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(ArkTheme.hairline, lineWidth: 0.8)
         )
-        .shadow(color: ArkTheme.cardShadow, radius: 10, y: 4)
+        .shadow(color: ArkTheme.cardShadow, radius: 7, y: 3)
     }
 
     private func roomBadge(_ title: String, color: Color) -> some View {
@@ -600,7 +592,7 @@ struct RoomChatView: View {
             .padding(.top, 6)
             .padding(.bottom, 10)
         }
-        .background(ArkTheme.canvas.ignoresSafeArea())
+        .background { ArkBackdrop() }
     }
 
     private func goalStrip(_ room: SyncedRoom) -> some View {

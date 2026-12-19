@@ -88,7 +88,7 @@ struct StandaloneBotWebView: View {
                 }
             }
         }
-        .background(ArkTheme.canvas.ignoresSafeArea())
+        .background { ArkBackdrop() }
         .confirmationDialog(String(localized: "Remove Standalone Bot?"), isPresented: $confirmDelete, titleVisibility: .visible) {
             Button(String(localized: "Remove and Clear Local Sign-In"), role: .destructive) {
                 let idToDelete = botId
@@ -191,7 +191,6 @@ struct StandaloneBotWebView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(ArkTheme.canvas)
         .overlay(alignment: .bottom) {
             Rectangle().fill(ArkTheme.hairline).frame(height: 0.6)
         }

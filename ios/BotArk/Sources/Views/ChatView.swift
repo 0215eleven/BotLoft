@@ -153,7 +153,6 @@ struct ChatView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
-            .background(ArkTheme.canvas)
 
             // Floating editorial approval card(s)
             if !botApprovals.isEmpty {
@@ -358,7 +357,7 @@ struct ChatView: View {
             .padding(.top, 6)
             .padding(.bottom, 10)
         }
-        .background(ArkTheme.canvas.ignoresSafeArea())
+        .background { ArkBackdrop() }
     }
 
     private func loadPickedItems(_ items: [PhotosPickerItem]) async {

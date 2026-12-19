@@ -45,7 +45,7 @@ struct SyncSettingsView: View {
                 .padding(.bottom, 88)
             }
         }
-        .background(ArkTheme.canvas.ignoresSafeArea())
+        .background { ArkBackdrop() }
         .fileImporter(
             isPresented: $showBundleImporter,
             allowedContentTypes: [.data, .json],

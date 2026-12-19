@@ -117,12 +117,10 @@ struct RootTabView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(ArkTheme.canvas.ignoresSafeArea())
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             } else if let roomId = activeRoomId, selectedTab == .rooms {
                 RoomChatView(store: store, roomId: roomId, onBack: closeRoom)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(ArkTheme.canvas.ignoresSafeArea())
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
 
@@ -229,12 +227,18 @@ struct RootTabView: View {
         .padding(5)
         .background(
             Capsule()
-                .fill(ArkTheme.obsidian.opacity(0.95))
+                .fill(
+                    LinearGradient(
+                        colors: [ArkTheme.obsidianElevated, ArkTheme.obsidian],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
                 .overlay(
                     Capsule()
                         .strokeBorder(Color.white.opacity(0.11), lineWidth: 0.8)
                 )
-                .shadow(color: .black.opacity(0.22), radius: 22, y: 10)
+                .shadow(color: .black.opacity(0.16), radius: 15, y: 7)
         )
     }
 }
