@@ -62,19 +62,18 @@ final class GeminiWebDirectTests: XCTestCase {
     func testParseModelsAndEncodeModelSelectionHeaders() {
         var status: [Any] = Array(repeating: NSNull(), count: 18)
         status[14] = 1000
-        status[15] = [
-            [
-                "56fdd199312815e2", "Fast", "Fast answers", NSNull(), NSNull(), NSNull(), NSNull(), NSNull(), NSNull(),
-                1, "Fast", "Gemini 3 Fast", "Answers quickly", NSNull(), NSNull(), NSNull(), NSNull(), 2
-            ],
-            [
-                "e6fa609c3fa255c0", "Thinking", "Reasoning", NSNull(), NSNull(), NSNull(), NSNull(), NSNull(), NSNull(),
-                1, "Thinking", "Gemini 3 Thinking", "Thinks deeply", NSNull(), NSNull(), NSNull(), NSNull(), 3
-            ],
-            ["56fdd199312815e2", "Duplicate"]
+        let m1: [Any] = [
+            "56fdd199312815e2", "Fast", "Fast answers", NSNull(), NSNull(), NSNull(), NSNull(), NSNull(), NSNull(),
+            1, "Fast", "Gemini 3 Fast", "Answers quickly", NSNull(), NSNull(), NSNull(), NSNull(), 2
         ]
+        let m2: [Any] = [
+            "e6fa609c3fa255c0", "Thinking", "Reasoning", NSNull(), NSNull(), NSNull(), NSNull(), NSNull(), NSNull(),
+            1, "Thinking", "Gemini 3 Thinking", "Thinks deeply", NSNull(), NSNull(), NSNull(), NSNull(), 3
+        ]
+        let mDup: [Any] = ["56fdd199312815e2", "Duplicate"]
+        status[15] = [m1, m2, mDup] as [Any]
         status[16] = [16]
-        status[17] = []
+        status[17] = [Int]()
 
         let models = GeminiWebDirectProtocol.parseModels(from: status)
         XCTAssertEqual(models.count, 2)
@@ -136,7 +135,8 @@ final class GeminiWebDirectTests: XCTestCase {
         cand[37] = ["Step 1: verify answer"]
 
         let innerStr = GeminiWebDirectProtocol.jsonString([cand])!
-        let outerStr = GeminiWebDirectProtocol.jsonString([["wrb.fr", NSNull(), innerStr]])!
+        let outerRow: [Any] = ["wrb.fr", NSNull(), innerStr]
+        let outerStr = GeminiWebDirectProtocol.jsonString([outerRow])!
         let wire = ")]}'\r\n\(outerStr.count)\r\n\(outerStr)\r\n"
 
         let parser = GeminiWebBatchexecuteParser()
@@ -200,8 +200,10 @@ final class GeminiWebDirectTests: XCTestCase {
         XCTAssertEqual(snap2?.text, "Second reply")
 
         // Full history reconcile (hNvQHb returns newest-first) preserves both turns in chronological order
-        let turn2Row: [Any] = [["c_sess1", "r_2"], NSNull(), [["Follow up question"]], [[["rc_2", ["Second reply"]]]], [1700000020, 0]]
-        let turn1Row: [Any] = [["c_sess1", "r_1"], NSNull(), [["First prompt"]], [[["rc_1", ["First reply"]]]], [1700000010, 0]]
+        let cand2: [Any] = ["rc_2", ["Second reply"]]
+        let cand1: [Any] = ["rc_1", ["First reply"]]
+        let turn2Row: [Any] = [["c_sess1", "r_2"], NSNull(), [["Follow up question"]], [[cand2]], [1700000020, 0]]
+        let turn1Row: [Any] = [["c_sess1", "r_1"], NSNull(), [["First prompt"]], [[cand1]], [1700000010, 0]]
         let transcript = GeminiWebDirectProtocol.parseConversation(from: [[turn2Row, turn1Row]], conversationId: "c_sess1")
         XCTAssertEqual(transcript.messages.map { "\($0.role):\($0.text)" }, [
             "user:First prompt",

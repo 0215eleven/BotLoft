@@ -193,7 +193,7 @@ public actor GeminiWebDirectClient {
         let payload = try await callRPC(
             credentials: credentials,
             rpcId: GeminiWebDirectProtocol.RPCId.getUserStatus,
-            payload: [],
+            payload: [Any](),
             extraHeaders: GeminiWebDirectProtocol.buildUserStatusHeaders(),
             retryOnAuth: true
         )
@@ -434,7 +434,6 @@ public actor GeminiWebDirectClient {
                 kind: mime.hasPrefix("image/") ? "image" : "file",
                 path: dataUrl,
                 name: part.name ?? "gemini-image.png",
-                imageId: part.imageId,
                 mimeType: mime
             )
         } catch {

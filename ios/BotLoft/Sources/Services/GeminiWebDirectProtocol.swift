@@ -256,7 +256,8 @@ public enum GeminiWebDirectProtocol {
 
     public static func buildBatchexecuteBody(rpcId: String, payload: Any, atToken: String?) -> String {
         let payloadJSON = jsonString(payload) ?? "null"
-        let freq: Any = [[[rpcId, payloadJSON, NSNull(), "generic"]]]
+        let innerRow: [Any] = [rpcId, payloadJSON, NSNull(), "generic"]
+        let freq: [Any] = [[innerRow]]
         return buildFormBody(fReq: freq, atToken: atToken)
     }
 
@@ -378,7 +379,10 @@ public enum GeminiWebDirectProtocol {
     ) -> [Any] {
         let attachmentTuple: Any = attachments.isEmpty
             ? NSNull()
-            : attachments.map { [[$0.uploadedPath, 1], $0.filename] as [Any] }
+            : attachments.map { item -> [Any] in
+                let fileRef: [Any] = [item.uploadedPath, 1]
+                return [fileRef, item.filename]
+            }
         let promptTuple: [Any] = [text, 0, NSNull(), attachmentTuple, NSNull(), NSNull(), 0]
         let localeTuple: [Any] = ["en"]
         let cursorTuple: [Any] = [
@@ -403,7 +407,8 @@ public enum GeminiWebDirectProtocol {
 
     public static func buildListConversationsPayload(pageSize: Int = 30, pageToken: String? = nil) -> [Any] {
         let clamped = max(1, min(100, pageSize))
-        return [clamped, NSNull(), pageToken ?? NSNull()]
+        let tokenValue: Any = pageToken.map { $0 as Any } ?? NSNull()
+        return [clamped, NSNull(), tokenValue]
     }
 
     public static func buildGetConversationPayload(conversationId: String, turnLimit: Int = 30) -> [Any] {
@@ -920,11 +925,11 @@ public enum GeminiWebDirectProtocol {
             let chronological: [(respId: String, userText: String, userMedia: [SyncedMediaPart], cand: ExtractedCandidate?, ts: Double)] = {
                 if parsedTurns.count >= 2, parsedTurns.first!.ts > 0, parsedTurns.last!.ts > 0,
                    parsedTurns.first!.ts > parsedTurns.last!.ts {
-                    return parsedTurns.reversed()
+                    return Array(parsedTurns.reversed())
                 }
                 // Even without timestamps, hNvQHb sends newest first when sort flag == 1.
                 if parsedTurns.count >= 2, parsedTurns.first!.ts == 0 {
-                    return parsedTurns.reversed()
+                    return Array(parsedTurns.reversed())
                 }
                 return parsedTurns
             }()
