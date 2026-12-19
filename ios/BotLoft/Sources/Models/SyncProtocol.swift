@@ -96,6 +96,12 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 
     public var standaloneTag: String {
+        // Muse is intentionally launched through the stable in-app web session for new
+        // agents. Keep native direct capability for existing signed-in bots, but don't
+        // advertise the rejected gateway in the Add Agent picker.
+        if self == .metaMuse {
+            return String(localized: "Platform.Tag.WebSession", defaultValue: "Web Session")
+        }
         if supportsNativeMobileDirect {
             return String(localized: "Platform.Tag.NativeDirect", defaultValue: "Native Direct")
         }
