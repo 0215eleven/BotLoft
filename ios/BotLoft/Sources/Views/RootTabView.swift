@@ -386,6 +386,17 @@ struct RootTabView: View {
 
     private func handlePickPlatform(_ platform: PlatformId) {
         if platform == .orca || platform == .hermes { return }
+
+        // Muse's mobile-native gateway is currently rejected by some accounts (HTTP 403).
+        // Start the official Muse web session inside BotLoft instead: it keeps the same
+        // native shell, isolated persistent cookies, back navigation and Agent list, while
+        // avoiding a fragile cookie-to-gateway conversion. Native Muse remains available
+        // to existing signed-in bots and can be revisited when the gateway is verified.
+        if platform == .metaMuse {
+            present(.addWebBot(platform))
+            return
+        }
+
         if platform.supportsNativeMobileDirect {
             if let existing = store.ensureLocalNativeBot(for: platform) {
                 drawerSegment = .chats
