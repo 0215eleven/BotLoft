@@ -65,25 +65,19 @@ struct RoomsView: View {
                     emptyState
                 } else {
                     ScrollView {
-                        LazyVStack(spacing: 10) {
+                        LazyVStack(spacing: 2) {
                             ForEach(rooms) { room in
                                 Button {
                                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                     onSelectRoom(room.id)
                                 } label: {
-                                    roomCard(room)
-                                        .overlay {
-                                            if room.id == selectedRoomId {
-                                                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                                    .strokeBorder(ArkTheme.accent.opacity(0.65), lineWidth: 1.5)
-                                            }
-                                        }
+                                    roomRow(room, selected: room.id == selectedRoomId)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
-                        .padding(.horizontal, 18)
-                        .padding(.top, 4)
+                        .padding(.horizontal, 8)
+                        .padding(.top, 2)
                         .padding(.bottom, 24)
                     }
                     .liquidGlassScrollEdge()
@@ -202,8 +196,9 @@ struct RoomsView: View {
         }
     }
 
-    private func roomCard(_ room: SyncedRoom) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
+    /// Flat row on the drawer backdrop (Link Harness style): no card, soft highlight only when current.
+    private func roomRow(_ room: SyncedRoom, selected: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .top, spacing: 11) {
                 RoomAvatarCluster(members: room.members, size: 32)
 
@@ -268,8 +263,15 @@ struct RoomsView: View {
                 RoomTaskProgressBar(counts: room.taskCounts)
             }
         }
-        .padding(14)
-        .liquidGlassCard(cornerRadius: 20)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 10)
+        .background {
+            if selected {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(ArkTheme.accent.opacity(0.14))
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func roomBadge(_ title: String, color: Color) -> some View {

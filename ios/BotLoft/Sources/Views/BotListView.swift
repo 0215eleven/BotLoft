@@ -11,25 +11,7 @@ struct BotListView: View {
     /// Conversation currently shown in the chat card, highlighted in the drawer list.
     var selectedBotId: String? = nil
 
-    @State private var selectedPlatform: PlatformId? = nil
     @State private var glowBreath = false
-
-    private var filteredBots: [SyncedBot] {
-        store.snapshot.bots.filter { bot in
-            if let filter = selectedPlatform, bot.platformId != filter {
-                return false
-            }
-            return true
-        }
-    }
-
-    private var pinnedBots: [SyncedBot] {
-        filteredBots.filter { $0.pinned == true }
-    }
-
-    private var unpinnedBots: [SyncedBot] {
-        filteredBots.filter { $0.pinned != true }
-    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -244,57 +226,70 @@ struct BotListView: View {
         }
     }
 
-    // MARK: - Editorial Workspace Feed (Pinned Bento Deck + Clean Cards)
+    // MARK: - Flat Conversation List (Link Harness drawer style)
+    // One row per agent, placed straight on the drawer backdrop. No grouped card, no filter chips;
+    // only the current conversation gets a soft rounded highlight.
+
+    private struct BotSection: Identifiable {
+        let id: String
+        let title: String
+        let bots: [SyncedBot]
+    }
+
+    private var sections: [BotSection] {
+        let bots = store.snapshot.bots
+        var result: [BotSection] = []
+        let pinned = bots.filter { $0.pinned == true }
+        let rest = bots.filter { $0.pinned != true }
+        if !pinned.isEmpty {
+            result.append(BotSection(id: "__pinned", title: String(localized: "Pinned"), bots: pinned))
+        }
+        if store.snapshot.groups.isEmpty {
+            if !rest.isEmpty {
+                result.append(BotSection(id: "__all", title: String(localized: "All"), bots: rest))
+            }
+        } else {
+            for group in store.snapshot.groups {
+                let members = rest.filter { $0.groupId == group.id }
+                if !members.isEmpty {
+                    result.append(BotSection(id: group.id, title: group.displayName(), bots: members))
+                }
+            }
+            let knownIds = Set(store.snapshot.groups.map(\.id))
+            let ungrouped = rest.filter { !knownIds.contains($0.groupId) }
+            if !ungrouped.isEmpty {
+                result.append(BotSection(id: "__other", title: String(localized: "Other"), bots: ungrouped))
+            }
+        }
+        return result
+    }
 
     private var workspaceFeed: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
-                platformFilterStrip
-                    .padding(.top, 2)
-
-                // Pinned bots -> Tactile Horizontal Bento Deck!
-                if !pinnedBots.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        sectionHeader(String(localized: "Pinned"), trailing: "\(pinnedBots.count)")
-
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach(pinnedBots) { bot in
-                                    Button {
-                                        onSelectBot(bot.id)
-                                    } label: {
-                                        pinnedBentoCard(bot)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 2)
+        let sections = self.sections
+        // A lone section needs no title (e.g. a single "Workspace" group).
+        let showHeaders = sections.count > 1
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(sections.enumerated()), id: \.element.id) { sectionIdx, section in
+                    if showHeaders {
+                        sectionHeader(section.title)
+                            .padding(.horizontal, 12)
+                            .padding(.top, sectionIdx == 0 ? 4 : 16)
+                            .padding(.bottom, 4)
+                    }
+                    ForEach(section.bots) { bot in
+                        Button {
+                            onSelectBot(bot.id)
+                        } label: {
+                            flatBotRow(bot)
                         }
-                        .padding(.horizontal, -18)
-                    }
-                }
-
-                // Remaining groups -> Crisp editorial conversation cards
-                if store.snapshot.groups.isEmpty {
-                    if !unpinnedBots.isEmpty {
-                        botGroupCard(title: String(localized: "All"), bots: unpinnedBots)
-                    }
-                } else {
-                    ForEach(store.snapshot.groups) { group in
-                        let members = unpinnedBots.filter { $0.groupId == group.id }
-                        if !members.isEmpty {
-                            botGroupCard(title: group.displayName(), bots: members)
-                        }
-                    }
-                    let knownIds = Set(store.snapshot.groups.map(\.id))
-                    let ungrouped = unpinnedBots.filter { !knownIds.contains($0.groupId) }
-                    if !ungrouped.isEmpty {
-                        botGroupCard(title: String(localized: "Other"), bots: ungrouped)
+                        .buttonStyle(.plain)
+                        .padding(.vertical, 1)
                     }
                 }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 8)
+            .padding(.top, 2)
             .padding(.bottom, 28)
         }
         .refreshable {
@@ -317,143 +312,32 @@ struct BotListView: View {
         .padding(.horizontal, 2)
     }
 
-    private var platformFilterStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 7) {
-                filterPill(title: String(localized: "All"), platform: nil, count: store.snapshot.bots.count)
-                ForEach(PlatformId.allCases) { platform in
-                    let count = store.snapshot.bots.filter { $0.platformId == platform }.count
-                    if count > 0 {
-                        filterPill(title: platform.shortLabel, platform: platform, count: count)
-                    }
-                }
-            }
-            .padding(.horizontal, 18)
-        }
-        .padding(.horizontal, -18)
-    }
-
-    private func filterPill(title: String, platform: PlatformId?, count: Int) -> some View {
-        let active = selectedPlatform == platform
-        return Button {
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                selectedPlatform = platform
-            }
-        } label: {
-            HStack(spacing: 5) {
-                if let platform {
-                    PlatformIconView(platform: platform, size: 13)
-                }
-                Text(title)
-                    .font(active ? ArkFont.semibold(12) : ArkFont.medium(12))
-                Text("\(count)")
-                    .font(ArkFont.mono(10))
-                    .opacity(active ? 0.78 : 0.55)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6.5)
-            .foregroundStyle(active ? ArkTheme.onInk : .primary)
-            .modifier(FilterPillGlassStyle(active: active))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func pinnedBentoCard(_ bot: SyncedBot) -> some View {
-        let status = store.status(for: bot)
-        let lastMsg = store.snapshot.messages[bot.id]?.last
-        let pendingCount = (store.snapshot.approvals[bot.activeAccountId] ?? []).filter { $0.status == "pending" }.count
-
-        return ZStack(alignment: .topTrailing) {
-            // Subtle platform-tinted corner glow
-            RadialGradient(
-                colors: [ArkTheme.accent.opacity(0.10), .clear],
-                center: .topTrailing,
-                startRadius: 2,
-                endRadius: 96
-            )
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top) {
-                    BotAvatarView(bot: bot, status: status, size: 36)
-                    Spacer()
-                    if pendingCount > 0 {
-                        Text(String.localizedStringWithFormat(String(localized: "%lld Approvals"), pendingCount))
-                            .font(ArkFont.semibold(10))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(ArkTheme.amber, in: Capsule())
-                    } else {
-                        PlatformBadgePill(platform: bot.platformId)
-                    }
-                }
-
-                Spacer(minLength: 2)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(bot.name)
-                        .font(ArkFont.semibold(13.5))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-
-                    Text(bot.isStandaloneWeb
-                         ? String(localized: "Web Session")
-                         : (cleanPreview(lastMsg?.text) ?? bot.platformId.displayName))
-                        .font(ArkFont.regular(11.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                }
-            }
-            .padding(13)
-        }
-        .frame(width: 164, height: 122)
-        .liquidGlassCard(
-            cornerRadius: 20,
-            accentBorder: pendingCount > 0 ? ArkTheme.amber.opacity(0.45) : nil
-        )
-    }
-
-    private func botGroupCard(title: String, bots: [SyncedBot]) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            sectionHeader(title)
-
-            VStack(spacing: 0) {
-                ForEach(Array(bots.enumerated()), id: \.element.id) { idx, bot in
-                    Button {
-                        onSelectBot(bot.id)
-                    } label: {
-                        editorialBotRow(bot)
-                    }
-                    .buttonStyle(.plain)
-
-                    if idx < bots.count - 1 {
-                        Divider()
-                            .overlay(ArkTheme.hairline)
-                            .padding(.leading, 62)
-                    }
-                }
-            }
-            .liquidGlassCard(cornerRadius: 20)
-        }
-    }
-
-    private func editorialBotRow(_ bot: SyncedBot) -> some View {
+    private func flatBotRow(_ bot: SyncedBot) -> some View {
         let status = store.status(for: bot)
         let lastMsg = store.snapshot.messages[bot.id]?.last
         let isTyping = store.typingByBotId[bot.id] == true
         let pendingCount = (store.snapshot.approvals[bot.activeAccountId] ?? []).filter { $0.status == "pending" }.count
+        let isSelected = bot.id == selectedBotId
+        let title = BotDisplayName.dedupe(bot.name)
+        let showBadge = !BotDisplayName.mentionsPlatform(title, platform: bot.platformId)
 
         return HStack(spacing: 11) {
             BotAvatarView(bot: bot, status: status, size: 40)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(bot.name)
+                    if bot.pinned == true {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.tertiary)
+                    }
+                    Text(title)
                         .font(ArkFont.semibold(14))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    PlatformBadgePill(platform: bot.platformId)
+                    if showBadge {
+                        PlatformBadgePill(platform: bot.platformId)
+                    }
                     Spacer(minLength: 4)
                     if let ts = lastMsg?.createdAt, ts > 0 {
                         Text(Self.formatShortTime(ts))
@@ -492,14 +376,15 @@ struct BotListView: View {
                 }
             }
         }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 11)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 10)
         .background {
-            if bot.id == selectedBotId {
-                ArkTheme.accent.opacity(0.12)
+            if isSelected {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(ArkTheme.accent.opacity(0.14))
             }
         }
-        .contentShape(Rectangle())
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func cleanPreview(_ raw: String?) -> String? {
@@ -515,5 +400,30 @@ struct BotListView: View {
         let fmt = DateFormatter()
         fmt.dateFormat = Calendar.current.isDateInToday(date) ? "HH:mm" : "MM/dd"
         return fmt.string(from: date)
+    }
+}
+
+/// Display-name cleanup for list rows: "Muse · Muse" -> "Muse", and lets the row skip a platform
+/// pill that would only repeat the name ("Hark" + "Hark").
+enum BotDisplayName {
+    static func dedupe(_ raw: String) -> String {
+        let parts = raw
+            .components(separatedBy: "·")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard parts.count > 1 else { return raw.trimmingCharacters(in: .whitespacesAndNewlines) }
+        var seen = Set<String>()
+        var kept: [String] = []
+        for part in parts where seen.insert(part.lowercased()).inserted {
+            kept.append(part)
+        }
+        return kept.joined(separator: " · ")
+    }
+
+    static func mentionsPlatform(_ name: String, platform: PlatformId) -> Bool {
+        let lower = name.lowercased()
+        return [platform.shortLabel, platform.displayName]
+            .map { $0.lowercased() }
+            .contains { !$0.isEmpty && lower.contains($0) }
     }
 }
