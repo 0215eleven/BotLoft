@@ -5,6 +5,20 @@ import XCTest
 
 final class MuseDirectTests: XCTestCase {
 
+    func testControlPlaneAuthRejectionKeeps401And403Distinct() throws {
+        let expired = try XCTUnwrap(MuseDirectError.controlPlaneAuthRejection(status: 401))
+        let denied = try XCTUnwrap(MuseDirectError.controlPlaneAuthRejection(status: 403))
+        XCTAssertTrue(expired.isAuthFailure)
+        XCTAssertTrue(denied.isAuthFailure)
+        guard case .httpError(401, _) = expired, case .httpError(403, _) = denied else {
+            return XCTFail("Rejections should preserve their HTTP status.")
+        }
+        XCTAssertNotEqual(expired.errorDescription, denied.errorDescription)
+        XCTAssertNil(MuseDirectError.controlPlaneAuthRejection(status: 200))
+        XCTAssertNil(MuseDirectError.controlPlaneAuthRejection(status: 429))
+        XCTAssertNil(MuseDirectError.controlPlaneAuthRejection(status: 503))
+    }
+
     // MARK: - Cookie Domain Filtering & Session Detection
 
     func testCookieDomainAllowlist() {

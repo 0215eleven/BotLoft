@@ -17,6 +17,23 @@ public enum MuseDirectError: LocalizedError, Sendable {
         }
     }
 
+    static func controlPlaneAuthRejection(status: Int) -> MuseDirectError? {
+        switch status {
+        case 401:
+            return .httpError(status, String(
+                localized: "Muse.Direct.SessionExpiredHTTP",
+                defaultValue: "Muse sign-in is no longer valid (HTTP 401). Sign in again."
+            ))
+        case 403:
+            return .httpError(status, String(
+                localized: "Muse.Direct.AccessDenied",
+                defaultValue: "Muse rejected direct sign-in (HTTP 403). You can still try the official website."
+            ))
+        default:
+            return nil
+        }
+    }
+
     public var errorDescription: String? {
         switch self {
         case .unauthorized(let msg): return msg
@@ -205,8 +222,8 @@ public actor MuseDirectClient {
                 guard let http = resp as? HTTPURLResponse else {
                     throw MuseDirectError.network("Invalid HTTP response from muse.ai")
                 }
-                if http.statusCode == 401 || http.statusCode == 403 {
-                    throw MuseDirectError.unauthorized("Muse session expired (HTTP \(http.statusCode))")
+                if let rejection = MuseDirectError.controlPlaneAuthRejection(status: http.statusCode) {
+                    throw rejection
                 }
                 if (http.statusCode == 429 || http.statusCode == 502 || http.statusCode == 503 || http.statusCode == 504) && attempt < 2 {
                     lastError = MuseDirectError.httpError(http.statusCode, "\(path): HTTP \(http.statusCode)")
