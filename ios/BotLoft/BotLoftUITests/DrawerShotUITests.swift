@@ -26,29 +26,31 @@ final class DrawerShotUITests: XCTestCase {
         return app
     }
 
+    private func openRow(_ app: XCUIApplication, _ title: String) {
+        let open = app.buttons["Open List"].firstMatch
+        if open.waitForExistence(timeout: 8) { open.tap() }
+        sleep(2)
+        let row = app.staticTexts[title].firstMatch
+        if row.waitForExistence(timeout: 5) { row.tap() }
+    }
+
     func testSafeAreaShots() {
-        var app = launch(selected: "bot_a")
+        let app = launch(selected: "bot_a")
         sleep(2)
         shot(app, "1-native-chat")
         let open = app.buttons["Open List"].firstMatch
         if open.waitForExistence(timeout: 8) { open.tap() }
         sleep(2)
         shot(app, "2-drawer-open")
-        app.terminate()
-
-        app = launch(selected: "bot_c0")
+        let row = app.staticTexts["Cover NoEnv"].firstMatch
+        if row.waitForExistence(timeout: 5) { row.tap() }
         sleep(6)
         shot(app, "3-web-cover-noenv")
-        app.terminate()
-
-        app = launch(selected: "bot_c1")
+        openRow(app, "Cover Env")
         sleep(6)
         shot(app, "4-web-cover-env")
-        app.terminate()
-
-        app = launch(selected: "bot_w")
+        openRow(app, "Hark Web")
         sleep(10)
         shot(app, "5-web-hark")
-        app.terminate()
     }
 }
