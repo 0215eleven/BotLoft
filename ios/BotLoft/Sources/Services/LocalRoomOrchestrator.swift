@@ -257,7 +257,7 @@ public enum LocalRoomOrchestrator {
 
         switch platform {
         case .geminiWeb:
-            guard let creds = context.geminiCredentials, creds.hasAuthCookies else {
+            guard let creds = context.geminiCredentials, creds.hasSigningCookie else {
                 throw LocalRoomError.notSignedIn(member.name)
             }
             let snap = try await GeminiWebDirectClient.shared.streamMessage(
@@ -396,7 +396,7 @@ public enum LocalRoomOrchestrator {
             )
 
         case .hark:
-            guard let creds = context.harkCredentials, creds.hasAuthCookies else {
+            guard let creds = context.harkCredentials, creds.hasSessionCookie else {
                 throw LocalRoomError.notSignedIn(member.name)
             }
             let conversationId: String

@@ -3062,27 +3062,52 @@ public final class BotLoftStore {
                     }
                 }
 
-                await withTaskGroup(of: Void.self) { group in
-                    for member in plan.targets {
-                        let existingSid = self.localRoomSessionMap[roomId]?[member.botId]
-                        let prompt = LocalRoomOrchestrator.buildMemberPrompt(
-                            room: roomSnap,
+                struct ParallelRoomWorkItem: Sendable {
+                    let member: SyncedRoomMember
+                    let existingSid: String?
+                    let prompt: String
+                    let replyId: String
+                    let startTs: Double
+                }
+                var workItems: [ParallelRoomWorkItem] = []
+                for member in plan.targets {
+                    let existingSid = self.localRoomSessionMap[roomId]?[member.botId]
+                    let prompt = LocalRoomOrchestrator.buildMemberPrompt(
+                        room: roomSnap,
+                        member: member,
+                        history: baseHistory,
+                        triggerText: text,
+                        isFollowUpRelay: false
+                    )
+                    let replyId = "ios_room_bot_\(UUID().uuidString.lowercased().prefix(12))"
+                    let startTs = Date().timeIntervalSince1970 * 1000
+                    let placeholder = SyncedRoomMessage(
+                        id: replyId,
+                        author: member.name,
+                        authorBotId: member.botId,
+                        text: "",
+                        createdAt: startTs,
+                        delivery: "sending"
+                    )
+                    self.upsertRoomMessage(roomId: roomId, message: placeholder)
+                    workItems.append(
+                        ParallelRoomWorkItem(
                             member: member,
-                            history: baseHistory,
-                            triggerText: text,
-                            isFollowUpRelay: false
+                            existingSid: existingSid,
+                            prompt: prompt,
+                            replyId: replyId,
+                            startTs: startTs
                         )
-                        let replyId = "ios_room_bot_\(UUID().uuidString.lowercased().prefix(12))"
-                        let startTs = Date().timeIntervalSince1970 * 1000
-                        let placeholder = SyncedRoomMessage(
-                            id: replyId,
-                            author: member.name,
-                            authorBotId: member.botId,
-                            text: "",
-                            createdAt: startTs,
-                            delivery: "sending"
-                        )
-                        self.upsertRoomMessage(roomId: roomId, message: placeholder)
+                    )
+                }
+
+                await withTaskGroup(of: Void.self) { group in
+                    for item in workItems {
+                        let member = item.member
+                        let existingSid = item.existingSid
+                        let prompt = item.prompt
+                        let replyId = item.replyId
+                        let startTs = item.startTs
 
                         group.addTask { [weak self] in
                             guard let self else { return }
