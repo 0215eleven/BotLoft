@@ -386,18 +386,6 @@ struct RootTabView: View {
 
     private func handlePickPlatform(_ platform: PlatformId) {
         if platform == .orca || platform == .hermes { return }
-        // Muse defaults to the embedded Web Session. Native Direct remains available
-        // from the long-press switch action and the Direct settings card, but adding
-        // Muse must not silently route the user into the mobile direct transport.
-        if platform == .metaMuse {
-            if let existingWeb = store.visibleBots.first(where: { $0.platformId == .metaMuse && $0.isStandaloneWeb }) {
-                drawerSegment = .chats
-                openChat(existingWeb.id)
-            } else {
-                present(.addWebBot(platform))
-            }
-            return
-        }
         if platform.supportsNativeMobileDirect {
             if let existing = store.ensureLocalNativeBot(for: platform) {
                 drawerSegment = .chats
