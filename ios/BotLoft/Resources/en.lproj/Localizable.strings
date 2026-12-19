@@ -355,6 +355,9 @@
 "Muse.Direct.NotSignedIn" = "Sign in to Meta Muse to chat directly from this iPhone.";
 "Muse.Direct.SessionExpired" = "Your Meta Muse sign-in expired. Please sign in again.";
 "Muse.Direct.SessionIncomplete" = "Sign-in is not complete yet. Finish signing in on muse.ai first.";
+"Muse.Direct.AccessDenied" = "Muse rejected direct sign-in (HTTP 403). You can still try the official website.";
+"Muse.Direct.SessionExpiredHTTP" = "Muse sign-in is no longer valid (HTTP 401). Sign in again.";
+"Muse.Direct.OpenWebsite" = "Open website";
 "Muse.Direct.MissingCookies" = "Sign in to muse.ai first.";
 "Muse.Direct.TransportSummary" = "Direct from this iPhone · Meta Muse";
 "Muse.Direct.Cancelled" = "Generation cancelled.";

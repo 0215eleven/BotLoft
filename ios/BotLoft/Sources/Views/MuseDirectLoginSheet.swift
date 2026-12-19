@@ -15,6 +15,7 @@ struct MuseDirectLoginSheet: View {
 
     @State private var controller = MuseLoginWebController()
     @State private var verifying = false
+    @State private var automaticVerificationPaused = false
     @State private var statusError: String?
     @State private var completed = false
 
@@ -69,8 +70,15 @@ struct MuseDirectLoginSheet: View {
                         Text(statusError)
                             .font(ArkFont.medium(12))
                             .foregroundStyle(ArkTheme.rose)
-                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                         Spacer()
+                        if automaticVerificationPaused {
+                            Link(
+                                String(localized: "Muse.Direct.OpenWebsite", defaultValue: "Open website"),
+                                destination: MuseDirectAuth.loginURL
+                            )
+                            .font(ArkFont.semibold(12))
+                        }
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -120,7 +128,8 @@ struct MuseDirectLoginSheet: View {
                 // Poll cookies gently so OAuth / OTP redirects auto-complete once hatch_sess is minted.
                 while !Task.isCancelled && !completed {
                     try? await Task.sleep(nanoseconds: 2_000_000_000)
-                    if completed || verifying { continue }
+                    if Task.isCancelled { break }
+                    if completed || verifying || automaticVerificationPaused { continue }
                     await checkAndCaptureSession(showMissingError: false)
                 }
             }
@@ -128,7 +137,11 @@ struct MuseDirectLoginSheet: View {
     }
 
     private func checkAndCaptureSession(showMissingError: Bool) async {
-        guard !verifying && !completed else { return }
+        guard !verifying, !completed, !Task.isCancelled else { return }
+        if automaticVerificationPaused && !showMissingError { return }
+        verifying = true
+        defer { verifying = false }
+
         let allCookies = await controller.readAllCookies()
         let filtered = MuseDirectAuth.filterCookies(allCookies)
         guard MuseDirectAuth.hasNonEmptyHatchSession(filtered) else {
@@ -141,9 +154,7 @@ struct MuseDirectLoginSheet: View {
             return
         }
 
-        verifying = true
-        statusError = nil
-        defer { verifying = false }
+        if !automaticVerificationPaused { statusError = nil }
 
         do {
             let credentials = try await MuseDirectClient.shared.verifyAuth(cookies: filtered)
@@ -151,6 +162,11 @@ struct MuseDirectLoginSheet: View {
             store.completeMuseDirectLogin(credentials)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             onDismiss()
+        } catch let error as MuseDirectError where error.isAuthFailure {
+            // Do not retry rejected credentials every two seconds or on every navigation.
+            // Done remains an explicit retry after the user has taken action.
+            automaticVerificationPaused = true
+            statusError = error.localizedDescription
         } catch {
             if showMissingError {
                 statusError = error.localizedDescription

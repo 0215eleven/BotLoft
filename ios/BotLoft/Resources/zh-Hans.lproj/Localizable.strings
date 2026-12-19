@@ -355,6 +355,9 @@
 "Muse.Direct.NotSignedIn" = "在本机登录 Meta Muse 后，电脑离线时也可直接对话。";
 "Muse.Direct.SessionExpired" = "Meta Muse 登录已过期，请重新登录。";
 "Muse.Direct.SessionIncomplete" = "尚未完成登录，请先在 muse.ai 完成登录。";
+"Muse.Direct.AccessDenied" = "Muse 拒绝了直连登录（HTTP 403）。你仍可以尝试使用官网。";
+"Muse.Direct.SessionExpiredHTTP" = "Muse 登录已失效（HTTP 401），请重新登录。";
+"Muse.Direct.OpenWebsite" = "打开官网";
 "Muse.Direct.MissingCookies" = "请先登录 muse.ai。";
 "Muse.Direct.TransportSummary" = "手机直连 · Meta Muse";
 "Muse.Direct.Cancelled" = "已取消生成。";
