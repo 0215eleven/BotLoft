@@ -245,3 +245,9 @@
 "Hark.Projects.Refresh" = "Refresh List";
 "Hark.Projects.Switch" = "Switch Hark Project";
 "Hark.Projects.UpdateDesktop" = "Update BotLoft on your computer to switch Hark projects from the phone.";
+"Local Codex" = "Local Codex";
+"Desktop preview only" = "Desktop preview only";
+"Open Add Agent → Local Codex in BotLoft on your computer. This previews existing sessions there. iPhone chat and history sync are not available yet." = "Open Add Agent → Local Codex in BotLoft on your computer. This previews existing sessions there. iPhone chat and history sync are not available yet.";
+"Local Antigravity" = "Local Antigravity";
+"Not connected yet" = "Not connected yet";
+"Local Antigravity is not connected yet. The Antigravity option under Standalone Agent opens the web version." = "Local Antigravity is not connected yet. The Antigravity option under Standalone Agent opens the web version.";

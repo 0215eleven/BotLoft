@@ -8,6 +8,8 @@ struct AddBotPickerSheet: View {
     let onPickPlatform: (PlatformId) -> Void
     let onOpenScanner: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var showsLocalCodexInfo = false
+    @State private var showsLocalAntigravityInfo = false
 
     private let columns = [
         GridItem(.flexible(), spacing: 10),
@@ -43,6 +45,17 @@ struct AddBotPickerSheet: View {
                             .font(ArkFont.regular(12.5))
                             .foregroundStyle(.secondary)
 
+                        localAgentRow(
+                            title: String(localized: "Local Codex"),
+                            status: String(localized: "Desktop preview only"),
+                            icon: "terminal"
+                        ) { showsLocalCodexInfo = true }
+                        localAgentRow(
+                            title: String(localized: "Local Antigravity"),
+                            status: String(localized: "Not connected yet"),
+                            icon: "desktopcomputer"
+                        ) { showsLocalAntigravityInfo = true }
+
                         VStack(alignment: .leading, spacing: 4) {
                             Text(String(localized: "Add Standalone Agent"))
                                 .font(ArkFont.bold(20))
@@ -70,6 +83,16 @@ struct AddBotPickerSheet: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
+            .alert(String(localized: "Local Codex"), isPresented: $showsLocalCodexInfo) {
+                Button(String(localized: "Close"), role: .cancel) {}
+            } message: {
+                Text(String(localized: "Open Add Agent → Local Codex in BotLoft on your computer. This previews existing sessions there. iPhone chat and history sync are not available yet."))
+            }
+            .alert(String(localized: "Local Antigravity"), isPresented: $showsLocalAntigravityInfo) {
+                Button(String(localized: "Close"), role: .cancel) {}
+            } message: {
+                Text(String(localized: "Local Antigravity is not connected yet. The Antigravity option under Standalone Agent opens the web version."))
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(String(localized: "Close")) { dismiss() }
@@ -78,6 +101,28 @@ struct AddBotPickerSheet: View {
             }
         }
     }
+    private func localAgentRow(title: String, status: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(width: 34, height: 34)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(ArkFont.semibold(13.5)).foregroundStyle(.primary)
+                    Text(status).font(ArkFont.regular(11)).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .liquidGlassCard(cornerRadius: 18)
+        }
+        .buttonStyle(.plain)
+    }
+
 }
 
 /// Reusable tactile 2-column card used both right at launch AND inside AddBotPickerSheet.

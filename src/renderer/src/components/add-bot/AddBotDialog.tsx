@@ -1,11 +1,12 @@
 import { desktopCopy, desktopNotice, useDesktopLocale } from '@/lib/desktopCopy'
+import { CodexPreviewPanel } from '@/components/settings/CodexPreviewPanel'
 import { GeminiConnectForm } from '@/components/gemini/GeminiConnectForm'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { getPlatform } from '@adapters/platforms'
 import { adapterRegistry } from '@adapters/registry'
 import type { PlatformId } from '@adapters/types'
 import { createId } from '@shared/id'
-import { Camera, ChevronLeft, ChevronRight, ExternalLink, ListPlus, Plus, RefreshCw } from 'lucide-react'
+import { Camera, ChevronLeft, ChevronRight, ExternalLink, ListPlus, Plus, RefreshCw, Terminal } from 'lucide-react'
 import { MuseBatchImport } from './MuseBatchImport'
 import { ArkRelayOrbSvg } from '@/components/ui/ArkGlyphs'
 import { BotAvatar } from '@/components/ui/Avatar'
@@ -68,6 +69,7 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
   const [grokAccountChoiceOpen, setGrokAccountChoiceOpen] = useState(false)
   const [grokSyncError, setGrokSyncError] = useState<string>()
   const [geminiOpen, setGeminiOpen] = useState(false)
+  const [codexPreviewOpen, setCodexPreviewOpen] = useState(false)
   const activeGeminiAccount = useRef<string | null>(null)
   activeGeminiAccount.current = geminiOpen ? login.accountId : null
   const { phase } = login
@@ -208,7 +210,9 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
   }
 
   const platform = phase.kind === 'idle' ? undefined : getPlatform(phase.platformId)
-  const title = batch
+  const title = codexPreviewOpen
+    ? t('Local Codex sessions (preview)')
+    : batch
     ? t('Batch import Muse accounts')
     : geminiOpen ? t('Configure Gemini connection')
     : grokAccountChoiceOpen && phase.kind === 'idle'
@@ -228,7 +232,11 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
       title={title}
       className={batch ? 'w-[min(92vw,520px)]' : 'w-[min(92vw,440px)]'}
       headerStart={
-        batch ? (
+        codexPreviewOpen ? (
+          <IconButton label={t('Back')} size="sm" onClick={() => setCodexPreviewOpen(false)}>
+            <ChevronLeft />
+          </IconButton>
+        ) : batch ? (
           <IconButton
             label={t('Back')}
             size="sm"
@@ -311,7 +319,8 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
             }
             finish('gemini', freshName('Google Gemini', bots.map((b) => b.name)), undefined)
           }} />}
-          {!batch && phase.kind === 'idle' && !grokAccountChoiceOpen && !geminiOpen && (
+          {codexPreviewOpen && <CodexPreviewPanel />}
+          {!batch && phase.kind === 'idle' && !grokAccountChoiceOpen && !geminiOpen && !codexPreviewOpen && (
             <PlatformStep
               key="platform"
               listRef={listRef}
@@ -319,6 +328,7 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
               error={phase.error}
               onPick={handlePickPlatform}
               onBatch={() => setBatch(true)}
+              onPreviewCodex={getBridge()?.codexPreview ? () => setCodexPreviewOpen(true) : undefined}
               onCreateRoom={() => {
                 close()
                 useBotStore.getState().selectBot(NEW_ROOM_ID)
@@ -558,6 +568,7 @@ function PlatformStep({
   error,
   onPick,
   onBatch,
+  onPreviewCodex,
   onCreateRoom
 }: {
   listRef: RefObject<HTMLUListElement | null>
@@ -565,6 +576,7 @@ function PlatformStep({
   error?: string
   onPick: (platformId: PlatformId) => void
   onBatch: () => void
+  onPreviewCodex?: () => void
   onCreateRoom: () => void
 }) {
   useDesktopLocale()
@@ -573,6 +585,29 @@ function PlatformStep({
   return (
     <div className="animate-veil-in">
       <ul ref={listRef} className="flex flex-col gap-0.5" onKeyDown={moveFocus} aria-label={t('Platforms')}>
+        {onPreviewCodex && (
+          <li>
+            <button
+              type="button"
+              onClick={onPreviewCodex}
+              className="press flex h-12 w-full items-center gap-3 rounded-xl px-2.5 text-left outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-line-strong"
+            >
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-sunken">
+                <Terminal className="size-4 text-ink" aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">{t('Local Codex')}</span>
+              <span className="text-xs text-ink-muted">{t('Read-only preview')}</span>
+              <ChevronRight className="size-4 text-ink-muted" aria-hidden />
+            </button>
+          </li>
+        )}
+        {onPreviewCodex && (
+          <li aria-disabled="true" className="flex h-12 items-center gap-3 rounded-xl px-2.5 text-ink-muted">
+            <PlatformGlyph platform={getPlatform('antigravity')} size="md" />
+            <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{t('Local Antigravity')}</span>
+            <span className="text-xs">{t('Not connected yet')}</span>
+          </li>
+        )}
         {platforms.map((p) => {
           const highlighted = initialPlatform === p.id
           return (
@@ -590,7 +625,7 @@ function PlatformStep({
               >
                 <PlatformGlyph platform={p} size="md" />
                 <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">
-                  {p.name}
+                  {p.id === 'antigravity' ? t('Antigravity (cloud)') : p.name}
                 </span>
                 <ChevronRight
                   className={cn(

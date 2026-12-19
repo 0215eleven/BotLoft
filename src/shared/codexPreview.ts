@@ -12,3 +12,9 @@ export type CodexPreviewResult =
 export interface CodexPreviewBridge {
   previewProject: () => Promise<CodexPreviewResult>
 }
+
+export function codexPreviewEmptyMessage(hasMore: boolean): string {
+  return hasMore
+    ? 'No matching Codex sessions on this page. More results may exist.'
+    : 'No existing Codex sessions were found in this project.'
+}

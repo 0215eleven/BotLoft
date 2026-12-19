@@ -245,3 +245,9 @@
 "Hark.Projects.Refresh" = "刷新列表";
 "Hark.Projects.Switch" = "切换 Hark 项目";
 "Hark.Projects.UpdateDesktop" = "请先更新电脑端 BotLoft，才能在手机上切换 Hark 项目。";
+"Local Codex" = "本机 Codex";
+"Desktop preview only" = "仅限电脑预览";
+"Open Add Agent → Local Codex in BotLoft on your computer. This previews existing sessions there. iPhone chat and history sync are not available yet." = "在电脑上的 BotLoft 打开「添加 Agent → 本机 Codex」，就能预览已有会话。iPhone 暂不支持续聊和同步历史。";
+"Local Antigravity" = "本机 Antigravity";
+"Not connected yet" = "暂未接入";
+"Local Antigravity is not connected yet. The Antigravity option under Standalone Agent opens the web version." = "本机 Antigravity 暂未接入。「独立智能体」里的 Antigravity 是网页版。";
