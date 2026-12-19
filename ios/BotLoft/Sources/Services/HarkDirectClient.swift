@@ -199,7 +199,7 @@ public actor HarkDirectClient {
         sseIdleTimeoutSeconds: TimeInterval = 15,
         turnIdleTimeoutSeconds: TimeInterval = 90,
         maxDeadlineSeconds: TimeInterval = 300,
-        onUpdate: @Sendable (HarkChatMessage, Bool) async -> Void
+        onUpdate: @escaping @Sendable (HarkChatMessage, Bool) async -> Void
     ) async throws -> HarkWatchResult {
         var combinedAfterIds = afterMessageIds
         combinedAfterIds.insert(sendAck.idempotencyKey)
@@ -207,69 +207,14 @@ public actor HarkDirectClient {
             combinedAfterIds.insert(uid)
         }
 
-        let syncState = HarkConversationSyncState()
-        var matcher = HarkReplyMatcher(
+        let watchSession = HarkWatchSession(
             responseMessageId: sendAck.responseMessageId,
             userMessageId: sendAck.userMessageId,
             afterMessageIds: combinedAfterIds,
-            hasAfterBaseline: true
-        )
-
-        let deadlineTracker = TurnDeadlineTracker(
             turnIdleTimeoutSeconds: turnIdleTimeoutSeconds,
-            maxDeadlineSeconds: maxDeadlineSeconds
+            maxDeadlineSeconds: maxDeadlineSeconds,
+            onUpdate: onUpdate
         )
-        var lastText = ""
-        var usingPoll = false
-        var terminalResult: HarkWatchResult?
-
-        func handleFrame(_ rawFrame: String) async -> Bool {
-            if Task.isCancelled || terminalResult != nil { return false }
-            guard syncState.applyFrame(rawFrame) else { return false }
-
-            let resolvedId = matcher.resolveTargetId(in: syncState)
-            let candidate = resolvedId.flatMap { syncState.messages[$0] }
-
-            if let candidate, candidate.hasPayloadOrActivity, candidate.isAssistantRole {
-                await deadlineTracker.markTurnActivity()
-                if let outcome = HarkConversationSyncState.replyOutcome(for: candidate) {
-                    if outcome == .completed {
-                        terminalResult = HarkWatchResult(outcome: .completed, reply: candidate, errorMessage: nil)
-                        await onUpdate(candidate, true)
-                    } else {
-                        terminalResult = HarkWatchResult(
-                            outcome: outcome,
-                            reply: nil,
-                            errorMessage: candidate.error ?? candidate.jobStatus
-                        )
-                    }
-                    return true
-                }
-
-                // A first poll snapshot can lag behind the last SSE patch: keep monotonic text.
-                if usingPoll,
-                   candidate.content.count < lastText.count,
-                   lastText.hasPrefix(candidate.content) {
-                    var preserved = candidate
-                    preserved.content = lastText
-                    await onUpdate(preserved, false)
-                    return true
-                }
-                lastText = candidate.content
-                await onUpdate(candidate, false)
-            } else if (syncState.narration?.isEmpty == false) || (syncState.activeActivity?.isEmpty == false) {
-                await deadlineTracker.markTurnActivity()
-                let thinkingMsg = HarkChatMessage(
-                    id: matcher.targetId ?? "hark_thinking",
-                    role: "assistant",
-                    content: "",
-                    isStreaming: true,
-                    narration: syncState.narration
-                )
-                await onUpdate(thinkingMsg, false)
-            }
-            return true
-        }
 
         // Phase 1: SSE live stream (`/api/sync/conversation`)
         do {
@@ -278,11 +223,7 @@ public actor HarkDirectClient {
                 conversationId: conversationId,
                 managerId: UUID().uuidString.lowercased(),
                 idleTimeoutSeconds: sseIdleTimeoutSeconds,
-                deadlineTracker: deadlineTracker,
-                onFrame: { raw in
-                    let applied = await handleFrame(raw)
-                    return (applied: applied, finished: terminalResult != nil)
-                }
+                watchSession: watchSession
             )
         } catch let err as HarkDirectError where err.isAuthFailure {
             throw err
@@ -292,7 +233,7 @@ public actor HarkDirectClient {
             // Non-auth SSE failure or 15s idle timeout: cleanly fall back to `/api/sync/poll`.
         }
 
-        if let terminalResult {
+        if let terminalResult = await watchSession.terminalResult {
             return terminalResult
         }
         if Task.isCancelled {
@@ -300,14 +241,14 @@ public actor HarkDirectClient {
         }
 
         // Phase 2: `/api/sync/poll` fallback loop
-        usingPoll = true
+        await watchSession.enterPollMode()
         let pollManagerId = UUID().uuidString.lowercased()
         var cursor: String?
         var floor: String?
         var isFirst = true
         var consecutiveFailures = 0
 
-        while !Task.isCancelled && terminalResult == nil && !(await deadlineTracker.isTimedOut()) {
+        while !Task.isCancelled && (await watchSession.shouldContinue()) {
             var sleepSeconds: TimeInterval = 1.2
             do {
                 let pollRes = try await pollConversation(
@@ -324,8 +265,8 @@ public actor HarkDirectClient {
                 if let nextFloor = pollRes.floor, !nextFloor.isEmpty { floor = nextFloor }
 
                 for frame in pollRes.frames {
-                    _ = await handleFrame(frame)
-                    if terminalResult != nil || Task.isCancelled { break }
+                    let outcome = await watchSession.handleFrame(frame)
+                    if outcome.finished || Task.isCancelled { break }
                 }
             } catch let err as HarkDirectError where err.isAuthFailure {
                 throw err
@@ -337,13 +278,13 @@ public actor HarkDirectClient {
                 sleepSeconds = min(10.0, backoff)
             }
 
-            if terminalResult != nil || Task.isCancelled || (await deadlineTracker.isTimedOut()) {
+            if Task.isCancelled || !(await watchSession.shouldContinue()) {
                 break
             }
             try? await Task.sleep(nanoseconds: UInt64(sleepSeconds * 1_000_000_000))
         }
 
-        if let terminalResult {
+        if let terminalResult = await watchSession.terminalResult {
             return terminalResult
         }
         if Task.isCancelled {
@@ -402,8 +343,7 @@ public actor HarkDirectClient {
         conversationId: String,
         managerId: String,
         idleTimeoutSeconds: TimeInterval,
-        deadlineTracker: TurnDeadlineTracker,
-        onFrame: (String) async -> (applied: Bool, finished: Bool)
+        watchSession: HarkWatchSession
     ) async throws {
         let request = try buildRequest(
             path: "/sync/conversation",
@@ -437,7 +377,7 @@ public actor HarkDirectClient {
                 try? await Task.sleep(nanoseconds: stepNs)
                 if Task.isCancelled { break }
                 let elapsed = await idleTracker.elapsedSeconds()
-                let timedOut = await deadlineTracker.isTimedOut()
+                let timedOut = await watchSession.isTimedOut()
                 if elapsed >= idleTimeoutSeconds || timedOut {
                     streamBridge.cancel()
                     break
@@ -461,7 +401,7 @@ public actor HarkDirectClient {
 
             let frames = try parser.feed(decoded)
             for frame in frames where frame.event == "message" && !frame.data.isEmpty {
-                let outcome = await onFrame(frame.data)
+                let outcome = await watchSession.handleFrame(frame.data)
                 if outcome.applied {
                     await idleTracker.markActivity()
                 }
@@ -605,25 +545,102 @@ public actor HarkDirectClient {
 
 // MARK: - SSE Streaming URLSession Delegate
 
-private actor TurnDeadlineTracker {
+private actor HarkWatchSession {
+    private let syncState = HarkConversationSyncState()
+    private var matcher: HarkReplyMatcher
     private let startedAt = Date()
     private var lastTurnActivityAt = Date()
     private let turnIdleTimeoutSeconds: TimeInterval
     private let maxDeadlineSeconds: TimeInterval
+    private let onUpdate: @Sendable (HarkChatMessage, Bool) async -> Void
 
-    init(turnIdleTimeoutSeconds: TimeInterval, maxDeadlineSeconds: TimeInterval) {
+    private var lastText = ""
+    private var usingPoll = false
+    private(set) var terminalResult: HarkWatchResult?
+
+    init(
+        responseMessageId: String?,
+        userMessageId: String?,
+        afterMessageIds: Set<String>,
+        turnIdleTimeoutSeconds: TimeInterval,
+        maxDeadlineSeconds: TimeInterval,
+        onUpdate: @escaping @Sendable (HarkChatMessage, Bool) async -> Void
+    ) {
+        self.matcher = HarkReplyMatcher(
+            responseMessageId: responseMessageId,
+            userMessageId: userMessageId,
+            afterMessageIds: afterMessageIds,
+            hasAfterBaseline: true
+        )
         self.turnIdleTimeoutSeconds = turnIdleTimeoutSeconds
         self.maxDeadlineSeconds = maxDeadlineSeconds
+        self.onUpdate = onUpdate
     }
 
-    func markTurnActivity() {
-        lastTurnActivityAt = Date()
+    func enterPollMode() {
+        usingPoll = true
     }
 
     func isTimedOut() -> Bool {
         let now = Date()
         return now.timeIntervalSince(startedAt) >= maxDeadlineSeconds
             || now.timeIntervalSince(lastTurnActivityAt) >= turnIdleTimeoutSeconds
+    }
+
+    func shouldContinue() -> Bool {
+        terminalResult == nil && !isTimedOut()
+    }
+
+    func handleFrame(_ rawFrame: String) async -> (applied: Bool, finished: Bool) {
+        if Task.isCancelled || terminalResult != nil {
+            return (applied: false, finished: true)
+        }
+        guard syncState.applyFrame(rawFrame) else {
+            return (applied: false, finished: false)
+        }
+
+        let resolvedId = matcher.resolveTargetId(in: syncState)
+        let candidate = resolvedId.flatMap { syncState.messages[$0] }
+
+        if let candidate, candidate.hasPayloadOrActivity, candidate.isAssistantRole {
+            lastTurnActivityAt = Date()
+            if let outcome = HarkConversationSyncState.replyOutcome(for: candidate) {
+                if outcome == .completed {
+                    terminalResult = HarkWatchResult(outcome: .completed, reply: candidate, errorMessage: nil)
+                    await onUpdate(candidate, true)
+                } else {
+                    terminalResult = HarkWatchResult(
+                        outcome: outcome,
+                        reply: nil,
+                        errorMessage: candidate.error ?? candidate.jobStatus
+                    )
+                }
+                return (applied: true, finished: true)
+            }
+
+            // A first poll snapshot can lag behind the last SSE patch: keep monotonic text.
+            if usingPoll,
+               candidate.content.count < lastText.count,
+               lastText.hasPrefix(candidate.content) {
+                var preserved = candidate
+                preserved.content = lastText
+                await onUpdate(preserved, false)
+                return (applied: true, finished: false)
+            }
+            lastText = candidate.content
+            await onUpdate(candidate, false)
+        } else if (syncState.narration?.isEmpty == false) || (syncState.activeActivity?.isEmpty == false) {
+            lastTurnActivityAt = Date()
+            let thinkingMsg = HarkChatMessage(
+                id: matcher.targetId ?? "hark_thinking",
+                role: "assistant",
+                content: "",
+                isStreaming: true,
+                narration: syncState.narration
+            )
+            await onUpdate(thinkingMsg, false)
+        }
+        return (applied: true, finished: terminalResult != nil)
     }
 }
 

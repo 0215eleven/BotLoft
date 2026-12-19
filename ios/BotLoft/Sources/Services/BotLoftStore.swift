@@ -48,7 +48,7 @@ public final class BotLoftStore {
 
     // MARK: - Direct Hark State (Mobile Direct Mode)
     public var harkDirectCredentials: HarkDirectCredentials?
-    public var preferDirectHark: Bool = UserDefaults.standard.bool(forKey: HarkDirectAuth.preferDirectDefaultsKey) {
+    public var preferDirectHark: Bool {
         didSet {
             UserDefaults.standard.set(preferDirectHark, forKey: HarkDirectAuth.preferDirectDefaultsKey)
         }
@@ -76,6 +76,7 @@ public final class BotLoftStore {
     public init() {
         self.pairedDesktop = KeychainStore.loadPairedDesktop()
         self.harkDirectCredentials = KeychainStore.loadHarkDirectCredentials()
+        self.preferDirectHark = UserDefaults.standard.bool(forKey: HarkDirectAuth.preferDirectDefaultsKey)
         loadCacheFromDisk()
         if let desktop = pairedDesktop {
             connectionState = .offline(hostName: desktop.hostName)

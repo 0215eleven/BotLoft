@@ -1,3 +1,4 @@
+import Observation
 import SwiftUI
 import UIKit
 import WebKit
@@ -11,7 +12,7 @@ struct HarkDirectLoginSheet: View {
     @Bindable var store: BotLoftStore
     let onDismiss: () -> Void
 
-    @StateObject private var controller = HarkLoginWebController()
+    @State private var controller = HarkLoginWebController()
     @State private var verifying = false
     @State private var statusError: String?
     @State private var completed = false
@@ -117,15 +118,16 @@ struct HarkDirectLoginSheet: View {
 }
 
 @MainActor
-private final class HarkLoginWebController: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
-    @Published var isLoading = false
-    @Published var progress: Double = 0
+@Observable
+private final class HarkLoginWebController: NSObject, WKNavigationDelegate, WKUIDelegate {
+    var isLoading = false
+    var progress: Double = 0
 
     let webView: WKWebView
-    var onNavigationCommitted: (() -> Void)?
+    @ObservationIgnored var onNavigationCommitted: (() -> Void)?
 
-    private var progressObservation: NSKeyValueObservation?
-    private var loadingObservation: NSKeyValueObservation?
+    @ObservationIgnored private var progressObservation: NSKeyValueObservation?
+    @ObservationIgnored private var loadingObservation: NSKeyValueObservation?
 
     override init() {
         let config = WKWebViewConfiguration()
@@ -160,11 +162,7 @@ private final class HarkLoginWebController: NSObject, ObservableObject, WKNaviga
     }
 
     func readAllCookies() async -> [HTTPCookie] {
-        await withCheckedContinuation { continuation in
-            webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
-                continuation.resume(returning: cookies)
-            }
-        }
+        await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
     }
 
     // MARK: - WKNavigationDelegate
@@ -193,7 +191,7 @@ private final class HarkLoginWebController: NSObject, ObservableObject, WKNaviga
 }
 
 private struct HarkLoginWebViewContainer: UIViewRepresentable {
-    @ObservedObject var controller: HarkLoginWebController
+    let controller: HarkLoginWebController
 
     func makeUIView(context: Context) -> WKWebView {
         controller.webView
