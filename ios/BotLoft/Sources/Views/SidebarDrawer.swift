@@ -63,6 +63,14 @@ final class SidebarDrawerMotion {
     }
 }
 
+/// Lets the card's content claim the left-edge swipe (e.g. a web page that can go back: edge swipe
+/// = back, otherwise = open the drawer).
+final class DrawerGestureGate: @unchecked Sendable {
+    static let shared = DrawerGestureGate()
+    /// Only touched on the main thread (SwiftUI views and UIKit gesture delegates).
+    var contentOwnsLeftEdge = false
+}
+
 struct SidebarDrawer<Sidebar: View, Content: View>: View {
     @Binding var isOpen: Bool
     var configuration = SidebarDrawerConfiguration()
@@ -212,7 +220,9 @@ struct SidebarDrawer<Sidebar: View, Content: View>: View {
     }
 
     private func canBeginHorizontalDrag(startX: CGFloat, dx: CGFloat) -> Bool {
-        if motion.progress <= 0.001 { return startX <= configuration.edgeActivationWidth && dx > 0 }
+        if motion.progress <= 0.001 {
+            return !DrawerGestureGate.shared.contentOwnsLeftEdge && startX <= configuration.edgeActivationWidth && dx > 0
+        }
         if motion.progress >= 0.999 { return dx < 0 }
         return true
     }
@@ -476,6 +486,7 @@ private struct SidebarDrawerPanGesture: UIGestureRecognizerRepresentable {
             let velocity = pan.velocity(in: view)
             guard abs(velocity.x) > abs(velocity.y) else { return false }
             if progress <= 0.001 {
+                if DrawerGestureGate.shared.contentOwnsLeftEdge { return false }
                 let translation = pan.translation(in: view)
                 let initialX = pan.location(in: view).x - translation.x
                 return initialX <= edgeActivationWidth && velocity.x > 0
