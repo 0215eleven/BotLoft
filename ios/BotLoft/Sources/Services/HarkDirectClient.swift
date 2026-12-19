@@ -248,7 +248,9 @@ public actor HarkDirectClient {
         var isFirst = true
         var consecutiveFailures = 0
 
-        while !Task.isCancelled && (await watchSession.shouldContinue()) {
+        while !Task.isCancelled {
+            let keepGoing = await watchSession.shouldContinue()
+            if !keepGoing { break }
             var sleepSeconds: TimeInterval = 1.2
             do {
                 let pollRes = try await pollConversation(
@@ -278,9 +280,9 @@ public actor HarkDirectClient {
                 sleepSeconds = min(10.0, backoff)
             }
 
-            if Task.isCancelled || !(await watchSession.shouldContinue()) {
-                break
-            }
+            if Task.isCancelled { break }
+            let stillGoing = await watchSession.shouldContinue()
+            if !stillGoing { break }
             try? await Task.sleep(nanoseconds: UInt64(sleepSeconds * 1_000_000_000))
         }
 
