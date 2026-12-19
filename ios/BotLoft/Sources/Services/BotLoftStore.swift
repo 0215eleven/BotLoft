@@ -66,6 +66,7 @@ public final class BotLoftStore {
     private var deltaFlushTask: Task<Void, Never>?
     private var harkDirectWatchTasks: [String: Task<Void, Never>] = [:]
     private var harkDirectWatchTokens: [String: UUID] = [:]
+    private var harkDirectGeneration: [String: UInt64] = [:]
     private var pendingDirectHarkProjects: [String: [HarkPendingProject]] = [:]
 
     private static var cacheUrl: URL {
@@ -414,7 +415,15 @@ public final class BotLoftStore {
         markMessageDelivery(botId: bot.id, messageId: clientMsgId, delivery: "failed", error: String(localized: "Connect to the desktop app to message this platform."))
     }
 
+    @discardableResult
+    private func bumpHarkDirectGeneration(for botId: String) -> UInt64 {
+        let next = (harkDirectGeneration[botId] ?? 0) &+ 1
+        harkDirectGeneration[botId] = next
+        return next
+    }
+
     public func stopGeneration(for bot: SyncedBot) {
+        bumpHarkDirectGeneration(for: bot.id)
         harkDirectWatchTokens.removeValue(forKey: bot.id)
         if let watchTask = harkDirectWatchTasks.removeValue(forKey: bot.id) {
             watchTask.cancel()
@@ -430,6 +439,7 @@ public final class BotLoftStore {
         if let desktop = pairedDesktop, connectionState.isBridgeConnected {
             Task { await bridge.startNewSession(desktop: desktop, botId: bot.id) }
         } else if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
+            bumpHarkDirectGeneration(for: bot.id)
             snapshot.bots[idx].activeSessionId = nil
             snapshot.messages[bot.id] = []
             saveCacheToDisk()
@@ -451,6 +461,10 @@ public final class BotLoftStore {
     public func signOutHarkDirect() {
         for (_, task) in harkDirectWatchTasks {
             task.cancel()
+        }
+        let allBotIds = Set(snapshot.bots.map(\.id)).union(harkDirectGeneration.keys)
+        for botId in allBotIds {
+            bumpHarkDirectGeneration(for: botId)
         }
         harkDirectWatchTasks.removeAll()
         harkDirectWatchTokens.removeAll()
@@ -511,13 +525,15 @@ public final class BotLoftStore {
 
         do {
             let latestBot = snapshot.bots.first(where: { $0.id == bot.id }) ?? bot
+            let startGeneration = harkDirectGeneration[latestBot.id] ?? 0
             let conversationId = try await resolveDirectHarkConversationId(for: latestBot, credentials: credentials)
             try await reconcileHarkDirectHistory(
                 botId: latestBot.id,
                 accountId: latestBot.activeAccountId,
                 conversationId: conversationId,
                 credentials: credentials,
-                force: force
+                force: force,
+                expectedGeneration: startGeneration
             )
         } catch let err as HarkDirectError where err.isAuthFailure {
             harkDirectAuthExpired = true
@@ -537,12 +553,18 @@ public final class BotLoftStore {
         accountId: String,
         conversationId: String,
         credentials: HarkDirectCredentials,
-        force: Bool
+        force: Bool,
+        expectedGeneration: UInt64? = nil
     ) async throws {
         let history = try await HarkDirectClient.shared.fetchHistory(
             credentials: credentials,
             conversationId: conversationId
         )
+        // Discard stale poll if a newer send, project switch, project create, stop, or sign-out
+        // occurred while this reconciliation request was in flight.
+        if let expectedGeneration, (harkDirectGeneration[botId] ?? 0) != expectedGeneration {
+            return
+        }
         // Guard against stale response if user switched projects while the poll was in flight.
         if let currentBot = snapshot.bots.first(where: { $0.id == botId }),
            let activeCid = currentBot.activeSessionId,
@@ -578,7 +600,8 @@ public final class BotLoftStore {
             return existing
         }
         let resolved = try await HarkDirectClient.shared.resolveMainConversationId(credentials: credentials)
-        if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
+        if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }),
+           (snapshot.bots[idx].activeSessionId?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) {
             snapshot.bots[idx].activeSessionId = resolved
             scheduleCacheSave()
         }
@@ -616,15 +639,27 @@ public final class BotLoftStore {
 
         harkDirectStatusError = nil
         let existingIds = Set((snapshot.messages[bot.id] ?? []).map(\.id))
+        let sendGeneration = bumpHarkDirectGeneration(for: bot.id)
 
         do {
             let latestBot = snapshot.bots.first(where: { $0.id == bot.id }) ?? bot
             let conversationId = try await resolveDirectHarkConversationId(for: latestBot, credentials: credentials)
+            guard harkDirectGeneration[bot.id] == sendGeneration else { return }
+
             let ack = try await HarkDirectClient.shared.sendMessage(
                 credentials: credentials,
                 conversationId: conversationId,
                 text: text
             )
+            // If user switched/created a project, stopped, signed out, or started a newer send
+            // while sendMessage was awaiting its acknowledgment, discard cleanly so we never
+            // write this old project's message or start an orphan watch into the new project.
+            guard harkDirectGeneration[bot.id] == sendGeneration else { return }
+            if let currentActive = snapshot.bots.first(where: { $0.id == bot.id })?.activeSessionId,
+               !currentActive.isEmpty,
+               currentActive != conversationId {
+                return
+            }
 
             // Reconcile optimistic user message with server-assigned ID if provided.
             if let serverUserId = ack.userMessageId, !serverUserId.isEmpty {
@@ -668,7 +703,8 @@ public final class BotLoftStore {
                         afterMessageIds: existingIds
                     ) { msg, isDone in
                         await MainActor.run {
-                            guard self.harkDirectWatchTokens[botId] == watchToken else { return }
+                            guard self.harkDirectWatchTokens[botId] == watchToken,
+                                  self.harkDirectGeneration[botId] == sendGeneration else { return }
                             let synced = msg.toSyncedMessage(botId: botId, accountId: accountId)
                             if isDone {
                                 self.pendingDeltas.removeValue(forKey: botId)
@@ -690,7 +726,8 @@ public final class BotLoftStore {
                         }
                     }
 
-                    guard self.harkDirectWatchTokens[botId] == watchToken else { return }
+                    guard self.harkDirectWatchTokens[botId] == watchToken,
+                          self.harkDirectGeneration[botId] == sendGeneration else { return }
                     self.harkDirectWatchTokens.removeValue(forKey: botId)
                     self.harkDirectWatchTasks.removeValue(forKey: botId)
                     self.typingByBotId[botId] = false
@@ -711,19 +748,22 @@ public final class BotLoftStore {
                         shouldReconcile = true
                     }
                 } catch let err as HarkDirectError where err.isAuthFailure {
-                    guard self.harkDirectWatchTokens[botId] == watchToken else { return }
+                    guard self.harkDirectWatchTokens[botId] == watchToken,
+                          self.harkDirectGeneration[botId] == sendGeneration else { return }
                     self.harkDirectWatchTokens.removeValue(forKey: botId)
                     self.harkDirectWatchTasks.removeValue(forKey: botId)
                     self.typingByBotId[botId] = false
                     self.harkDirectAuthExpired = true
                     self.harkDirectStatusError = err.localizedDescription
                 } catch is CancellationError {
-                    guard self.harkDirectWatchTokens[botId] == watchToken else { return }
+                    guard self.harkDirectWatchTokens[botId] == watchToken,
+                          self.harkDirectGeneration[botId] == sendGeneration else { return }
                     self.harkDirectWatchTokens.removeValue(forKey: botId)
                     self.harkDirectWatchTasks.removeValue(forKey: botId)
                     self.typingByBotId[botId] = false
                 } catch {
-                    guard self.harkDirectWatchTokens[botId] == watchToken else { return }
+                    guard self.harkDirectWatchTokens[botId] == watchToken,
+                          self.harkDirectGeneration[botId] == sendGeneration else { return }
                     self.harkDirectWatchTokens.removeValue(forKey: botId)
                     self.harkDirectWatchTasks.removeValue(forKey: botId)
                     self.typingByBotId[botId] = false
@@ -732,26 +772,31 @@ public final class BotLoftStore {
                 }
 
                 // Always reconcile with `/api/sync/poll?first=1` after watch finishes or times out
-                // so any reply missed by SSE/ID matching is pulled cleanly into the chat UI.
-                if shouldReconcile {
+                // so any reply missed by SSE/ID matching is pulled cleanly into the chat UI,
+                // while discarding the poll if a newer send or project switch supersedes this turn.
+                if shouldReconcile && self.harkDirectGeneration[botId] == sendGeneration {
                     try? await self.reconcileHarkDirectHistory(
                         botId: botId,
                         accountId: accountId,
                         conversationId: conversationId,
                         credentials: credentials,
-                        force: true
+                        force: false,
+                        expectedGeneration: sendGeneration
                     )
-                    if let updatedBot = self.snapshot.bots.first(where: { $0.id == botId }) {
+                    if self.harkDirectGeneration[botId] == sendGeneration,
+                       let updatedBot = self.snapshot.bots.first(where: { $0.id == botId }) {
                         self.refreshHarkProjects(for: updatedBot)
                     }
                 }
             }
             harkDirectWatchTasks[bot.id] = watchTask
         } catch let err as HarkDirectError where err.isAuthFailure {
+            guard harkDirectGeneration[bot.id] == sendGeneration else { return }
             harkDirectAuthExpired = true
             harkDirectStatusError = err.localizedDescription
             markMessageDelivery(botId: bot.id, messageId: optimisticUserMsg.id, delivery: "failed", error: err.localizedDescription)
         } catch {
+            guard harkDirectGeneration[bot.id] == sendGeneration else { return }
             harkDirectStatusError = error.localizedDescription
             markMessageDelivery(botId: bot.id, messageId: optimisticUserMsg.id, delivery: "failed", error: error.localizedDescription)
         }
@@ -777,6 +822,7 @@ public final class BotLoftStore {
         harkProjectBusyBotId = bot.id
 
         if isHarkDirectActive(for: bot) {
+            bumpHarkDirectGeneration(for: bot.id)
             harkDirectWatchTokens.removeValue(forKey: bot.id)
             harkDirectWatchTasks.removeValue(forKey: bot.id)?.cancel()
             pendingDeltas.removeValue(forKey: bot.id)
@@ -823,6 +869,7 @@ public final class BotLoftStore {
                 harkProjectBusyBotId = nil
                 return
             }
+            let createGeneration = bumpHarkDirectGeneration(for: bot.id)
             harkDirectWatchTokens.removeValue(forKey: bot.id)
             harkDirectWatchTasks.removeValue(forKey: bot.id)?.cancel()
             pendingDeltas.removeValue(forKey: bot.id)
@@ -833,11 +880,16 @@ public final class BotLoftStore {
                         credentials: credentials,
                         title: trimmed
                     )
+                    guard harkDirectGeneration[bot.id] == createGeneration else {
+                        if harkProjectBusyBotId == bot.id { harkProjectBusyBotId = nil }
+                        return
+                    }
                     let displayTitle = trimmed.isEmpty ? "新项目" : trimmed
                     var pending = pendingDirectHarkProjects[bot.id] ?? []
                     pending.insert(HarkPendingProject(id: newId, title: displayTitle), at: 0)
                     pendingDirectHarkProjects[bot.id] = pending
 
+                    bumpHarkDirectGeneration(for: bot.id)
                     if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
                         snapshot.bots[idx].activeSessionId = newId
                         let existingRows = snapshot.bots[idx].harkProjects ?? []
