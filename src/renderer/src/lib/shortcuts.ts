@@ -6,7 +6,7 @@ import { runtimePlatform } from './bridge'
 
 const isMac = runtimePlatform === 'darwin' || (runtimePlatform === 'web' && /Mac/.test(globalThis.navigator?.platform ?? ''))
 
-export const FIND_TRANSCRIPT_EVENT = 'botark:find-transcript'
+export const FIND_TRANSCRIPT_EVENT = 'botloft:find-transcript'
 
 export function openTranscriptSearch(): boolean {
   if (hasOpenOverlay()) return false

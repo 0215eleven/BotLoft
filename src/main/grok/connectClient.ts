@@ -504,7 +504,7 @@ export class GrokConnectClient {
    * - `source`: 1 (`GROK_BOT_MESSAGE_SOURCE_DESKTOP`)
    * - `send_source`: 1 (`GROK_BOT_SEND_SOURCE_CHAT`)
    * - `renders_mcp_elicitation_forms`: true
-   * BotArk does not render the shopping/travel cards advertised by Sand.
+   * BotLoft does not render the shopping/travel cards advertised by Sand.
    */
   sendUserMessage(req: {
     agentId: string

@@ -52,7 +52,7 @@ describe('dispatch MCP IPC controller', () => {
   let tempDir: string
 
   beforeEach(async () => {
-    tempDir = await mkdtemp(join(tmpdir(), 'botark-dispatch-ipc-'))
+    tempDir = await mkdtemp(join(tmpdir(), 'botloft-dispatch-ipc-'))
     mocks.userDataDir = tempDir
     mocks.handle.mockReset()
     mocks.confirm.mockReset()

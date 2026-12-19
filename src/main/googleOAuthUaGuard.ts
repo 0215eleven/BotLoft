@@ -28,7 +28,7 @@ export const MUSE_CHROME_UA_URL_PATTERNS = [
   '*://instagram.com/*'
 ] as const
 
-export const GOOGLE_OAUTH_PRELOAD_ID = 'botark-google-oauth-ua-guard-v1'
+export const GOOGLE_OAUTH_PRELOAD_ID = 'botloft-google-oauth-ua-guard-v1'
 const PRELOAD_FILENAME = 'google-oauth-ua-preload-v1.cjs'
 const DEFAULT_CHROME_VERSION = '136.0.0.0'
 
@@ -192,7 +192,7 @@ export function cleanChromeUserAgentForGoogle(
 ): string {
   const cleaned = rawUa
     .replace(/(?:^|\s+)Electron\/[^\s]+/gi, '')
-    .replace(/(?:^|\s+)(?:BotArk|BotHub)\/[^\s]+/gi, '')
+    .replace(/(?:^|\s+)(?:BotLoft|BoxLoft|BotArk|BotHub)\/[^\s]+/gi, '')
     .replace(/\s{2,}/g, ' ')
     .trim()
   if (/Chrome\/[\d.]+/i.test(cleaned)) return cleaned
@@ -380,7 +380,7 @@ export function buildGoogleOAuthMainWorldPatchScript(
     var UA_BITNESS = ${JSON.stringify(hints.bitness)};
     var UA_FULL = ${JSON.stringify(hints.full)};
     var FF_OSCPU = ${JSON.stringify(hints.oscpu)};
-    var MARK = Symbol.for('botark.googleOAuthUaPatched');
+    var MARK = Symbol.for('botloft.googleOAuthUaPatched');
 
     var isGoogleRealm = function(win) {
       try {
@@ -547,7 +547,7 @@ export function buildGoogleOAuthMainWorldPatchScript(
 
         var stripped = rawUa
           .replace(/\\s+Electron\\/[^\\s]+/gi, '')
-          .replace(/\\s+(?:BotArk|BotHub)\\/[^\\s]+/gi, '')
+          .replace(/\\s+(?:BotLoft|BoxLoft|BotArk|BotHub)\\/[^\\s]+/gi, '')
           .replace(/\\s{2,}/g, ' ')
           .trim();
         var cleanUa = /Chrome\\/[\\d.]+/i.test(stripped) ? stripped : FALLBACK_UA;
@@ -891,7 +891,7 @@ function resolvePreloadDir(ses: Session, explicitDir?: string): string {
   } catch {
     /* fallback to tmpdir */
   }
-  return join(tmpdir(), 'botark-google-oauth-guard')
+  return join(tmpdir(), 'botloft-google-oauth-guard')
 }
 
 function materializePreloadScript(dir: string, source: string): string {
@@ -949,7 +949,7 @@ export function buildGoogleFallbackBannerScript(opts: {
   actionUrl?: string
   secondaryActions?: Array<{ label: string; actionUrl: string }>
 }): string {
-  const bannerId = opts.id ?? 'botark-google-fallback-banner'
+  const bannerId = opts.id ?? 'botloft-google-fallback-banner'
   const secondaryJson = JSON.stringify(opts.secondaryActions ?? [])
   return `(() => {
   try {
@@ -985,7 +985,7 @@ export function buildGoogleFallbackBannerScript(opts: {
     ${
       opts.buttonLabel
         ? `var btn = document.createElement('a');
-    btn.href = ${JSON.stringify(opts.actionUrl ?? 'botark-external://open')};
+    btn.href = ${JSON.stringify(opts.actionUrl ?? 'botloft-external://open')};
     btn.textContent = ${JSON.stringify(opts.buttonLabel)};
     btn.style.cssText = 'background:#3b82f6;color:#fff;text-decoration:none;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap;';
     actions.appendChild(btn);`

@@ -166,10 +166,14 @@ describe('configParser', () => {
     ).toThrow(/仅支持 http\/https/)
   })
 
-  it('parses Hermes YAML mcp_servers while excluding botark_workspace and loopback URLs', () => {
+  it('excludes current and legacy workspace connectors when importing Hermes servers', () => {
     const yaml = `
 mcp_servers:
+  botloft_workspace:
+    command: node
   botark_workspace:
+    command: node
+  loopback:
     url: http://127.0.0.1:45678/mcp
     headers:
       Authorization: Bearer secret

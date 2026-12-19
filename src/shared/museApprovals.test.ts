@@ -117,7 +117,7 @@ describe('museApprovals', () => {
         connector_payload: {
           host: 'api.github.com',
           method: 'POST',
-          path: '/repos/qybaihe/botark/issues/41/comments',
+          path: '/repos/0215eleven/BotLoft/issues/41/comments',
           scheme: 'https',
           payload_preview: { body: 'hello' }
         }
@@ -157,7 +157,7 @@ describe('museApprovals', () => {
 
     const meta = extractApprovalMetadata(mapped)
     expect(meta.method).toBe('POST')
-    expect(meta.path).toBe('/repos/qybaihe/botark/issues/41/comments')
+    expect(meta.path).toBe('/repos/0215eleven/BotLoft/issues/41/comments')
     expect(meta.editableMessage).toBe(true)
     expect(meta.preview).toEqual({ body: 'hello' })
   })

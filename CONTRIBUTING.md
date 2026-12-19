@@ -1,6 +1,6 @@
-# Contributing to BoxLoft
+# Contributing to BotLoft
 
-Thanks for helping make **BoxLoft** better! Whether you're fixing a UI bug, improving platform login/streaming stability, or adding a brand-new personal AI agent platform, contributions are very welcome.
+Thanks for helping make **BotLoft** better! Whether you're fixing a UI bug, improving platform login/streaming stability, or adding a brand-new personal AI agent platform, contributions are very welcome.
 
 ---
 
@@ -10,8 +10,8 @@ Thanks for helping make **BoxLoft** better! Whether you're fixing a UI bug, impr
 2. **Install & start hot reload**:
 
 ```bash
-git clone https://github.com/0215eleven/botark.git
-cd botark
+git clone https://github.com/0215eleven/BotLoft.git
+cd BotLoft
 npm ci
 npm run dev
 ```

@@ -88,7 +88,7 @@ describe('collectNeedsYou', () => {
         title: 'Error Room',
         messages: [
           { id: 're1', author: 'User', text: 'Do work', createdAt: 250 },
-          { id: 're2', author: 'BotArk', notice: true, text: 'Muse 本轮未送达。', createdAt: 260 }
+          { id: 're2', author: 'BotLoft', notice: true, text: 'Muse 本轮未送达。', createdAt: 260 }
         ]
       }),
       room({
@@ -232,7 +232,7 @@ describe('collectNeedsYou', () => {
       id: 'r1',
       messages: [
         { id: 'p1', author: 'User', text: 'Brief' },
-        { id: 'p2', author: 'BotArk', notice: true, text: 'Dot 本轮未送达。', createdAt: 42 }
+        { id: 'p2', author: 'BotLoft', notice: true, text: 'Dot 本轮未送达。', createdAt: 42 }
       ]
     })
     const live = collectNeedsYou({
@@ -502,7 +502,7 @@ describe('collectArtifacts and filterArtifacts', () => {
           finalId: 'final-msg',
           messages: [
             { id: 'tool-msg', author: 'Muse', authorBotId: 'muse', text: '[TOOL] {"name":"read","args":{}}', createdAt: 10 },
-            { id: 'notice-msg', author: 'BotArk', notice: true, text: 'Dot failed', createdAt: 20 },
+            { id: 'notice-msg', author: 'BotLoft', notice: true, text: 'Dot failed', createdAt: 20 },
             { id: 'doc-msg', author: 'Dot', authorBotId: 'dot', text: longReport, createdAt: 30 },
             {
               id: 'final-msg',

@@ -15,7 +15,7 @@ import { ConfigureSectionsDialog } from './ConfigureSectionsDialog'
 import { t } from '@/lib/i18n'
 
 /** Private drag type for reordering sidebar sections (ignored by room/bot DnD). */
-const GROUP_DRAG_MIME = 'application/x-botark-group'
+const GROUP_DRAG_MIME = 'application/x-botloft-group'
 
 /** ↑/↓ move between rows; Enter opens the focused one. */
 function moveBetweenRows(event: KeyboardEvent<HTMLElement>) {

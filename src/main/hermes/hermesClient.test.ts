@@ -87,7 +87,7 @@ describe('hermesClient protocol helpers', () => {
     ])
   })
 
-  it('maps BotArk approval decisions to Hermes run approval choices', () => {
+  it('maps BotLoft approval decisions to Hermes run approval choices', () => {
     expect(mapApprovalDecisionToHermesChoice('allow_once')).toBe('once')
     expect(mapApprovalDecisionToHermesChoice('allow_session')).toBe('session')
     expect(mapApprovalDecisionToHermesChoice('allow_always')).toBe('always')

@@ -36,7 +36,7 @@ describe('Tier 4: Real-World End-to-End Application Workflows', () => {
 
   beforeEach(async () => {
     electronHarness.reset()
-    workDir = await mkdtemp(join(tmpdir(), 'botark-e2e-t4-'))
+    workDir = await mkdtemp(join(tmpdir(), 'botloft-e2e-t4-'))
     electronHarness.showMessageBoxMock.mockResolvedValue({ response: 1 })
     registerWorkspaceIpc(() => electronHarness.ensurePrimaryWindow() as unknown as Electron.BrowserWindow)
     useRooms.setState({ rooms: [], speakers: {}, turnProgress: {}, errors: {}, externalAudiences: {} })
@@ -129,7 +129,7 @@ describe('Tier 4: Real-World End-to-End Application Workflows', () => {
       `\uFEFF// VS Code MCP\n{ "servers": { "proj_echo": { "command": ${JSON.stringify(process.execPath)}, "args": [${JSON.stringify(fixtures.validScript)}] } } }`,
       'utf8'
     )
-    await writeFile(join(workDir, 'notes.txt'), 'Project Context: BotArk v0.12.1', 'utf8')
+    await writeFile(join(workDir, 'notes.txt'), 'Project Context: BotLoft v0.12.1', 'utf8')
 
     let optReady = false
     try {
@@ -148,7 +148,7 @@ describe('Tier 4: Real-World End-to-End Application Workflows', () => {
     let emit!: (m: IncomingMessage) => void
     const script = [
       '[TOOL] {"name":"read","args":{"path":"notes.txt"}}\n读取 notes.txt',
-      '[TOOL] {"name":"proj_echo__echo","args":{"msg":"BotArk v0.12.1"}}\n调用本地 MCP',
+      '[TOOL] {"name":"proj_echo__echo","args":{"msg":"BotLoft v0.12.1"}}\n调用本地 MCP',
       '[FINAL] 已阅读 notes.txt 并完成 MCP 验证'
     ]
     vi.spyOn(adapterRegistry, 'get').mockReturnValue({
@@ -182,8 +182,8 @@ describe('Tier 4: Real-World End-to-End Application Workflows', () => {
     await submitBrief(room.id, '@Muse inspect notes.txt and echo')
     const after = useRooms.getState().rooms.find((r) => r.id === room.id)!
     expect(after.finalId).toBeDefined()
-    expect(after.messages.some((m) => m.author === 'Tool' && m.text.includes('Project Context: BotArk v0.12.1'))).toBe(true)
-    expect(after.messages.some((m) => m.author === 'Tool' && m.text.includes('stdio:BotArk v0.12.1'))).toBe(true)
+    expect(after.messages.some((m) => m.author === 'Tool' && m.text.includes('Project Context: BotLoft v0.12.1'))).toBe(true)
+    expect(after.messages.some((m) => m.author === 'Tool' && m.text.includes('stdio:BotLoft v0.12.1'))).toBe(true)
   })
 
   it('E2E-T4-03: Mid-Project Bot Reassignment (stopRoom -> moveMemberToRoom -> removeMember)', async (ctx) => {

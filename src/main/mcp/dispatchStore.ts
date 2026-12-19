@@ -1,9 +1,10 @@
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 import type { DispatchAgentTarget } from '@shared/dispatchMcp'
 import { readJsonFile, writeJsonAtomic } from '../jsonFile'
 
-const STORE_FILE = 'botark-dispatch-mcp.json'
+const STORE_FILE = 'botloft-dispatch-mcp.json'
 
 export interface StoredDispatchMcpConfig {
   /** SHA-256 hex digest of the connector Bearer token. Plaintext tokens are never written to disk. */
@@ -14,7 +15,10 @@ export interface StoredDispatchMcpConfig {
 }
 
 function storePath(): string {
-  return join(app.getPath('userData'), STORE_FILE)
+  const dir = app.getPath('userData')
+  const current = join(dir, STORE_FILE)
+  const previous = join(dir, 'botark-dispatch-mcp.json')
+  return !existsSync(current) && existsSync(previous) ? previous : current
 }
 
 export function sanitizeDispatchTargets(raw: unknown): DispatchAgentTarget[] {

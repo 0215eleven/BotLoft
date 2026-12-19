@@ -53,7 +53,7 @@ describe('Cue system-browser login hand-off', () => {
     expect(mod.parseCueDesktopCallback(cb('cue', 'oauth/desktop-callback', { token: 'T', nonce: 'n' }))).toBeNull()
     expect(mod.parseCueDesktopCallback(cb('cuedev', 'other', { token: 'T', nonce: 'n' }))).toBeNull()
     expect(mod.parseCueDesktopCallback(cb('cuedev', 'oauth/desktop-callback', { token: 'T' }))).toBeNull()
-    expect(mod.findCueCallbackArg(['BotArk.exe', '--flag', 'cuedev://oauth/desktop-callback?x=1'])).toBe(
+    expect(mod.findCueCallbackArg(['BotLoft.exe', '--flag', 'cuedev://oauth/desktop-callback?x=1'])).toBe(
       'cuedev://oauth/desktop-callback?x=1'
     )
   })

@@ -726,7 +726,7 @@ export const useBotStore = create<BotHubState>()(
 
   /**
    * Pull an Orca bot's Home-chat transcript (`agent read` in main) and merge
-   * it in, so messages sent from the Orca app sync without a BotArk send.
+   * it in, so messages sent from the Orca app sync without a BotLoft send.
    * Guarded against overlap and against running while a send for this bot
    * is in flight (typing), which could race the reply read-back.
    */
@@ -757,7 +757,7 @@ export const useBotStore = create<BotHubState>()(
           const reconciled = reconcileOrcaHistory(hydrated, existing, accountId, resolvedSessionId)
           const hydratedIds = new Set(reconciled.map((m) => m.id))
           const existingIds = new Set(existing.map((m) => m.id))
-          // Local copies of turns now present in history (sent from BotArk
+          // Local copies of turns now present in history (sent from BotLoft
           // with random local ids) would duplicate: match them in order to
           // newly seen remote occurrences, adopting the real local send time
           // and clearing any premature no-reply flag, while keeping

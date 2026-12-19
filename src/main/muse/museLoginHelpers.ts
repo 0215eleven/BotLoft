@@ -42,7 +42,7 @@ export function isAllowedMuseUrl(url: string): boolean {
 }
 
 /**
- * Strip `Electron/<ver>` and app identifiers (`BotArk/...`, `BotHub/...`) so
+ * Strip `Electron/<ver>` and app identifiers (`BotLoft/...`, `BotHub/...`) so
  * Google OAuth (`disallowed_useragent`) and Meta CAA/OIDC endpoints treat the
  * login window as standard desktop Chrome.
  */

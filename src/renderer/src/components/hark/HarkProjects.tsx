@@ -80,7 +80,7 @@ export function HarkProjects({ botId, compact }: { botId: string; compact?: bool
     return () => window.removeEventListener(PROJECTS_CHANGED, onChanged)
   }, [accountId, invalidate])
 
-  // Projects created / renamed / archived in Hark's web app only reach BotArk
+  // Projects created / renamed / archived in Hark's web app only reach BotLoft
   // through a re-fetch: refresh on window focus and poll while visible.
   useEffect(() => {
     if (!connected) return

@@ -106,7 +106,7 @@ function resolveUserDataDir(): string {
   } catch {
     /* ignore in isolated tests */
   }
-  return process.env['BOTARK_TEST_USER_DATA'] || join(tmpdir(), 'botark-mcp-test')
+  return process.env['BOTLOFT_TEST_USER_DATA'] || join(tmpdir(), 'botloft-mcp-test')
 }
 
 export function getMcpRegistryPath(): string {

@@ -8,7 +8,7 @@ import { inspectMacCodeSignature } from './securityVault'
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000
 const GITHUB_OWNER = '0215eleven'
-const GITHUB_REPO = 'botark'
+const GITHUB_REPO = 'BotLoft'
 const RELEASES_LATEST = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`
 const GITHUB_API_LATEST = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`
 
@@ -92,7 +92,7 @@ async function checkViaGitHubApi(attempt: UpdateCheck): Promise<void> {
     const res = await fetch(GITHUB_API_LATEST, {
       headers: {
         Accept: 'application/vnd.github+json',
-        'User-Agent': `BoxLoft/${currentVersion}`
+        'User-Agent': `BotLoft/${currentVersion}`
       },
       signal: AbortSignal.timeout(12_000)
     })

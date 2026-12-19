@@ -1,13 +1,13 @@
 /**
- * Zero-Server Local / Tailscale Companion Sync Bridge for BoxLoft iOS.
+ * Zero-Server Local / Tailscale Companion Sync Bridge for BotLoft iOS.
  *
- * Runs strictly inside BoxLoft Desktop (opt-in, no cloud relay server):
+ * Runs strictly inside BotLoft Desktop (opt-in, no cloud relay server):
  * - Discovers LAN Wi-Fi & Tailscale IPv4 addresses automatically
- * - Issues short-lived 256-bit QR pairing tokens (`botark://pair?...`)
+ * - Issues short-lived 256-bit QR pairing tokens (`botloft://pair?...`)
  * - Authenticates paired iOS devices with SHA-256 hashed Bearer tokens stored in `mobile-sync-devices.json` (`0600`)
  * - Streams live workspace snapshots, message deltas, tool calls, typing, status & approvals over WebSocket
- * - Relays iOS user sends / stop / new-session / approval decisions into BoxLoft Desktop's native adapters
- * - Optionally exports AES-256-GCM encrypted Hermes direct-connect credentials (or standalone `.botark-sync` AirDrop bundle)
+ * - Relays iOS user sends / stop / new-session / approval decisions into BotLoft Desktop's native adapters
+ * - Optionally exports AES-256-GCM encrypted Hermes direct-connect credentials (or standalone `.botloft-sync` AirDrop bundle)
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { hostname, networkInterfaces } from 'node:os'
@@ -229,7 +229,7 @@ export class MobileSyncServer {
 
   constructor(options: MobileSyncServerOptions = {}) {
     this.options = options
-    this.hostLabel = (options.hostName || hostname() || 'BoxLoft Desktop').replace(/\.local$/i, '')
+    this.hostLabel = (options.hostName || hostname() || 'BotLoft Desktop').replace(/\.local$/i, '')
     this.appVersion = options.appVersion || '0.8.0'
     this.latestSnapshot = {
       version: 1,
@@ -780,8 +780,8 @@ export class MobileSyncServer {
   }
 
   /**
-   * Build an AES-256-GCM encrypted offline transfer bundle (`.botark-sync`)
-   * so users can AirDrop it directly to BoxLoft iOS without even needing the same Wi-Fi LAN.
+   * Build an AES-256-GCM encrypted offline transfer bundle (`.botloft-sync`)
+   * so users can AirDrop it directly to BotLoft iOS without even needing the same Wi-Fi LAN.
    */
   createOfflineEncryptedBundle(): { bundleJson: string; transferKey: string; fingerprint: string } {
     const transferKey = generateAes256KeyBase64Url()
@@ -835,11 +835,11 @@ export class MobileSyncServer {
           'Cache-Control': 'no-store'
         })
         res.end(`<!doctype html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>BoxLoft Mobile Sync</title>
+<title>BotLoft Mobile Sync</title>
 <style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0d1117;color:#f8fafc;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;text-align:center}
 .card{max-width:360px;background:#161b22;border:1px solid #30363d;border-radius:20px;padding:28px}</style></head><body><div class="card">
-<h2>BoxLoft Mobile Sync is running</h2>
-<p>To pair a phone, open Mobile Sync in BoxLoft Desktop settings. Scan the pairing QR code from the BoxLoft mobile app.</p>
+<h2>BotLoft Mobile Sync is running</h2>
+<p>To pair a phone, open Mobile Sync in BotLoft Desktop settings. Scan the pairing QR code from the BotLoft mobile app.</p>
 </div></body></html>`)
         return
       }
@@ -847,7 +847,7 @@ export class MobileSyncServer {
       if (method === 'GET' && pathname === '/api/mobile/v1/ping') {
         sendJson(res, 200, {
           ok: true,
-          app: 'botark',
+          app: 'botloft',
           version: this.appVersion,
           hostName: this.hostLabel,
           fp: this.pairKey ? fingerprintFromKey(this.pairKey) : '',

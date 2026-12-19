@@ -6,7 +6,7 @@ let cachedIcon: NativeImage | string | undefined
 let resolvedOnce = false
 
 /**
- * Resolve the shared BotArk window icon (`build/icon.png`) for all Electron
+ * Resolve the shared BotLoft window icon (`build/icon.png`) for all Electron
  * `BrowserWindow`s (main window, platform login windows, and OAuth child popups).
  * Safely degrades to `undefined` or path string in unit/E2E mock environments.
  */

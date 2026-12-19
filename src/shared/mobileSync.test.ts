@@ -16,7 +16,7 @@ function baseSnapshot(): MobileWorkspaceSnapshot {
   return {
     version: 1,
     updatedAtMs: 100,
-    hostName: 'BotArk Desktop',
+    hostName: 'BotLoft Desktop',
     selectedBotId: 'bot_1',
     groups: [{ id: 'g1', name: 'Work', collapsed: false }],
     bots: [

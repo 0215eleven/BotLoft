@@ -1,0 +1,3 @@
+/* BotLoft Simplified Chinese localization. English defaults are in the Swift source. */
+"NSCameraUsageDescription" = "扫描 BotLoft 电脑端二维码以配对设备。";
+"NSLocalNetworkUsageDescription" = "BotLoft 使用本地网络连接已配对的电脑端。";

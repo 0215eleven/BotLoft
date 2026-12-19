@@ -762,13 +762,13 @@ export function buildPairingUri(parts: PairingUriParts): string {
     name: parts.name,
     fp: parts.fp
   })
-  return `botark://pair?${params.toString()}`
+  return `botloft://pair?${params.toString()}`
 }
 
 export function parsePairingUri(raw: string): PairingUriParts | null {
   try {
     const u = new URL(raw.trim())
-    if (u.protocol !== 'botark:' || u.host !== 'pair') return null
+    if ((u.protocol !== 'botloft:' && u.protocol !== 'botark:') || u.host !== 'pair') return null
     const v = Number.parseInt(u.searchParams.get('v') || '1', 10)
     const hosts = (u.searchParams.get('hosts') || '')
       .split(',')
@@ -777,7 +777,7 @@ export function parsePairingUri(raw: string): PairingUriParts | null {
     const port = Number.parseInt(u.searchParams.get('port') || '0', 10)
     const token = (u.searchParams.get('token') || '').trim()
     const key = (u.searchParams.get('key') || '').trim()
-    const name = (u.searchParams.get('name') || 'BoxLoft Desktop').trim()
+    const name = (u.searchParams.get('name') || 'BotLoft Desktop').trim()
     const fp = (u.searchParams.get('fp') || '').trim()
     if (!hosts.length || !Number.isFinite(port) || port <= 0 || port > 65535 || !token || !key) {
       return null

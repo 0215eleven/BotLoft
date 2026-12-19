@@ -1,20 +1,20 @@
 <div align="center">
 
-<img src="../assets/logo.png" alt="BoxLoft" width="108" />
+<img src="../assets/logo.png" alt="BotLoft" width="108" />
 
-# BoxLoft
+# BotLoft
 
 ### **Reúna todos os seus agentes pessoais e use-os em um só cliente, como no Grok Bot**
 
 **Um app para macOS e Windows que reúne seus bots do Meta Muse, Grok Bot, Hark e Dot em uma única janela, cada um conectado com sua própria conta isolada.**
 
-[![Release](https://img.shields.io/github/v/release/qybaihe/botark?style=flat-square&label=Vers%C3%A3o&color=2563eb)](https://github.com/qybaihe/botark/releases/latest)
-[![CI](https://img.shields.io/github/actions/workflow/status/qybaihe/botark/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/qybaihe/botark/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/0215eleven/BotLoft?style=flat-square&label=Vers%C3%A3o&color=2563eb)](https://github.com/0215eleven/BotLoft/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/0215eleven/BotLoft/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/0215eleven/BotLoft/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/Plataforma-macOS_%7C_Windows-6e56cf?style=flat-square)](#-início-rápido)
 [![Electron](https://img.shields.io/badge/Electron-45-47848f?style=flat-square&logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![MIT License](https://img.shields.io/badge/Licen%C3%A7a-MIT-38bdf8?style=flat-square)](../../LICENSE)
 
-**[⬇️ Baixar para macOS](https://github.com/qybaihe/botark/releases/latest) · [⬇️ Baixar para Windows](https://github.com/qybaihe/botark/releases/latest) · [📦 Todas as versões](https://github.com/qybaihe/botark/releases) · [🐛 Relatar um problema](https://github.com/qybaihe/botark/issues)**
+**[⬇️ Baixar para macOS](https://github.com/0215eleven/BotLoft/releases/latest) · [⬇️ Baixar para Windows](https://github.com/0215eleven/BotLoft/releases/latest) · [📦 Todas as versões](https://github.com/0215eleven/BotLoft/releases) · [🐛 Relatar um problema](https://github.com/0215eleven/BotLoft/issues)**
 
 [Início rápido](#-início-rápido) · [Plataformas](#-plataformas-suportadas) · [Recursos](#-recursos) · [Desenvolvimento](#-desenvolvimento) · [Publicação](#-publicação) · [Protocolos](#-documentação-dos-protocolos) · [Perguntas frequentes](#-perguntas-frequentes)
 
@@ -25,12 +25,12 @@
 ---
 
 > [!NOTE]
-> O BoxLoft é um cliente independente e não tem vínculo com Meta, xAI, Hark ou OpenAI. Você entra com suas próprias contas, e as credenciais ficam no seu computador.
+> O BotLoft é um cliente independente e não tem vínculo com Meta, xAI, Hark ou OpenAI. Você entra com suas próprias contas, e as credenciais ficam no seu computador.
 
 <div align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../assets/botark-dark.webp">
-  <img src="../assets/botark-light.webp" alt="BoxLoft: bots do Muse, Dot, Hark e Grok Bot agrupados na barra lateral, uma conversa e o painel de detalhes do bot (dados de exemplo)" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/botloft-dark.webp">
+  <img src="../assets/botloft-light.webp" alt="BotLoft: bots do Muse, Dot, Hark e Grok Bot agrupados na barra lateral, uma conversa e o painel de detalhes do bot (dados de exemplo)" width="100%">
 </picture>
 <sub>Captura de tela com dados de exemplo fictícios.</sub>
 </div>
@@ -64,20 +64,20 @@ As mensagens mostram *enviando*, *entregue · respondendo*, *sem resposta* ou *f
 
 ## ⚡ Início rápido
 
-Baixe o arquivo para o seu sistema na [versão mais recente](https://github.com/qybaihe/botark/releases/latest):
+Baixe o arquivo para o seu sistema na [versão mais recente](https://github.com/0215eleven/BotLoft/releases/latest):
 
 | Sistema | Arquivo |
 | :--- | :--- |
-| macOS, Apple Silicon | `BoxLoft-<versão>-arm64.dmg` |
-| macOS, Intel | `BoxLoft-<versão>-x64.dmg` |
-| Windows 10/11 (x64) | `BoxLoft-Setup-<versão>-x64.exe` |
+| macOS, Apple Silicon | `BotLoft-<versão>-arm64.dmg` |
+| macOS, Intel | `BotLoft-<versão>-x64.dmg` |
+| Windows 10/11 (x64) | `BotLoft-Setup-<versão>-x64.exe` |
 
 > [!TIP]
-> **As versões para macOS são assinadas e notarizadas com Apple Developer ID.** Arraste o `BotArk.app` para `Applications` e abra normalmente.
+> **As versões para macOS são assinadas e notarizadas com Apple Developer ID.** Arraste o `BotLoft.app` para `Applications` e abra normalmente.
 
 Depois clique em **+** na barra lateral, escolha uma plataforma e entre. Cada bot mantém sua própria conta.
 
-**Atualizações**: no Windows, o BoxLoft baixa as novas versões em segundo plano e as instala com um clique. No macOS, ele avisa quando sai uma nova versão e abre a página de download.
+**Atualizações**: no Windows, o BotLoft baixa as novas versões em segundo plano e as instala com um clique. No macOS, ele avisa quando sai uma nova versão e abre a página de download.
 
 ## 🤖 Plataformas suportadas
 
@@ -161,14 +161,14 @@ Os protocolos e notas de API de cada plataforma ficam em [`docs/`](../README.md)
 <details>
 <summary><b>Uma mensagem fica muito tempo em "entregue · respondendo". Tentar de novo vai enviá-la duas vezes?</b></summary>
 
-Não. Depois que a plataforma aceita uma mensagem, o BoxLoft nunca a mostra como não enviada. Se nenhuma resposta chegar, aparece *sem resposta* com um botão **Enviar de novo**, que deixa claro que uma segunda cópia será publicada.
+Não. Depois que a plataforma aceita uma mensagem, o BotLoft nunca a mostra como não enviada. Se nenhuma resposta chegar, aparece *sem resposta* com um botão **Enviar de novo**, que deixa claro que uma segunda cópia será publicada.
 
 </details>
 
 <details>
 <summary><b>Cada conta pode usar seu próprio proxy?</b></summary>
 
-Sim, nas contas do Muse e do Dot (HTTP ou SOCKS5). Se o proxy não puder ser aplicado, o BoxLoft bloqueia o tráfego dessa conta em vez de usar uma conexão direta.
+Sim, nas contas do Muse e do Dot (HTTP ou SOCKS5). Se o proxy não puder ser aplicado, o BotLoft bloqueia o tráfego dessa conta em vez de usar uma conexão direta.
 
 </details>
 
@@ -181,10 +181,10 @@ Publicado sob a [licença MIT](../../LICENSE).
 ## 📈 Star History
 
 <div align="center">
-  <a href="https://star-history.com/#qybaihe/botark&Date">
+  <a href="https://star-history.com/#0215eleven/BotLoft&Date">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=qybaihe/botark&type=Date&theme=dark" />
-      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=qybaihe/botark&type=Date" width="100%" />
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=0215eleven/BotLoft&type=Date&theme=dark" />
+      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=0215eleven/BotLoft&type=Date" width="100%" />
     </picture>
   </a>
 </div>

@@ -271,7 +271,7 @@ describe('canvas navigation', () => {
     const events = new EventTarget()
     vi.stubGlobal('window', events)
     const room = makeRoom('design', {
-      messages: [{ id: 'notice-1', author: 'BotArk', notice: true, text: 'Muse offline', createdAt: 50 }]
+      messages: [{ id: 'notice-1', author: 'BotLoft', notice: true, text: 'Muse offline', createdAt: 50 }]
     })
     useRooms.setState({ rooms: [room], errors: { design: 'Muse offline' } })
     useBotStore.setState({ canvasOpen: true })

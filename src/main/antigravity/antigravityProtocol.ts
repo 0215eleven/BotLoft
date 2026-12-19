@@ -786,7 +786,7 @@ function mapStepToolStatus(status: number): 'running' | 'completed' | 'errored' 
 }
 
 /**
- * Convert an Antigravity step map into BotArk chat turns (`user` and `assistant` messages).
+ * Convert an Antigravity step map into BotLoft chat turns (`user` and `assistant` messages).
  */
 export function extractTranscriptFromSteps(
   stepsMap: ReadonlyMap<number, AntigravityParsedStep>,

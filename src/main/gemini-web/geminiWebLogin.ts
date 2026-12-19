@@ -193,11 +193,11 @@ export async function openGeminiWebLoginWindow(accountId: string, parent?: Brows
     }
 
     wc.setWindowOpenHandler(({ url }) => {
-      if (url === 'botark-external://open') {
+      if (url === 'botloft-external://open') {
         void shell.openExternal(GEMINI_WEB_APP_URL)
         return { action: 'deny' }
       }
-      if (url === 'botark-action://retry-firefox-ua') {
+      if (url === 'botloft-action://retry-firefox-ua') {
         retryWithFirefoxUa()
         return { action: 'deny' }
       }
@@ -225,12 +225,12 @@ export async function openGeminiWebLoginWindow(accountId: string, parent?: Brows
     })
 
     wc.on('will-navigate', (event, url) => {
-      if (url === 'botark-external://open') {
+      if (url === 'botloft-external://open') {
         event.preventDefault()
         void shell.openExternal(GEMINI_WEB_APP_URL)
         return
       }
-      if (url === 'botark-action://retry-firefox-ua') {
+      if (url === 'botloft-action://retry-firefox-ua') {
         event.preventDefault()
         retryWithFirefoxUa()
         return
@@ -252,13 +252,13 @@ export async function openGeminiWebLoginWindow(accountId: string, parent?: Brows
   const showProbeFailure = async (message: string): Promise<void> => {
     const wc = win.webContents
     if (!isGeminiWebAppUrl(wc.getURL()) || shownProbeMessage === message) return
-    const id = 'botark-gemini-web-session-banner'
+    const id = 'botloft-gemini-web-session-banner'
     const banner = buildGoogleFallbackBannerScript({
       id,
-      title: nativeDisplayCopy("BoxLoft 尚未验证 Gemini 网页版会话", "BoxLoft hasn’t verified the Gemini Web session yet."),
-      detail: message + nativeDisplayCopy(" 也可在系统浏览器登录 gemini.google.com 后，将 Cookie 或「Copy as cURL」粘贴到 BoxLoft 的「添加 Bot」窗口。", " You can also sign in at gemini.google.com in your browser and paste credentials in Add Bot."),
+      title: nativeDisplayCopy("BotLoft 尚未验证 Gemini 网页版会话", "BotLoft hasn’t verified the Gemini Web session yet."),
+      detail: message + nativeDisplayCopy(" 也可在系统浏览器登录 gemini.google.com 后，将 Cookie 或「Copy as cURL」粘贴到 BotLoft 的「添加 Bot」窗口。", " You can also sign in at gemini.google.com in your browser and paste credentials in Add Bot."),
       buttonLabel: nativeDisplayCopy("在系统浏览器打开", "Open in browser"),
-      actionUrl: 'botark-external://open'
+      actionUrl: 'botloft-external://open'
     })
     try {
       const shown = await wc.executeJavaScript(`(() => {
@@ -316,10 +316,10 @@ export async function openGeminiWebLoginWindow(accountId: string, parent?: Brows
       await wc.executeJavaScript(
         buildGoogleFallbackBannerScript({
           title: nativeDisplayCopy("Google 登录受限或需要通行密钥", "Google sign-in is restricted or requires a passkey."),
-          detail: nativeDisplayCopy("可点击「兼容模式重试」，也可在系统浏览器登录 gemini.google.com，再将请求的 Cookie 或「Copy as cURL」粘贴到 BoxLoft 的「添加 Bot」窗口。", "Retry in compatibility mode, or sign in to gemini.google.com in your browser and paste credentials in Add Bot."),
+          detail: nativeDisplayCopy("可点击「兼容模式重试」，也可在系统浏览器登录 gemini.google.com，再将请求的 Cookie 或「Copy as cURL」粘贴到 BotLoft 的「添加 Bot」窗口。", "Retry in compatibility mode, or sign in to gemini.google.com in your browser and paste credentials in Add Bot."),
           buttonLabel: nativeDisplayCopy("在系统浏览器打开", "Open in browser"),
-          actionUrl: 'botark-external://open',
-          secondaryActions: [{ label: nativeDisplayCopy("兼容模式重试", "Retry in compatibility mode"), actionUrl: 'botark-action://retry-firefox-ua' }]
+          actionUrl: 'botloft-external://open',
+          secondaryActions: [{ label: nativeDisplayCopy("兼容模式重试", "Retry in compatibility mode"), actionUrl: 'botloft-action://retry-firefox-ua' }]
         }),
         true
       )

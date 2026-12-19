@@ -2054,10 +2054,10 @@ export class MuseSessionManager {
             title: nativeDisplayCopy("Google 登录受限或需要通行密钥", "Google sign-in is restricted or requires a passkey."),
             detail: nativeDisplayCopy("可尝试兼容模式重试，或在 Muse 登录页改用邮箱验证码（Email OTP）登录。", "Retry sign-in or use an email code on the Muse sign-in page."),
             buttonLabel: nativeDisplayCopy("在系统浏览器打开", "Open in browser"),
-            actionUrl: 'botark-external://open',
+            actionUrl: 'botloft-external://open',
             secondaryActions: [
-              { label: nativeDisplayCopy("尝试兼容模式重试", "Retry in compatibility mode"), actionUrl: 'botark-action://retry-firefox-ua' },
-              { label: nativeDisplayCopy("改用邮箱登录", "Sign in with email"), actionUrl: 'botark-action://back-to-login' }
+              { label: nativeDisplayCopy("尝试兼容模式重试", "Retry in compatibility mode"), actionUrl: 'botloft-action://retry-firefox-ua' },
+              { label: nativeDisplayCopy("改用邮箱登录", "Sign in with email"), actionUrl: 'botloft-action://back-to-login' }
             ]
           }),
           true
@@ -2091,15 +2091,15 @@ export class MuseSessionManager {
       }
 
       wc.setWindowOpenHandler(({ url }) => {
-        if (url === 'botark-external://open') {
+        if (url === 'botloft-external://open') {
           void shell.openExternal(MUSE_ORIGIN)
           return { action: 'deny' }
         }
-        if (url === 'botark-action://retry-firefox-ua') {
+        if (url === 'botloft-action://retry-firefox-ua') {
           retryWithFirefoxUa()
           return { action: 'deny' }
         }
-        if (url === 'botark-action://back-to-login') {
+        if (url === 'botloft-action://back-to-login') {
           backToLogin()
           return { action: 'deny' }
         }
@@ -2124,17 +2124,17 @@ export class MuseSessionManager {
       })
 
       wc.on('will-navigate', (event, url) => {
-        if (url === 'botark-external://open') {
+        if (url === 'botloft-external://open') {
           event.preventDefault()
           void shell.openExternal(MUSE_ORIGIN)
           return
         }
-        if (url === 'botark-action://retry-firefox-ua') {
+        if (url === 'botloft-action://retry-firefox-ua') {
           event.preventDefault()
           retryWithFirefoxUa()
           return
         }
-        if (url === 'botark-action://back-to-login') {
+        if (url === 'botloft-action://back-to-login') {
           event.preventDefault()
           backToLogin()
         }

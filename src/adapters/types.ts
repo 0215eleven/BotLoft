@@ -10,7 +10,7 @@
  * run in the renderer now and move to the main process later.
  */
 
-/** Platforms BotArk knows about. Add an id here and to `platforms.ts`. */
+/** Platforms BotLoft knows about. Add an id here and to `platforms.ts`. */
 export type PlatformId =
   | 'meta-muse'
   | 'grok'

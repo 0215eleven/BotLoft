@@ -1,6 +1,6 @@
-# Gemini Web (`gemini.google.com`) in BotArk
+# Gemini Web (`gemini.google.com`) in BotLoft
 
-BotArk supports two independent ways to use Google Gemini:
+BotLoft supports two independent ways to use Google Gemini:
 
 | Mode | Platform ID | Entry point | Credentials | Best for |
 | :--- | :--- | :--- | :--- | :--- |
@@ -107,7 +107,7 @@ Gemini Web's frontend (`BardChatUi`) uses Google's Wiz bootstrap, StreamGenerate
 - **Outgoing attachments** are not uploaded through `batchexecute` yet; the adapter rejects sends
   that carry attachments with an explicit `unsupported` error instead of silently dropping them.
   You can upload files/images in the built-in Gemini Web session (`WebSessionPane`); image and file
-  metadata from cloud conversations is parsed and synced into BotArk.
+  metadata from cloud conversations is parsed and synced into BotLoft.
 - **Stop generation** aborts the local `StreamGenerate` HTTP stream; Gemini Web does not expose a
   documented standalone cancel RPC in `batchexecute`.
 - **Mobile sync**: `gemini-web` is desktop-only alongside `gemini`, because iOS/Android companions

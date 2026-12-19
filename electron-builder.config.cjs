@@ -29,15 +29,15 @@ const macArchs = cliArgs.has('--arm64')
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId: 'com.qybaihe.botark',
-  productName: 'BoxLoft',
-  copyright: 'Copyright © 2026 BotArk contributors',
+  productName: 'BotLoft',
+  copyright: 'Copyright © 2026 BotLoft contributors',
   directories: {
     output: 'release',
     buildResources: 'build'
   },
   files: ['out/**/*', 'package.json'],
   // cloudflared publishes the workspace portal on a public https URL so a
-  // member that refuses BoxLoft's `[TOOL]` protocol can still reach the local
+  // member that refuses BotLoft's `[TOOL]` protocol can still reach the local
   // workspace with its own web tools. Ship unpacked when present locally/in CI
   // (skipped gracefully on clean checkouts without resources/bin).
   ...(hasBundledTunnelBin
@@ -106,7 +106,7 @@ module.exports = {
     {
       provider: 'github',
       owner: '0215eleven',
-      repo: 'botark',
+      repo: 'BotLoft',
       // CI creates the draft first and every platform job uploads into it,
       // then one final step publishes. No job ever creates the release, so
       // parallel uploads cannot race into a 422.

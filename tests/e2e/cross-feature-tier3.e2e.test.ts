@@ -36,7 +36,7 @@ describe('Tier 3: Cross-Feature Pairwise Integration', () => {
 
   beforeEach(async () => {
     electronHarness.reset()
-    workDir = await mkdtemp(join(tmpdir(), 'botark-e2e-t3-'))
+    workDir = await mkdtemp(join(tmpdir(), 'botloft-e2e-t3-'))
     electronHarness.showMessageBoxMock.mockResolvedValue({ response: 1 })
     registerWorkspaceIpc(() => electronHarness.ensurePrimaryWindow() as unknown as Electron.BrowserWindow)
     useRooms.setState({ rooms: [], speakers: {}, turnProgress: {}, errors: {}, externalAudiences: {} })
@@ -86,9 +86,9 @@ describe('Tier 3: Cross-Feature Pairwise Integration', () => {
     const ses1 = electronHarness.getSession(partitionForAccount('acc_cue_t3_1'))
     expect(
       ses1.simulateBeforeSendHeaders('https://accounts.google.com/o/oauth2/auth', {
-        'User-Agent': 'BotArk/0.12.1 Electron/45.2.1'
+        'User-Agent': 'BotLoft/0.12.1 Electron/45.2.1'
       })['User-Agent']
-    ).not.toMatch(/Electron|BotArk/i)
+    ).not.toMatch(/Electron|BotLoft/i)
     expect(
       ses1.simulateBeforeSendHeaders('https://challenges.cloudflare.com/turnstile/v0/api.js', {
         'Sec-CH-UA': '"Electron";v="45"'

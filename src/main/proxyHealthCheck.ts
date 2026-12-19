@@ -1,6 +1,6 @@
 /**
  * Proxy availability & latency probe routed through the exact `proxyFetch`
- * transport used by BotArk accounts (HTTP, HTTPS TLS ALPN, SOCKS5/5H, auth,
+ * transport used by BotLoft accounts (HTTP, HTTPS TLS ALPN, SOCKS5/5H, auth,
  * or direct system stack).
  */
 import { isIP } from 'node:net'

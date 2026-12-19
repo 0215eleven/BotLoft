@@ -34,7 +34,7 @@ export function harkCreateProjectBody(title: string | undefined, timezone: strin
   return { title: trimmed || '新项目', timezone, autoTitle: trimmed === '' }
 }
 
-/** Background re-fetch cadence for the project list while BotArk is visible. */
+/** Background re-fetch cadence for the project list while BotLoft is visible. */
 export const HARK_PROJECTS_POLL_MS = 60_000
 /** Focus / menu-open refreshes closer together than this are skipped. */
 export const HARK_PROJECTS_MIN_REFRESH_GAP_MS = 5_000
@@ -48,7 +48,7 @@ export interface HarkPendingProject {
 }
 
 /**
- * Merge projects BotArk just created into the server list. Hark's
+ * Merge projects BotLoft just created into the server list. Hark's
  * `GET /conversations` can lag the `POST` by a moment, which used to leave a
  * freshly created project missing from the list until the next reload.
  * A pending entry is dropped as soon as the server lists that id, or once it

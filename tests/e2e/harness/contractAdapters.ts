@@ -8,7 +8,7 @@ export interface TestCtx {
 }
 
 export function isPendingAllowed(): boolean {
-  return process.env.BOTARK_E2E_ALLOW_PENDING === '1'
+  return process.env.BOTLOFT_E2E_ALLOW_PENDING === '1'
 }
 
 export function requireOrSkip(

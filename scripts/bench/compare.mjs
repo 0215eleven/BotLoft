@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const baselineDir = resolve(process.argv[2] || resolve(root, '.worktrees/baseline'))
-const rounds = Math.max(1, Number(process.env.BOTARK_AB_ROUNDS || 5))
+const rounds = Math.max(1, Number(process.env.BOTLOFT_AB_ROUNDS || 5))
 const outDir = resolve(root, '.cache/bench')
 mkdirSync(outDir, { recursive: true })
 
@@ -17,7 +17,7 @@ function sample(cwd, tag) {
   execFileSync(
     process.execPath,
     [resolve(root, 'node_modules/vitest/vitest.mjs'), 'run', '--config', 'scripts/bench/vitest.config.mts'],
-    { cwd, env: { ...process.env, NODE_ENV: 'production', BOTARK_BENCH_RESULTS: resultsFile }, stdio: ['ignore', 'pipe', 'pipe'] }
+    { cwd, env: { ...process.env, NODE_ENV: 'production', BOTLOFT_BENCH_RESULTS: resultsFile }, stdio: ['ignore', 'pipe', 'pipe'] }
   )
   return readFileSync(resultsFile, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
 }

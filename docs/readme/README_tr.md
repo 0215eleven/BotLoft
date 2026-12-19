@@ -1,20 +1,20 @@
 <div align="center">
 
-<img src="../assets/logo.png" alt="BoxLoft" width="108" />
+<img src="../assets/logo.png" alt="BotLoft" width="108" />
 
-# BoxLoft
+# BotLoft
 
 ### **Tüm kişisel ajanlarınızı bir araya getirin ve hepsini tek bir istemcide, tıpkı Grok Bot gibi kullanın**
 
 **Meta Muse, Grok Bot, Hark ve Dot botlarınızı tek bir pencerede toplayan macOS ve Windows uygulaması; her bot kendi yalıtılmış hesabıyla oturum açar.**
 
-[![Release](https://img.shields.io/github/v/release/qybaihe/botark?style=flat-square&label=S%C3%BCr%C3%BCm&color=2563eb)](https://github.com/qybaihe/botark/releases/latest)
-[![CI](https://img.shields.io/github/actions/workflow/status/qybaihe/botark/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/qybaihe/botark/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/0215eleven/BotLoft?style=flat-square&label=S%C3%BCr%C3%BCm&color=2563eb)](https://github.com/0215eleven/BotLoft/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/0215eleven/BotLoft/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/0215eleven/BotLoft/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/Platform-macOS_%7C_Windows-6e56cf?style=flat-square)](#-hızlı-başlangıç)
 [![Electron](https://img.shields.io/badge/Electron-45-47848f?style=flat-square&logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![MIT License](https://img.shields.io/badge/Lisans-MIT-38bdf8?style=flat-square)](../../LICENSE)
 
-**[⬇️ macOS için indir](https://github.com/qybaihe/botark/releases/latest) · [⬇️ Windows için indir](https://github.com/qybaihe/botark/releases/latest) · [📦 Tüm sürümler](https://github.com/qybaihe/botark/releases) · [🐛 Sorun bildir](https://github.com/qybaihe/botark/issues)**
+**[⬇️ macOS için indir](https://github.com/0215eleven/BotLoft/releases/latest) · [⬇️ Windows için indir](https://github.com/0215eleven/BotLoft/releases/latest) · [📦 Tüm sürümler](https://github.com/0215eleven/BotLoft/releases) · [🐛 Sorun bildir](https://github.com/0215eleven/BotLoft/issues)**
 
 [Hızlı başlangıç](#-hızlı-başlangıç) · [Platformlar](#-desteklenen-platformlar) · [Özellikler](#-özellikler) · [Geliştirme](#-geliştirme) · [Sürüm yayınlama](#-sürüm-yayınlama) · [Protokoller](#-protokol-belgeleri) · [SSS](#-sık-sorulan-sorular)
 
@@ -25,12 +25,12 @@
 ---
 
 > [!NOTE]
-> BoxLoft bağımsız bir istemcidir; Meta, xAI, Hark veya OpenAI ile bağlantısı yoktur. Kendi hesaplarınızla oturum açarsınız ve kimlik bilgileriniz yalnızca bilgisayarınızda kalır.
+> BotLoft bağımsız bir istemcidir; Meta, xAI, Hark veya OpenAI ile bağlantısı yoktur. Kendi hesaplarınızla oturum açarsınız ve kimlik bilgileriniz yalnızca bilgisayarınızda kalır.
 
 <div align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../assets/botark-dark.webp">
-  <img src="../assets/botark-light.webp" alt="BoxLoft: kenar çubuğunda gruplanmış Muse, Dot, Hark ve Grok Bot botları, bir sohbet ve bot ayrıntı paneli (örnek veriler)" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/botloft-dark.webp">
+  <img src="../assets/botloft-light.webp" alt="BotLoft: kenar çubuğunda gruplanmış Muse, Dot, Hark ve Grok Bot botları, bir sohbet ve bot ayrıntı paneli (örnek veriler)" width="100%">
 </picture>
 <sub>Kurgusal örnek verilerle alınmış ekran görüntüsü.</sub>
 </div>
@@ -64,20 +64,20 @@ Mesajlarda *gönderiliyor*, *teslim edildi · yanıtlanıyor*, *yanıt yok* veya
 
 ## ⚡ Hızlı başlangıç
 
-Sisteminize uygun dosyayı [en son sürümden](https://github.com/qybaihe/botark/releases/latest) indirin:
+Sisteminize uygun dosyayı [en son sürümden](https://github.com/0215eleven/BotLoft/releases/latest) indirin:
 
 | Sistem | Dosya |
 | :--- | :--- |
-| macOS, Apple Silicon | `BoxLoft-<sürüm>-arm64.dmg` |
-| macOS, Intel | `BoxLoft-<sürüm>-x64.dmg` |
-| Windows 10/11 (x64) | `BoxLoft-Setup-<sürüm>-x64.exe` |
+| macOS, Apple Silicon | `BotLoft-<sürüm>-arm64.dmg` |
+| macOS, Intel | `BotLoft-<sürüm>-x64.dmg` |
+| Windows 10/11 (x64) | `BotLoft-Setup-<sürüm>-x64.exe` |
 
 > [!TIP]
-> **macOS sürümleri Apple Developer ID ile imzalanmış ve noter onaylıdır (Notarized).** `BotArk.app` dosyasını `Applications` klasörüne sürükleyip doğrudan açabilirsiniz.
+> **macOS sürümleri Apple Developer ID ile imzalanmış ve noter onaylıdır (Notarized).** `BotLoft.app` dosyasını `Applications` klasörüne sürükleyip doğrudan açabilirsiniz.
 
 Ardından kenar çubuğundaki **+** düğmesine tıklayın, bir platform seçin ve oturum açın. Her bot kendi hesabını kullanır.
 
-**Güncellemeler**: Windows'ta BoxLoft yeni sürümleri arka planda indirir ve tek tıklamayla kurar. macOS'ta yeni sürüm çıktığında haber verir ve indirme sayfasını açar.
+**Güncellemeler**: Windows'ta BotLoft yeni sürümleri arka planda indirir ve tek tıklamayla kurar. macOS'ta yeni sürüm çıktığında haber verir ve indirme sayfasını açar.
 
 ## 🤖 Desteklenen platformlar
 
@@ -161,14 +161,14 @@ Her platformun protokolleri ve API notları [`docs/`](../README.md) içinde:
 <details>
 <summary><b>Bir mesaj uzun süredir "teslim edildi · yanıtlanıyor" durumunda. Yeniden denersem iki kez gider mi?</b></summary>
 
-Hayır. Platform bir mesajı kabul ettiğinde BoxLoft onu asla gönderilmemiş gibi göstermez. Yanıt gelmezse *yanıt yok* durumu ve ikinci bir kopya gönderileceğini açıkça belirten **Tekrar gönder** düğmesi görünür.
+Hayır. Platform bir mesajı kabul ettiğinde BotLoft onu asla gönderilmemiş gibi göstermez. Yanıt gelmezse *yanıt yok* durumu ve ikinci bir kopya gönderileceğini açıkça belirten **Tekrar gönder** düğmesi görünür.
 
 </details>
 
 <details>
 <summary><b>Her hesap kendi proxy'sini kullanabilir mi?</b></summary>
 
-Evet, Muse ve Dot hesapları için (HTTP veya SOCKS5). Proxy uygulanamazsa BoxLoft doğrudan bağlantıya geçmek yerine o hesabın trafiğini engeller.
+Evet, Muse ve Dot hesapları için (HTTP veya SOCKS5). Proxy uygulanamazsa BotLoft doğrudan bağlantıya geçmek yerine o hesabın trafiğini engeller.
 
 </details>
 
@@ -181,10 +181,10 @@ Evet, Muse ve Dot hesapları için (HTTP veya SOCKS5). Proxy uygulanamazsa BoxLo
 ## 📈 Star History
 
 <div align="center">
-  <a href="https://star-history.com/#qybaihe/botark&Date">
+  <a href="https://star-history.com/#0215eleven/BotLoft&Date">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=qybaihe/botark&type=Date&theme=dark" />
-      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=qybaihe/botark&type=Date" width="100%" />
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=0215eleven/BotLoft&type=Date&theme=dark" />
+      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=0215eleven/BotLoft&type=Date" width="100%" />
     </picture>
   </a>
 </div>

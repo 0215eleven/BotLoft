@@ -122,7 +122,7 @@ describe('workspace MCP hub', () => {
     await request('room', { op: 'hermes', accountId: 'local' })
     const config = parse(await readFile(yaml, 'utf8'))
     expect(config.model).toBe('fixture')
-    const { url, headers } = config.mcp_servers.botark_workspace
+    const { url, headers } = config.mcp_servers.botloft_workspace
     expect((await fetch(url, { method: 'POST' })).status).toBe(403)
     const client = new Client({ name: 'fixture', version: '1' })
     try {
@@ -150,6 +150,18 @@ describe('workspace MCP hub', () => {
     } finally {
       await client.close()
     }
+    await stopWorkspaces()
+    expect(parse(await readFile(yaml, 'utf8')).mcp_servers.botloft_workspace).toBeUndefined()
+  })
+
+  it('reuses a legacy workspace name without adding a second Hermes connector', async () => {
+    const yaml = join(root, 'config.yaml')
+    await writeFile(yaml, 'mcp_servers:\n  botark_workspace:\n    url: http://127.0.0.1:1/mcp\n')
+    mocks.open.mockResolvedValue({ canceled: false, filePaths: [yaml] })
+    await request('room', { op: 'hermes', accountId: 'local' })
+    const { mcp_servers } = parse(await readFile(yaml, 'utf8'))
+    expect(Object.keys(mcp_servers)).toEqual(['botark_workspace'])
+    expect(mcp_servers.botark_workspace.headers.Authorization).toMatch(/^Bearer /)
     await stopWorkspaces()
     expect(parse(await readFile(yaml, 'utf8')).mcp_servers.botark_workspace).toBeUndefined()
   })

@@ -1,5 +1,5 @@
 /**
- * Cross-platform cryptographic primitives for zero-server BotArk Desktop <-> iOS sync.
+ * Cross-platform cryptographic primitives for zero-server BotLoft Desktop <-> iOS sync.
  *
  * AES-256-GCM wire layout matches Apple `CryptoKit.AES.GCM.SealedBox(combined:)`:
  *   combined = 12-byte nonce || ciphertext || 16-byte authentication tag (standard base64)

@@ -39,7 +39,7 @@ async function invokeOrcaRpc(request: OrcaRpcRequest): Promise<unknown> {
 /**
  * Native Orca (orca.dev) platform adapter.
  *
- * One BotArk bot is bound to one Orca bot on one Orca host. The Electron
+ * One BotLoft bot is bound to one Orca bot on one Orca host. The Electron
  * main process shells out to the documented `orca` CLI (`bot list`,
  * `bot chats`, `agent send`, `agent wait`, `agent read`); see
  * `src/main/orca/orcaClient.ts`. Approvals / "needs you" items are not

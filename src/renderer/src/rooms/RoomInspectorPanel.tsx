@@ -461,7 +461,7 @@ export function RoomInspectorPanel({ room }: { room: CollabRoom }) {
               variant="inspector"
               append={(reference) =>
                 window.dispatchEvent(
-                  new CustomEvent('botark:room-append-draft', {
+                  new CustomEvent('botloft:room-append-draft', {
                     detail: { roomId: room.id, reference }
                   })
                 )

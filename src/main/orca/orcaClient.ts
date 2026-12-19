@@ -736,8 +736,8 @@ export class OrcaCliClient {
 
   /**
    * Read the bot's Home chat history via `agent read --limit 100`, so messages
-   * sent outside BotArk (Orca app, automations reporting to Home) sync in
-   * without waiting for the next BotArk send. The CLI caps `--limit` at 100
+   * sent outside BotLoft (Orca app, automations reporting to Home) sync in
+   * without waiting for the next BotLoft send. The CLI caps `--limit` at 100
    * entries; provisional content-derived ids are reconciled against previously
    * hydrated ids in the renderer so sliding the window never renumbers older
    * repeats.

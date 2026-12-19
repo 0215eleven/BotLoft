@@ -31,12 +31,12 @@ describe('isAllowedMuseUrl', () => {
 })
 
 describe('cleanMuseChromeUserAgent', () => {
-  it('strips Electron and BotArk/BotHub tokens while preserving Chrome version', () => {
+  it('strips Electron and BotLoft/BotHub tokens while preserving Chrome version', () => {
     const raw =
-      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) BotArk/0.9.0 Chrome/136.0.7103.48 Electron/36.2.1 Safari/537.36'
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) BotLoft/0.9.0 Chrome/136.0.7103.48 Electron/36.2.1 Safari/537.36'
     const cleaned = cleanMuseChromeUserAgent(raw)
     expect(cleaned).not.toContain('Electron/')
-    expect(cleaned).not.toContain('BotArk/')
+    expect(cleaned).not.toContain('BotLoft/')
     expect(cleaned).toContain('Chrome/136.0.7103.48')
     expect(cleaned).toBe(
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.7103.48 Safari/537.36'

@@ -16,7 +16,7 @@ import { GEMINI_WEB_ORIGIN, type GeminiWebTurnEvent } from './geminiWebProtocol'
 
 const { fetchRpc, getUserAgent, getCookies, savedAuthUsers } = vi.hoisted(() => ({
   fetchRpc: vi.fn<(url: string, opts: RequestInit) => Promise<Response>>(),
-  getUserAgent: vi.fn(() => 'Mozilla/5.0 Chrome/140.0.0.0 Electron/45.0.0 BotArk/0.21.0'),
+  getUserAgent: vi.fn(() => 'Mozilla/5.0 Chrome/140.0.0.0 Electron/45.0.0 BotLoft/0.21.0'),
   getCookies: vi.fn(async (_filter: { url: string }) => [
     { name: 'SAPISID', value: 'fixture-sapisid' },
     { name: '__Secure-1PSID', value: 'fixture-1psid' }
@@ -124,7 +124,7 @@ describe('Gemini Web session probing', () => {
     expect(headers.get('Authorization')).toMatch(/^SAPISIDHASH /)
     expect(headers.get('User-Agent')).toContain('Chrome/')
     expect(headers.get('User-Agent')).not.toContain('Electron')
-    expect(headers.get('User-Agent')).not.toContain('BotArk')
+    expect(headers.get('User-Agent')).not.toContain('BotLoft')
     expect(req.credentials).toBe('include')
   })
 

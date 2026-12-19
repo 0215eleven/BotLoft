@@ -106,7 +106,7 @@ describe('summarizeRoomStrip', () => {
           messages: [
             human('m1', '@Muse @Dot review'),
             botPost('m2', 'muse', 'Muse', 'Reviewed the draft', 210),
-            { id: 'n1', author: 'BotArk', notice: true, text: '@Dot timed out', createdAt: 220 }
+            { id: 'n1', author: 'BotLoft', notice: true, text: '@Dot timed out', createdAt: 220 }
           ]
         })
       )
@@ -159,8 +159,8 @@ describe('summarizeRoomStrip', () => {
 describe('formatTaskAssignedBy', () => {
   it('formats human authors without @ and bot authors with a single @', () => {
     expect(formatTaskAssignedBy('User')).toBe('from User')
-    expect(formatTaskAssignedBy('BotArk')).toBe('from BoxLoft')
-    expect(formatTaskAssignedBy('BoxLoft')).toBe('from BoxLoft')
+    expect(formatTaskAssignedBy('BotLoft')).toBe('from BotLoft')
+    expect(formatTaskAssignedBy('BotLoft')).toBe('from BotLoft')
     expect(formatTaskAssignedBy('Muse')).toBe('from @Muse')
     expect(formatTaskAssignedBy('@Muse')).toBe('from @Muse')
     expect(formatTaskAssignedBy('Slack #launch')).toBe('from Slack #launch')
@@ -189,7 +189,7 @@ describe('memberLiveStatusText', () => {
         messages: [
           human('m1', '@Muse @Dot review'),
           botPost('m2', 'muse', 'Muse', 'Looks good', 210),
-          { id: 'n1', author: 'BotArk', notice: true, text: '@Dot failed', createdAt: 220 }
+          { id: 'n1', author: 'BotLoft', notice: true, text: '@Dot failed', createdAt: 220 }
         ]
       })
     )

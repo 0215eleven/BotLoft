@@ -363,14 +363,14 @@ describe('Antigravity credential import IPC', () => {
       await wc.loadURL('https://accounts.google.com/v3/signin/rejected')
       wc.emit('did-finish-load')
       await vi.waitFor(() => expect(wc.executeJavaScript).toHaveBeenCalledWith(
-        expect.stringContaining('botark-external://open'),
+        expect.stringContaining('botloft-external://open'),
         true
       ))
       expect(openExternal).toHaveBeenCalledExactlyOnceWith('https://antigravity.google.com/')
-      wc.windowOpenHandler({ url: 'botark-external://open' })
+      wc.windowOpenHandler({ url: 'botloft-external://open' })
       expect(openExternal).toHaveBeenCalledTimes(2)
       expect(openExternal).toHaveBeenLastCalledWith('https://antigravity.google.com/')
-      wc.windowOpenHandler({ url: 'botark-action://retry-firefox-ua' })
+      wc.windowOpenHandler({ url: 'botloft-action://retry-firefox-ua' })
       expect(wc.setUserAgent).toHaveBeenLastCalledWith(expect.stringContaining('Firefox/'))
       expect(isGoogleFirefoxCompatMode(ses as never)).toBe(true)
       await vi.waitFor(() => expect(ses.cookies.remove).toHaveBeenCalledWith('https://accounts.google.com/', '__Host-GAPS'))

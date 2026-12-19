@@ -16,7 +16,7 @@ const fixture = vi.hoisted(() => ({
 vi.mock('electron', () => ({
   app: { getPath: () => fixture.directory, getVersion: () => '1.0.0' },
   BrowserWindow: { fromWebContents: () => undefined, getAllWindows: () => fixture.windows },
-  dialog: { showSaveDialog: async () => ({ filePath: join(fixture.directory, 'workspace.botark-sync') }) },
+  dialog: { showSaveDialog: async () => ({ filePath: join(fixture.directory, 'workspace.botloft-sync') }) },
   ipcMain: {
     on: (name: string, handler: (...args: unknown[]) => unknown) => fixture.on.set(name, handler),
     handle: (name: string, handler: (...args: unknown[]) => unknown) => fixture.handle.set(name, handler)
@@ -34,7 +34,7 @@ beforeEach(async () => {
   fixture.on.clear()
   fixture.handle.clear()
   fixture.windows = []
-  fixture.directory = mkdtempSync(join(tmpdir(), 'botark-export-test-'))
+  fixture.directory = mkdtempSync(join(tmpdir(), 'botloft-export-test-'))
   const ipc = await import('./mobileSyncIpc')
   stopServer = ipc.stopMobileSyncServer
   ipc.registerMobileSyncIpc()

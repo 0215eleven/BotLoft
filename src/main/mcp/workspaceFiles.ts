@@ -73,7 +73,7 @@ async function editFile(
     output = source.slice(0, at) + field(args, 'after') + source.slice(at + before.length)
   } else output = field(args, 'text')
   if (Buffer.byteLength(output) > MAX_BYTES) throw new Error('Output exceeds 96 KiB')
-  const tmp = join(parent, '.botark-' + randomUUID())
+  const tmp = join(parent, '.botloft-' + randomUUID())
   const file = await open(tmp, 'wx', existing ? existing.mode & 0o777 : 0o600)
   try {
     try {

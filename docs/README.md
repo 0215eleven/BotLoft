@@ -1,6 +1,6 @@
-# BotArk Documentation
+# BotLoft Documentation
 
-Welcome to the **BotArk** documentation directory.
+Welcome to the **BotLoft** documentation directory.
 
 ## 🌍 User Guides (16-Language READMEs)
 
@@ -12,7 +12,7 @@ Welcome to the **BotArk** documentation directory.
 
 ## 🔌 Platform Integration & Protocol Notes
 
-Technical documentation for the four personal agent platforms supported in BotArk:
+Technical documentation for the four personal agent platforms supported in BotLoft:
 
 | Platform | Reference Doc | Highlights |
 | :--- | :--- | :--- |

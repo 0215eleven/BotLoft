@@ -198,11 +198,11 @@ export async function openAntigravityLoginWindow(accountId: string, parent?: Bro
     }
 
     wc.setWindowOpenHandler(({ url }) => {
-      if (url === 'botark-external://open') {
+      if (url === 'botloft-external://open') {
         void shell.openExternal(`${ANTIGRAVITY_ORIGIN}/`)
         return { action: 'deny' }
       }
-      if (url === 'botark-action://retry-firefox-ua') {
+      if (url === 'botloft-action://retry-firefox-ua') {
         retryWithFirefoxUa()
         return { action: 'deny' }
       }
@@ -230,12 +230,12 @@ export async function openAntigravityLoginWindow(accountId: string, parent?: Bro
     })
 
     wc.on('will-navigate', (event, url) => {
-      if (url === 'botark-external://open') {
+      if (url === 'botloft-external://open') {
         event.preventDefault()
         void shell.openExternal(`${ANTIGRAVITY_ORIGIN}/`)
         return
       }
-      if (url === 'botark-action://retry-firefox-ua') {
+      if (url === 'botloft-action://retry-firefox-ua') {
         event.preventDefault()
         retryWithFirefoxUa()
         return
@@ -259,13 +259,13 @@ export async function openAntigravityLoginWindow(accountId: string, parent?: Bro
   const showProbeFailure = async (message: string): Promise<void> => {
     const wc = win.webContents
     if (!isAntigravityPage(wc.getURL()) || shownProbeMessage === message) return
-    const id = 'botark-antigravity-session-banner'
+    const id = 'botloft-antigravity-session-banner'
     const banner = buildGoogleFallbackBannerScript({
       id,
-      title: nativeDisplayCopy("BoxLoft 尚未验证 Antigravity 会话", "BoxLoft hasn’t verified the Antigravity session yet."),
-      detail: message + nativeDisplayCopy(" 也可在系统浏览器完成登录后，将 Cookie 或「Copy as cURL」粘贴到 BoxLoft 的「添加 Bot」窗口。", " You can also finish signing in in your browser and return to BoxLoft."),
+      title: nativeDisplayCopy("BotLoft 尚未验证 Antigravity 会话", "BotLoft hasn’t verified the Antigravity session yet."),
+      detail: message + nativeDisplayCopy(" 也可在系统浏览器完成登录后，将 Cookie 或「Copy as cURL」粘贴到 BotLoft 的「添加 Bot」窗口。", " You can also finish signing in in your browser and return to BotLoft."),
       buttonLabel: nativeDisplayCopy("在系统浏览器打开", "Open in browser"),
-      actionUrl: 'botark-external://open'
+      actionUrl: 'botloft-external://open'
     })
     try {
       const shown = await wc.executeJavaScript(`(() => {
@@ -323,10 +323,10 @@ export async function openAntigravityLoginWindow(accountId: string, parent?: Bro
       await wc.executeJavaScript(
         buildGoogleFallbackBannerScript({
           title: nativeDisplayCopy("Google 登录受限或需要通行密钥", "Google sign-in is restricted or requires a passkey."),
-          detail: nativeDisplayCopy("可点击「兼容模式重试」，也可在系统浏览器完成登录，再将 Antigravity 请求的 Cookie 或「Copy as cURL」粘贴到 BoxLoft 的「添加 Bot」窗口。", "Retry here, or sign in to Antigravity in your browser. Browser sign-in alone does not connect BoxLoft; return to Add Bot to complete the account import."),
+          detail: nativeDisplayCopy("可点击「兼容模式重试」，也可在系统浏览器完成登录，再将 Antigravity 请求的 Cookie 或「Copy as cURL」粘贴到 BotLoft 的「添加 Bot」窗口。", "Retry here, or sign in to Antigravity in your browser. Browser sign-in alone does not connect BotLoft; return to Add Bot to complete the account import."),
           buttonLabel: nativeDisplayCopy("在系统浏览器打开", "Open in browser"),
-          actionUrl: 'botark-external://open',
-          secondaryActions: [{ label: nativeDisplayCopy("兼容模式重试", "Retry in compatibility mode"), actionUrl: 'botark-action://retry-firefox-ua' }]
+          actionUrl: 'botloft-external://open',
+          secondaryActions: [{ label: nativeDisplayCopy("兼容模式重试", "Retry in compatibility mode"), actionUrl: 'botloft-action://retry-firefox-ua' }]
         }),
         true
       )

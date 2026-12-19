@@ -90,7 +90,7 @@ function toMuseApproval(entry: DsBotApprovalView): MuseApproval {
  * - Official DS-Bot MCP Streamable HTTP (`POST /mcp`, local or remote)
  *
  * Auto-expands every Bot and Group Chat in a connected DS-Bot team into first-class
- * BotArk sidebar bots and Multi-Agent Collaboration Room participants.
+ * BotLoft sidebar bots and Multi-Agent Collaboration Room participants.
  */
 export class DsBotAdapter implements PlatformAdapter {
   readonly id = 'ds-bot' as const

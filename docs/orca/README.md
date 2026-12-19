@@ -1,8 +1,8 @@
-# Orca bots in BotArk (native `orca` CLI adapter)
+# Orca bots in BotLoft (native `orca` CLI adapter)
 
-BotArk can chat with [Orca](https://orca.dev/docs/bots) bots through the
+BotLoft can chat with [Orca](https://orca.dev/docs/bots) bots through the
 documented `orca` CLI — no reverse-engineered WebSocket protocol and no
-extra relay. One BotArk bot is bound to one Orca bot on one Orca host.
+extra relay. One BotLoft bot is bound to one Orca bot on one Orca host.
 
 ## Setup
 
@@ -17,9 +17,9 @@ extra relay. One BotArk bot is bound to one Orca bot on one Orca host.
    ```
 
    Orca must be running (or start it headless with `orca serve`).
-3. In BotArk: **New bot → Orca**. BotArk runs `orca status` + `orca bot list`
+3. In BotLoft: **New bot → Orca**. BotLoft runs `orca status` + `orca bot list`
    and shows the bots it found; pick one (or type its name) and continue.
-   Open the bot's chat in Orca at least once — BotArk messages the bot's
+   Open the bot's chat in Orca at least once — BotLoft messages the bot's
    Home chat (never its most recent automation thread).
 
 Optional fields in the connect form:
@@ -30,9 +30,9 @@ Optional fields in the connect form:
 - **Binary path**: full path to the `orca` executable if it is not on
   `PATH` (on Linux the default name is `orca-ide`).
 
-No credentials are entered or stored in BotArk. The CLI talks to the Orca
+No credentials are entered or stored in BotLoft. The CLI talks to the Orca
 runtime under your own login; account config (binary path, host, bot name)
-is kept in `orca-accounts.json` in BotArk's user-data directory.
+is kept in `orca-accounts.json` in BotLoft's user-data directory.
 
 ## How a message flows
 
@@ -48,13 +48,13 @@ argument array (never a shell), always with `--json`:
 | Wait for the turn | `orca agent wait <request-id> --timeout <seconds> --json` |
 | Read the reply | `orca agent read orca_session_id:<id> --limit 100 --json` |
 
-History syncs from the bot's Home chat: BotArk hydrates the transcript
+History syncs from the bot's Home chat: BotLoft hydrates the transcript
 (latest 100 messages, the CLI `--limit` maximum) when you select the bot,
 when its account connects, on window focus, every 30s while the bot is
 selected, and via the chat-header sync button — so messages sent from the
-Orca app appear without chatting in BotArk first. Tool entries and literal
+Orca app appear without chatting in BotLoft first. Tool entries and literal
 `NO_REPLY` entries are skipped. Verified `agent read` entries carry no ids
-or timestamps, so BotArk derives content-based ids and reconciles them
+or timestamps, so BotLoft derives content-based ids and reconciles them
 against previously synced messages as the 100-entry window slides — repeated
 messages never collide or duplicate, and first-seen ordering times are
 preserved.
@@ -72,10 +72,10 @@ no-reply rather than an error.
 - Replies are not streamed token-by-token; the full reply appears when the
   turn finishes (`agent wait` + `agent read`).
 - **Leading `--`**: the Orca CLI argument parser treats any token starting
-  with `--` as a flag and does not support `--` end-of-options, so BotArk
+  with `--` as a flag and does not support `--` end-of-options, so BotLoft
   rejects `--`-prefixed bot names, paired hosts, and message texts with a
   clear validation error instead of letting the CLI reinterpret them.
-- One Orca bot per BotArk bot; add the platform again for another bot/host.
+- One Orca bot per BotLoft bot; add the platform again for another bot/host.
 - Orca bots are 1-1 only for now: they are excluded from collaboration rooms
   (so room transcripts and `[TOOL]` prompts never land in a bot's personal
   Home chat).
@@ -97,7 +97,7 @@ advertise it keep working unchanged — the desktop strips Orca bots,
 accounts, and messages from their snapshots, omits the Orca platform from
 room members, withholds snapshot patches (which could reintroduce Orca
 entries) in favor of full filtered snapshots, and skips Orca live events.
-The offline `.botark-sync` bundle likewise omits Orca, since bundle import
+The offline `.botloft-sync` bundle likewise omits Orca, since bundle import
 has no capability handshake; live sync adds Orca back for updated apps.
 When creating collaboration rooms from the phone (`room-create-v1`), Orca bots
 remain excluded because they are 1-1 only on desktop, keeping room transcripts
@@ -122,6 +122,6 @@ plus legacy/bare variants and are pinned by fixture tests in
 ## Testing a CI build
 
 The CI workflow packages macOS (and Windows) installers on pull requests
-and uploads them as run artifacts (`botark-macos-latest`, kept 3 days).
+and uploads them as run artifacts (`botloft-macos-latest`, kept 3 days).
 The macOS build is unsigned: download the artifact from the workflow run,
 unzip it, and open the `.dmg`/app with right-click → Open the first time.

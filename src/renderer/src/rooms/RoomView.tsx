@@ -743,8 +743,8 @@ export function RoomView({ id }: { id: string }) {
         textareaRef.current?.focus()
       })
     }
-    window.addEventListener('botark:room-append-draft', onAppend)
-    return () => window.removeEventListener('botark:room-append-draft', onAppend)
+    window.addEventListener('botloft:room-append-draft', onAppend)
+    return () => window.removeEventListener('botloft:room-append-draft', onAppend)
   }, [id, resize])
 
   const insertMention = useCallback((memberName: string) => {

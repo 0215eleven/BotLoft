@@ -200,12 +200,12 @@ export async function openHarkLoginWindow(accountId: string, parent?: BrowserWin
       await wc.executeJavaScript(
         buildGoogleFallbackBannerScript({
           title: nativeDisplayCopy("Google 登录受限或需要通行密钥", "Google sign-in is restricted or requires a passkey."),
-          detail: nativeDisplayCopy("可尝试兼容模式重试，或在系统浏览器打开 Hark 登录后使用「粘贴凭据导入」。", "Retry here, or sign in to Hark in your browser. Browser sign-in alone does not connect BoxLoft; return to Add Bot to complete the account import."),
+          detail: nativeDisplayCopy("可尝试兼容模式重试，或在系统浏览器打开 Hark 登录后使用「粘贴凭据导入」。", "Retry here, or sign in to Hark in your browser. Browser sign-in alone does not connect BotLoft; return to Add Bot to complete the account import."),
           buttonLabel: nativeDisplayCopy("在系统浏览器打开", "Open in browser"),
-          actionUrl: 'botark-external://open',
+          actionUrl: 'botloft-external://open',
           secondaryActions: [
-            { label: nativeDisplayCopy("尝试兼容模式重试", "Retry in compatibility mode"), actionUrl: 'botark-action://retry-firefox-ua' },
-            { label: nativeDisplayCopy("返回 Hark 登录页", "Back to Hark sign-in"), actionUrl: 'botark-action://back-to-login' }
+            { label: nativeDisplayCopy("尝试兼容模式重试", "Retry in compatibility mode"), actionUrl: 'botloft-action://retry-firefox-ua' },
+            { label: nativeDisplayCopy("返回 Hark 登录页", "Back to Hark sign-in"), actionUrl: 'botloft-action://back-to-login' }
           ]
         }),
         true
@@ -239,15 +239,15 @@ export async function openHarkLoginWindow(accountId: string, parent?: BrowserWin
     }
 
     wc.setWindowOpenHandler(({ url }) => {
-      if (url === 'botark-external://open') {
+      if (url === 'botloft-external://open') {
         void shell.openExternal(HARK_LOGIN_URL)
         return { action: 'deny' }
       }
-      if (url === 'botark-action://retry-firefox-ua') {
+      if (url === 'botloft-action://retry-firefox-ua') {
         retryWithFirefoxUa()
         return { action: 'deny' }
       }
-      if (url === 'botark-action://back-to-login') {
+      if (url === 'botloft-action://back-to-login') {
         backToLogin()
         return { action: 'deny' }
       }
@@ -275,17 +275,17 @@ export async function openHarkLoginWindow(accountId: string, parent?: BrowserWin
     })
 
     wc.on('will-navigate', (event, url) => {
-      if (url === 'botark-external://open') {
+      if (url === 'botloft-external://open') {
         event.preventDefault()
         void shell.openExternal(HARK_LOGIN_URL)
         return
       }
-      if (url === 'botark-action://retry-firefox-ua') {
+      if (url === 'botloft-action://retry-firefox-ua') {
         event.preventDefault()
         retryWithFirefoxUa()
         return
       }
-      if (url === 'botark-action://back-to-login') {
+      if (url === 'botloft-action://back-to-login') {
         event.preventDefault()
         backToLogin()
         return

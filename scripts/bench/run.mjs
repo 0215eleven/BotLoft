@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const runs = Math.max(1, Number(process.env.BOTARK_BENCH_RUNS || 5))
+const runs = Math.max(1, Number(process.env.BOTLOFT_BENCH_RUNS || 5))
 const resultsFile = resolve(root, '.cache/bench/results.jsonl')
 const summaryFile = resolve(root, '.cache/bench/summary.json')
 mkdirSync(dirname(resultsFile), { recursive: true })
@@ -21,7 +21,7 @@ for (let run = 0; run < runs; run++) {
       [resolve(root, 'node_modules/vitest/vitest.mjs'), 'run', '--config', 'scripts/bench/vitest.config.mts'],
       {
         cwd: root,
-        env: { ...process.env, NODE_ENV: 'production', BOTARK_BENCH_RESULTS: resultsFile },
+        env: { ...process.env, NODE_ENV: 'production', BOTLOFT_BENCH_RESULTS: resultsFile },
         stdio: ['ignore', 'pipe', 'pipe']
       }
     )

@@ -1,5 +1,5 @@
-export const SLACK_CHANNEL = 'botark:slack'
-export const SLACK_INBOUND = 'botark:slack:message'
+export const SLACK_CHANNEL = 'botloft:slack'
+export const SLACK_INBOUND = 'botloft:slack:message'
 export interface SlackBinding {
   roomId: string
   channel: string

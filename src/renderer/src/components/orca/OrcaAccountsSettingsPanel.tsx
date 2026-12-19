@@ -9,7 +9,7 @@ import { cn } from '@/lib/cn'
 import { useBotStore } from '@/store/botStore'
 
 /**
- * Settings → Orca: configured Orca accounts (one BotArk bot bound to one
+ * Settings → Orca: configured Orca accounts (one BotLoft bot bound to one
  * Orca bot on one host, reached through the local `orca` CLI). Adding a bot
  * goes through the New bot flow, which owns the connect form; this panel
  * lists what is configured and can re-check, disconnect, or remove it.

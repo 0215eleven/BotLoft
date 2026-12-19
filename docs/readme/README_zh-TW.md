@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="../assets/logo.png" alt="BoxLoft" width="108" />
+<img src="../assets/logo.png" alt="BotLoft" width="108" />
 
-# BoxLoft
+# BotLoft
 
 **把你常用的所有 Personal Agent，收進同一個深度客製的原生桌面工作台。**
 
@@ -10,23 +10,23 @@
 在一個絲滑、克制的 macOS / Windows 原生視窗裡並排使用 **Grok Bot**、**Google Antigravity**、**ChatGPT Dot**、**Meta Muse**、**Hark** 與開源 **Hermes**，或將它們拉進**跨平台多 Agent 協作室**接力共創。
 
 <p>
-  <a href="https://github.com/qybaihe/botark/releases/latest"><img src="https://img.shields.io/github/v/release/qybaihe/botark?style=flat-square&label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=2563eb" alt="最新版本" /></a>
-  <a href="https://github.com/qybaihe/botark/releases/latest"><img src="https://img.shields.io/badge/macOS-%E8%98%8B%E6%9E%9C%E7%B0%BD%E7%AB%A0%E8%88%87%E5%85%AC%E8%AD%89-16a34a?style=flat-square&logo=apple&logoColor=white" alt="蘋果簽章與公證" /></a>
-  <a href="https://github.com/qybaihe/botark/releases/latest"><img src="https://img.shields.io/badge/Windows-10%2F11_x64-0078d4?style=flat-square&logo=windows&logoColor=white" alt="Windows 10/11" /></a>
-  <a href="https://github.com/qybaihe/botark/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/qybaihe/botark/ci.yml?branch=main&style=flat-square&label=CI" alt="CI 狀態" /></a>
+  <a href="https://github.com/0215eleven/BotLoft/releases/latest"><img src="https://img.shields.io/github/v/release/0215eleven/BotLoft?style=flat-square&label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=2563eb" alt="最新版本" /></a>
+  <a href="https://github.com/0215eleven/BotLoft/releases/latest"><img src="https://img.shields.io/badge/macOS-%E8%98%8B%E6%9E%9C%E7%B0%BD%E7%AB%A0%E8%88%87%E5%85%AC%E8%AD%89-16a34a?style=flat-square&logo=apple&logoColor=white" alt="蘋果簽章與公證" /></a>
+  <a href="https://github.com/0215eleven/BotLoft/releases/latest"><img src="https://img.shields.io/badge/Windows-10%2F11_x64-0078d4?style=flat-square&logo=windows&logoColor=white" alt="Windows 10/11" /></a>
+  <a href="https://github.com/0215eleven/BotLoft/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/0215eleven/BotLoft/ci.yml?branch=main&style=flat-square&label=CI" alt="CI 狀態" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/%E6%8E%88%E6%AC%8A-MIT-0ea5e9?style=flat-square" alt="MIT 授權" /></a>
 </p>
 
 <h4>
-  <a href="https://qybaihe.github.io/botark/">🌐 官方網站</a>
+  <a href="https://github.com/0215eleven/BotLoft">🌐 官方網站</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/qybaihe/botark/releases/latest">🍎 下載 macOS 版 (Apple 晶片)</a>
+  <a href="https://github.com/0215eleven/BotLoft/releases/latest">🍎 下載 macOS 版 (Apple 晶片)</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/qybaihe/botark/releases/latest">💻 下載 macOS 版 (Intel)</a>
+  <a href="https://github.com/0215eleven/BotLoft/releases/latest">💻 下載 macOS 版 (Intel)</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/qybaihe/botark/releases/latest">🪟 下載 Windows 版</a>
+  <a href="https://github.com/0215eleven/BotLoft/releases/latest">🪟 下載 Windows 版</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/qybaihe/botark/discussions">💬 社群討論</a>
+  <a href="https://github.com/0215eleven/BotLoft/discussions">💬 社群討論</a>
 </h4>
 
 <sub>
@@ -54,8 +54,8 @@
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../assets/botark-dark.webp" />
-    <img src="../assets/botark-light.webp" alt="BoxLoft 深度客製三欄原生桌面工作台" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="../assets/botloft-dark.webp" />
+    <img src="../assets/botloft-light.webp" alt="BotLoft 深度客製三欄原生桌面工作台" width="100%" />
   </picture>
 </div>
 
@@ -76,7 +76,7 @@
     <td width="54%" valign="middle">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="../assets/feature-platforms-dark.webp" />
-        <img src="../assets/feature-platforms-light.webp" alt="BoxLoft 六大平台統一接入導覽" width="100%" />
+        <img src="../assets/feature-platforms-light.webp" alt="BotLoft 六大平台統一接入導覽" width="100%" />
       </picture>
     </td>
   </tr>
@@ -84,7 +84,7 @@
     <td width="54%" valign="middle">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="../assets/feature-accounts-dark.webp" />
-        <img src="../assets/feature-accounts-light.webp" alt="BoxLoft 六大平台管理控制台" width="100%" />
+        <img src="../assets/feature-accounts-light.webp" alt="BotLoft 六大平台管理控制台" width="100%" />
       </picture>
     </td>
     <td width="46%" valign="middle">
@@ -97,7 +97,7 @@
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../assets/feature-rooms-dark.webp" />
-    <img src="../assets/feature-rooms-light.webp" alt="BoxLoft 跨平台多 Agent 協作室與共識定稿" width="100%" />
+    <img src="../assets/feature-rooms-light.webp" alt="BotLoft 跨平台多 Agent 協作室與共識定稿" width="100%" />
   </picture>
 </div>
 
@@ -122,11 +122,11 @@
 
 ## ⚡ 30 秒快速開始
 
-前往 [**GitHub Releases 最新版本**](https://github.com/qybaihe/botark/releases/latest) 下載安裝包：
+前往 [**GitHub Releases 最新版本**](https://github.com/0215eleven/BotLoft/releases/latest) 下載安裝包：
 
-- **macOS（Apple 晶片 / Intel）**：`BoxLoft-<版本號>-arm64.dmg` / `x64.dmg`（✅ **Apple Developer ID 官方簽章與公證**，拖入「應用程式」即可直接開啟）
-- **Windows 10 / 11（64 位元）**：`BoxLoft-Setup-<版本號>-x64.exe`
-- **Android 8.0+ / iOS**：`BoxLoft-<版本號>-android.apk` / 詳見 [`ios/BotArk/README.md`](../../ios/BotArk/README.md)
+- **macOS（Apple 晶片 / Intel）**：`BotLoft-<版本號>-arm64.dmg` / `x64.dmg`（✅ **Apple Developer ID 官方簽章與公證**，拖入「應用程式」即可直接開啟）
+- **Windows 10 / 11（64 位元）**：`BotLoft-Setup-<版本號>-x64.exe`
+- **Android 8.0+ / iOS**：`BotLoft-<版本號>-android.apk` / 詳見 [`ios/BotLoft/README.md`](../../ios/BotLoft/README.md)
 
 ---
 
@@ -143,17 +143,17 @@
 ## 🤝 社群與致謝
 
 - 感謝 [**LINUX DO**](https://linux.do/) 社群與各位開發者的交流、回饋與支持。
-- 歡迎在 [**GitHub Discussions**](https://github.com/qybaihe/botark/discussions) 分享你的多 Agent 工作流或建議下一個想接入的平台。
+- 歡迎在 [**GitHub Discussions**](https://github.com/0215eleven/BotLoft/discussions) 分享你的多 Agent 工作流或建議下一個想接入的平台。
 
 ---
 
 ## 📈 Star 增長趨勢
 
 <div align="center">
-  <a href="https://star-history.com/#qybaihe/botark&Date">
+  <a href="https://star-history.com/#0215eleven/BotLoft&Date">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=qybaihe/botark&type=Date&theme=dark" />
-      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=qybaihe/botark&type=Date" width="100%" />
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=0215eleven/BotLoft&type=Date&theme=dark" />
+      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=0215eleven/BotLoft&type=Date" width="100%" />
     </picture>
   </a>
 </div>
@@ -162,5 +162,5 @@
 
 <div align="center">
   基於 <a href="../../LICENSE"><b>MIT 授權條款</b></a> 開源。<br />
-  <sub>如果 <b>BoxLoft</b> 讓你的多 Agent 日常清爽了不少，歡迎點亮右上角的 <b>⭐ Star</b> 支持我們！</sub>
+  <sub>如果 <b>BotLoft</b> 讓你的多 Agent 日常清爽了不少，歡迎點亮右上角的 <b>⭐ Star</b> 支持我們！</sub>
 </div>

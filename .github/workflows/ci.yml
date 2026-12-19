@@ -65,7 +65,7 @@ jobs:
           cat "release/${{ matrix.update_file }}"
       - uses: actions/upload-artifact@v7
         with:
-          name: boxloft-${{ matrix.os }}
+          name: BotLoft-${{ matrix.os }}
           retention-days: 3
           if-no-files-found: error
           path: |

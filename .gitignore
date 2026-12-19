@@ -18,8 +18,8 @@ resources/bin/
 xcuserdata/
 DerivedData/
 *.xcresult
-android/BotArk/.gradle/
-android/BotArk/build/
-android/BotArk/app/build/
-android/BotArk/local.properties
-android/BotArk/.idea/
+android/BotLoft/.gradle/
+android/BotLoft/build/
+android/BotLoft/app/build/
+android/BotLoft/local.properties
+android/BotLoft/.idea/

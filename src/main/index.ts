@@ -122,7 +122,7 @@ if (userDataResolution.warning) {
   console.warn(userDataResolution.warning)
 }
 app.setPath('userData', userDataResolution.dir)
-app.setName('BoxLoft')
+app.setName('BotLoft')
 
 // Two instances share userData and race on every JSON store and on
 // Chromium's profile; hand the second launch over to the first.
@@ -166,7 +166,7 @@ function createMainWindow(): BrowserWindow {
     minWidth: 1080,
     minHeight: 620,
     show: false,
-    title: 'BoxLoft',
+    title: 'BotLoft',
     backgroundColor: '#f7f7f8',
     autoHideMenuBar: true,
     ...(windowIcon ? { icon: windowIcon } : {}),

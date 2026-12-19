@@ -25,6 +25,7 @@ concurrency:
 jobs:
   build:
     name: Build Website
+    if: github.event_name == 'workflow_dispatch' || github.event.repository.has_pages
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

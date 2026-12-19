@@ -89,8 +89,8 @@ export function applySlackConnection(bridge: SlackBridge, connection: Omit<Slack
 }) {
   unsubscribe?.()
   unsubscribe = undefined
-  if (connection.connected) sessionStorage.setItem('botark.slack.connected', '1')
-  else sessionStorage.removeItem('botark.slack.connected')
+  if (connection.connected) sessionStorage.setItem('botloft.slack.connected', '1')
+  else sessionStorage.removeItem('botloft.slack.connected')
   const destinations = connection.connected ? Object.fromEntries(connection.bindings.map((b) => [b.roomId, {
     channel: b.channel, thread: b.thread ?? b.defaultThread, bindingGeneration: b.bindingGeneration
   }])) : {}

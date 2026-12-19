@@ -532,7 +532,7 @@ describe('OrcaCliClient', () => {
 
 
 describe('Orca CLI hardening & verified v1.4.309 schemas', () => {
-  const tempDir = mkdtempSync(join(tmpdir(), 'botark-orca-test-'))
+  const tempDir = mkdtempSync(join(tmpdir(), 'botloft-orca-test-'))
   afterAll(() => rmSync(tempDir, { recursive: true, force: true }))
 
   it('caps history and read limits at the CLI maximum of 100', () => {

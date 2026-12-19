@@ -4,6 +4,8 @@ import { basename, win32 } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import type { McpServerConfigInput, McpTransportType } from '@shared/workspace'
 
+export const HERMES_WORKSPACE_NAMES = ['botloft_workspace', 'botark_workspace'] as const
+
 export interface ParsedMcpServer {
   name: string
   transport: McpTransportType | 'auto'
@@ -437,7 +439,7 @@ function extractServerMap(
   throw new Error('缺少 mcpServers / servers 对象或有效的 MCP 服务配置')
 }
 
-function isLoopbackBotarkUrl(url: string | undefined, skipUrls?: Set<string>): boolean {
+function isLoopbackBotLoftUrl(url: string | undefined, skipUrls?: Set<string>): boolean {
   if (!url) return false
   if (skipUrls?.has(url)) return true
   try {
@@ -486,7 +488,7 @@ export function parseMcpConfigObject(
     const normalized = normalizeServerEntry(rawName, rawCfg, {
       workspaceRoot: options?.workspaceRoot
     })
-    if (isLoopbackBotarkUrl(normalized.url, options?.skipLoopbackUrls)) continue
+    if (isLoopbackBotLoftUrl(normalized.url, options?.skipLoopbackUrls)) continue
     out.push(normalized)
   }
   return out
@@ -518,7 +520,7 @@ export function parseHermesYamlMcpServers(
   const obj = parsed as Record<string, unknown>
   const mcpServers = obj['mcp_servers']
   if (!mcpServers || typeof mcpServers !== 'object' || Array.isArray(mcpServers)) return []
-  const skipNames = new Set<string>(['botark_workspace', ...(options?.skipServerNames ?? [])])
+  const skipNames = new Set<string>([...HERMES_WORKSPACE_NAMES, ...(options?.skipServerNames ?? [])])
   const out: ParsedMcpServer[] = []
   for (const [rawName, rawCfg] of Object.entries(mcpServers as Record<string, unknown>)) {
     const trimmedName = rawName.trim()
@@ -526,7 +528,7 @@ export function parseHermesYamlMcpServers(
     const normalized = normalizeServerEntry(trimmedName, rawCfg, {
       workspaceRoot: options?.workspaceRoot
     })
-    if (isLoopbackBotarkUrl(normalized.url, options?.skipLoopbackUrls)) continue
+    if (isLoopbackBotLoftUrl(normalized.url, options?.skipLoopbackUrls)) continue
     out.push(normalized)
   }
   return out

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MuseMainEvent } from '@shared/ipc'
 
 const WINDOWS_ELECTRON_UA =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) BotArk/0.21.0 Chrome/142.0.0.0 Electron/45.4.1 Safari/537.36'
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) BotLoft/0.21.0 Chrome/142.0.0.0 Electron/45.4.1 Safari/537.36'
 
 interface FakeCookie {
   name: string
@@ -85,7 +85,7 @@ const h = vi.hoisted(() => {
   class FakeSession {
     readonly cookies = new FakeCookieStore()
     userAgent =
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) BotArk/0.21.0 Chrome/142.0.0.0 Electron/45.4.1 Safari/537.36'
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) BotLoft/0.21.0 Chrome/142.0.0.0 Electron/45.4.1 Safari/537.36'
     readonly setUserAgent = vi.fn((ua: string) => { this.userAgent = ua })
     readonly clearStorageData = vi.fn(async () => { this.cookies.items = [] })
     readonly clearCache = vi.fn(async () => undefined)
@@ -290,7 +290,7 @@ describe('Muse multi-account isolation', () => {
   let manager: MuseSessionManager
 
   beforeEach(() => {
-    tempDir = mkdtempSync(join(tmpdir(), 'botark-muse-multi-'))
+    tempDir = mkdtempSync(join(tmpdir(), 'botloft-muse-multi-'))
     h.state.userDataDir = tempDir
     h.state.applyProxy = vi.fn(async () => undefined)
     h.state.releaseProxy = vi.fn(async () => undefined)
@@ -642,12 +642,12 @@ describe('Muse multi-account isolation', () => {
     const acc = 'acc_pane_first'
     const ses = h.getSession(partitionForAccount(acc))
     views.create({ botId: 'bot_pane_first', accountId: acc, url: 'https://muse.ai', label: 'Meta Muse · Pane' })
-    expect(ses.getUserAgent()).not.toMatch(/Electron|BotArk/)
+    expect(ses.getUserAgent()).not.toMatch(/Electron|BotLoft/)
     expect(ses.getUserAgent()).toContain('Windows NT 10.0; Win64; x64')
     expect(ses.beforeSendHeadersFilter?.urls).toContain('*://*.muse.ai/*')
   })
 
-  it('flags duplicate Muse viewer ids across two BotArk accounts without logging tokens', async () => {
+  it('flags duplicate Muse viewer ids across two BotLoft accounts without logging tokens', async () => {
     const accA = 'acc_dup_a'
     const accB = 'acc_dup_b'
     const sesA = h.getSession(partitionForAccount(accA))
@@ -706,7 +706,7 @@ describe('Muse multi-account isolation', () => {
     const cleanUa = ses.getUserAgent()
     expect(cleanUa).toContain('Windows NT 10.0; Win64; x64')
     expect(cleanUa).toContain('Chrome/142.0.0.0')
-    expect(cleanUa).not.toMatch(/Electron|BotArk|Macintosh/i)
+    expect(cleanUa).not.toMatch(/Electron|BotLoft|Macintosh/i)
 
     const internals = manager as unknown as {
       native: { peek: (id: string) => { gateway: { opts: { userAgent?: string } } } | undefined }

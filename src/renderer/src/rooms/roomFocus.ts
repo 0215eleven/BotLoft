@@ -1,4 +1,4 @@
-export const ROOM_FOCUS_EVENT = 'botark:focus-room-message'
+export const ROOM_FOCUS_EVENT = 'botloft:focus-room-message'
 let pending: { roomId: string; messageId: string } | undefined
 
 export function focusRoomMessage(roomId: string, messageId: string): void {

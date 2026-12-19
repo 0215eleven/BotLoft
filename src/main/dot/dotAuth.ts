@@ -76,14 +76,12 @@ function resolveStorePath(): string {
   } catch {
     /* standalone node */
   }
-  if (process.platform === 'darwin') {
-    const legacy = join(homedir(), 'Library', 'Application Support', 'bothub', 'dot-accounts.json')
-    const next = join(homedir(), 'Library', 'Application Support', 'botark', 'dot-accounts.json')
-    return !existsSync(next) && existsSync(legacy) ? legacy : next
-  }
-  const legacyDot = join(homedir(), '.bothub', 'dot-accounts.json')
-  const nextDot = join(homedir(), '.botark', 'dot-accounts.json')
-  return !existsSync(nextDot) && existsSync(legacyDot) ? legacyDot : nextDot
+  const paths = ['botloft', 'botark', 'bothub'].map(name =>
+    process.platform === 'darwin'
+      ? join(homedir(), 'Library', 'Application Support', name, 'dot-accounts.json')
+      : join(homedir(), '.' + name, 'dot-accounts.json')
+  )
+  return paths.find(path => existsSync(path)) ?? paths[0]!
 }
 
 const accountStore = new Map<string, DotStoredAccount>()

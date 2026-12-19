@@ -54,7 +54,7 @@ let root: string
 let tempBase: string
 
 async function workspaceOp(scope: string, request: Record<string, unknown>): Promise<unknown> {
-  const handler = mocks.handle.mock.calls.find((call) => call[0] === 'botark:workspace')![1]
+  const handler = mocks.handle.mock.calls.find((call) => call[0] === 'botloft:workspace')![1]
   return handler({ sender, senderFrame: sender.mainFrame }, scope, request)
 }
 
@@ -73,7 +73,7 @@ async function portalRequest(
   localUrl?: string
   error?: string
 }> {
-  const handler = mocks.handle.mock.calls.find((call) => call[0] === 'botark:workspace-portal')![1]
+  const handler = mocks.handle.mock.calls.find((call) => call[0] === 'botloft:workspace-portal')![1]
   return handler(eventOverride ?? { sender, senderFrame: sender.mainFrame }, request)
 }
 
@@ -82,7 +82,7 @@ describe('workspace portal', () => {
     mocks.handle.mockReset()
     mocks.confirm.mockReset()
     mocks.confirm.mockResolvedValue({ response: 1 })
-    tempBase = await mkdtemp(join(tmpdir(), 'botark-portal-'))
+    tempBase = await mkdtemp(join(tmpdir(), 'botloft-portal-'))
     root = join(tempBase, 'ws')
     await mkdir(root, { recursive: true })
     await writeFile(join(root, 'notes.txt'), 'hello portal\n', 'utf-8')

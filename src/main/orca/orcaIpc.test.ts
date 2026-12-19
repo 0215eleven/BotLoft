@@ -87,7 +87,7 @@ const call = <T = unknown>(channel: string, arg?: unknown, event: unknown = vali
 const rpc = (req: OrcaRpcRequest) => call<OrcaRpcResponse>(ORCA_CHANNELS.rpc, req)
 
 beforeAll(() => {
-  mock.userData = mkdtempSync(join(tmpdir(), 'botark-orca-ipc-'))
+  mock.userData = mkdtempSync(join(tmpdir(), 'botloft-orca-ipc-'))
   registerOrcaIpc(() => mainWindow)
 })
 

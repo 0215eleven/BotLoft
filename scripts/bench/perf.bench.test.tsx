@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { GrokConnectClient } from '@main/grok/connectClient'
 
-const RESULTS_FILE = process.env.BOTARK_BENCH_RESULTS || resolve('.cache/bench/results.jsonl')
+const RESULTS_FILE = process.env.BOTLOFT_BENCH_RESULTS || resolve('.cache/bench/results.jsonl')
 
 function record(metric: string, valueMs: number, work: number, errors: number, extra?: Record<string, unknown>) {
   mkdirSync(dirname(RESULTS_FILE), { recursive: true })

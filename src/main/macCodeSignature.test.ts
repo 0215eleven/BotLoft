@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const dir = mkdtempSync(join(tmpdir(), 'botark-codesign-'))
+const dir = mkdtempSync(join(tmpdir(), 'botloft-codesign-'))
 const spawnMock = vi.fn()
 const spawnSyncMock = vi.fn((..._args: unknown[]) => { throw new Error('spawnSync blocks the main process') })
 
@@ -80,13 +80,13 @@ describe('inspectMacCodeSignature', () => {
     expect(spawnMock).toHaveBeenCalledTimes(1)
     expect(spawnMock.mock.calls[0]?.[0]).toBe('/usr/bin/codesign')
 
-    child.stderr.emit('data', Buffer.from('Executable=/Applications/BotArk.app/Contents/MacOS/BotArk\nAuthority=Developer ID Application: BotArk (TEAMID)\n'))
+    child.stderr.emit('data', Buffer.from('Executable=/Applications/BotLoft.app/Contents/MacOS/BotLoft\nAuthority=Developer ID Application: BotLoft (TEAMID)\n'))
     child.emit('close', 0)
 
     const status = await pending
     expect(status.codeSigned).toBe(true)
-    expect(status.signingAuthority).toBe('Developer ID Application: BotArk (TEAMID)')
-    await expect(inspectMacCodeSignature()).resolves.toEqual({ codeSigned: true, authority: 'Developer ID Application: BotArk (TEAMID)' })
+    expect(status.signingAuthority).toBe('Developer ID Application: BotLoft (TEAMID)')
+    await expect(inspectMacCodeSignature()).resolves.toEqual({ codeSigned: true, authority: 'Developer ID Application: BotLoft (TEAMID)' })
     expect(spawnMock).toHaveBeenCalledTimes(1)
   })
 

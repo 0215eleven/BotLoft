@@ -5,7 +5,7 @@
  * Unlike Hermes/DS Bot there are no secrets to encrypt: an account is just
  * which `orca` binary to run, an optional paired host (`--environment`),
  * and the Orca bot name. Authentication is the user's own Orca login,
- * handled by the CLI/runtime outside BotArk.
+ * handled by the CLI/runtime outside BotLoft.
  */
 import { join } from 'node:path'
 import { app } from 'electron'

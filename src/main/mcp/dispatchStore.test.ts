@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,7 +16,7 @@ describe('dispatchStore', () => {
   let dir: string
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'botark-dispatch-store-'))
+    dir = await mkdtemp(join(tmpdir(), 'botloft-dispatch-store-'))
     mocks.userDataDir = dir
   })
 
@@ -40,7 +40,7 @@ describe('dispatchStore', () => {
       confirmEachTask: true
     })
 
-    const raw = await readFile(join(dir, 'botark-dispatch-mcp.json'), 'utf8')
+    const raw = await readFile(join(dir, 'botloft-dispatch-mcp.json'), 'utf8')
     expect(raw).not.toContain(token)
     expect(JSON.parse(raw)).toEqual({
       tokenSha256: hashDispatchToken(token),
@@ -49,6 +49,14 @@ describe('dispatchStore', () => {
       confirmEachTask: true
     })
     expect(loadDispatchMcpConfig()).toEqual(JSON.parse(raw))
+  })
+
+  it('keeps using an existing dispatch configuration after a rename', async () => {
+    const previous = join(dir, 'botark-dispatch-mcp.json')
+    await writeFile(previous, JSON.stringify({ allowedTargets: [], confirmEachTask: true }))
+    expect(loadDispatchMcpConfig().confirmEachTask).toBe(true)
+    saveDispatchMcpConfig({ allowedTargets: [], confirmEachTask: false })
+    expect(JSON.parse(await readFile(previous, 'utf8')).confirmEachTask).toBe(false)
   })
 
   it('drops malformed allowlist entries', () => {

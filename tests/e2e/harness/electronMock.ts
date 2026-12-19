@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { vi } from 'vitest'
 
 export const DEFAULT_ELECTRON_UA =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) BotArk/0.12.1 Chrome/136.0.0.0 Electron/45.2.1 Safari/537.36'
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) BotLoft/0.12.1 Chrome/136.0.0.0 Electron/45.2.1 Safari/537.36'
 
 export interface MockCookie {
   name: string
@@ -404,7 +404,7 @@ class ElectronHarness {
 
   ensureUserDataDir(): string {
     if (!this.userDataDir) {
-      this.userDataDir = mkdtempSync(join(tmpdir(), 'botark-e2e-userdata-'))
+      this.userDataDir = mkdtempSync(join(tmpdir(), 'botloft-e2e-userdata-'))
       this.createdTempDirs.push(this.userDataDir)
     }
     return this.userDataDir
@@ -430,7 +430,7 @@ class ElectronHarness {
     if (opts.userDataDir) {
       this.userDataDir = opts.userDataDir
     } else {
-      this.userDataDir = mkdtempSync(join(tmpdir(), 'botark-e2e-userdata-'))
+      this.userDataDir = mkdtempSync(join(tmpdir(), 'botloft-e2e-userdata-'))
       this.createdTempDirs.push(this.userDataDir)
     }
     this.encryptionAvailable = true
@@ -514,9 +514,9 @@ class ElectronHarness {
 
     return {
       workspace: {
-        manage: (scope: string, req: unknown) => this.invokeIpc('botark:workspace', scope, req),
+        manage: (scope: string, req: unknown) => this.invokeIpc('botloft:workspace', scope, req),
         run: (scope: string, tool: string, args: Record<string, unknown>, recipient: string) =>
-          this.invokeIpc('botark:workspace', scope, { op: 'run', tool, args, recipient })
+          this.invokeIpc('botloft:workspace', scope, { op: 'run', tool, args, recipient })
       },
       grok: {
         openLogin: (req: unknown) => this.invokeIpc('bothub:grok:open-login', req),
@@ -595,7 +595,7 @@ export function getElectronMockModule() {
       isPackaged: false,
       isReady: () => false,
       getVersion: () => '0.12.1',
-      getName: () => 'BotArk',
+      getName: () => 'BotLoft',
       isDefaultProtocolClient: () => false,
       setAsDefaultProtocolClient: () => true
     },

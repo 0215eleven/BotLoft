@@ -1,7 +1,7 @@
 import { usePrefsStore } from '@/store/prefsStore'
 import { desktopNotices } from './desktopNotices'
 
-/** Localize legacy BotArk-owned text. Never translate user chat or provider pages. */
+/** Localize legacy BotLoft-owned text. Never translate user chat or provider pages. */
 export function desktopCopy(zh: string, en: string, values?: unknown[]): string {
   const text = usePrefsStore.getState().locale === 'zh' ? zh : en
   return values ? text.replace(/\{(\d+)\}/g, (part, i: string) => (
@@ -33,7 +33,7 @@ export function desktopNotice(value: string | undefined): string | undefined
 export function desktopNotice(value: string | null | undefined): string | null | undefined
 export function desktopNotice(value: string | null | undefined): string | null | undefined {
   if (!value || usePrefsStore.getState().locale === 'zh' || !/\p{Script=Han}/u.test(value)) return value
-  const diagnostic = value.replace(/^Error invoking remote method ['"](?:botark|bothub):[^'"]+['"]:\s*(?:Error:\s*)?/, '')
+  const diagnostic = value.replace(/^Error invoking remote method ['"](?:botloft|botark|bothub):[^'"]+['"]:\s*(?:Error:\s*)?/, '')
   const exact = Object.hasOwn(desktopNotices, diagnostic) ? desktopNotices[diagnostic] : undefined
   if (exact) return exact
   if (diagnostic.length > 1800) return value

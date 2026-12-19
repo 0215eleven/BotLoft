@@ -17,7 +17,7 @@ import type { Bot, BotAccount, ChatMessage } from '@/types'
 import { collectArtifacts, collectNeedsYou, memoizeWorkspaceSelector } from '@/workspace/canvasModel'
 import { deriveRoomTasks } from '@/workspace/roomTasks'
 
-const RESULTS_FILE = process.env.BOTARK_BENCH_RESULTS || resolve('.cache/bench/results.jsonl')
+const RESULTS_FILE = process.env.BOTLOFT_BENCH_RESULTS || resolve('.cache/bench/results.jsonl')
 
 function record(metric: string, valueMs: number, work: number, errors: number, extra?: Record<string, unknown>) {
   mkdirSync(dirname(RESULTS_FILE), { recursive: true })
@@ -180,7 +180,7 @@ it('bench: mobile sync bridge + server while 1 bot and 1 room stream 200 deltas 
     errors: {}
   })
 
-  const dir = mkdtempSync(join(tmpdir(), 'botark-bench-msync-'))
+  const dir = mkdtempSync(join(tmpdir(), 'botloft-bench-msync-'))
   const server = new MobileSyncServer({ storePath: join(dir, 'devices.json'), defaultPort: 0, hostName: 'Bench-Mac' })
   let stateListener: ((state: MobileSyncStateView) => void) | undefined
   const adapterListeners: AdapterListener[] = []

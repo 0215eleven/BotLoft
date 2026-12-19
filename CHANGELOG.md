@@ -1,13 +1,13 @@
 # Changelog
 
-All notable changes to **BotArk** (formerly BotHub) are documented in this file.
+All notable changes to **BotLoft** (formerly BotHub) are documented in this file.
 
 ## [0.22.0] - 2026-12-18
 
 ### Added
 
 - **Gemini Web (`gemini.google.com`) MVP alongside Gemini API Key** (#146, refs #92): adds a separate, experimental `gemini-web` platform (**Gemini 网页版**) alongside **Google Gemini (API Key)** (`gemini`), using the Antigravity-style isolated Chromium partition login (or cURL / Cookie / JSON import with rollback on failed verification), multi-account Google `authuser` probing, main-process `SAPISIDHASH` signing, BardChatUi bootstrap (`WIZ_global_data` / `AF_initDataCallback`) extraction, incremental `batchexecute` framing and `StreamGenerate` (`hNvQHb`) stream reassembly with history fallback recovery, cloud conversation list / history / rename / delete, optional Gem (`gemini.google.com/gem/...`) targeting, authenticated Google-media proxy preview (`fetchMedia`) under renderer CSP, stop-generation and session-expired / rate-limit / network error handling, and collaboration-room support with post-acceptance `no-reply` semantics. Existing `gemini` API Key bots, vault keys, and local SQLite sessions are untouched; `gemini-web` is gated as desktop-only alongside `gemini` until companion apps decode it in their platform enum. Shared Google first-party auth and cookie-import helpers are factored out and reused by Antigravity and Gemini Web. Protocol parsing, stream reassembly, normalization, credential import, media proxy, adapter behavior, registration, mobile gating, and Gemini API Key coexistence are covered by fixture unit tests; live Google-account sign-in and current production RPC IDs still require manual verification (see `docs/gemini-web/README.md`).
-- **Orca bots on the iOS & Android companions** (#133, #145): Orca bots, account status, and Home-chat history now sync over the LAN Mobile Sync bridge, and phone sends relay through the desktop Orca adapter. Sync is capability-gated for backward compatibility — updated apps advertise `orca-platform-v1` (WebSocket `caps`/`hello`, plus `caps` on the pair and snapshot HTTP endpoints), while older builds, whose platform enum cannot decode `orca`, receive snapshots with Orca stripped, full filtered snapshots instead of snapshot patches, and no Orca live events; the offline `.botark-sync` bundle omits Orca for the same reason. Orca remains desktop-configured and is excluded from the phone-side standalone add picker.
+- **Orca bots on the iOS & Android companions** (#133, #145): Orca bots, account status, and Home-chat history now sync over the LAN Mobile Sync bridge, and phone sends relay through the desktop Orca adapter. Sync is capability-gated for backward compatibility — updated apps advertise `orca-platform-v1` (WebSocket `caps`/`hello`, plus `caps` on the pair and snapshot HTTP endpoints), while older builds, whose platform enum cannot decode `orca`, receive snapshots with Orca stripped, full filtered snapshots instead of snapshot patches, and no Orca live events; the offline `.botloft-sync` bundle omits Orca for the same reason. Orca remains desktop-configured and is excluded from the phone-side standalone add picker.
 - **Create desktop collaboration rooms from iOS & Android** (#151, #154, refs #110): the Rooms tab on both companions gains a **New Collaboration Room** flow while paired with an updated desktop — optional room name and initial goal/brief, 2–6 connected room-eligible desktop bots (Orca 1-1 bots and phone-local standalone bots excluded), `auto` / `manual` reply mode, and a 1–24 turn limit — and opens the new room immediately. Room creation reuses the desktop renderer's `addRoom` + `submitBrief` path over authenticated, idempotent `POST /api/mobile/v1/rooms`, gated by the `room-create-v1` capability so older desktops hide the entry and older phones receive byte-identical payloads. Idempotency keys are scoped per authenticated paired `deviceId` on the desktop, and retrying an unchanged form on iOS/Android reuses the same `clientRequestId` so network retries reconcile with the already-created room instead of colliding across devices or returning `409 duplicate_request`.
 - **Drag to reorder sidebar sections** (#141): sidebar section headers can now be dragged up or down (including to the end of the list via a trailing drop zone) to reorder groups, persisted in workspace state across reloads using a private drag type that leaves bot and room-member drags unaffected.
 
@@ -36,7 +36,7 @@ All notable changes to **BotArk** (formerly BotHub) are documented in this file.
 
 ### Added
 
-- **Native Orca bot adapter via the `orca` CLI** (#125, closes #124): manage local and paired-host (`--environment`) Orca bots alongside Grok Bot and Meta Muse through the documented `orca` CLI (`orca status`, `bot list`, `bot chats`, `agent send`/`wait`/`read`, JSON output, no shell interpolation, no stored credentials), targeting each bot's Home chat with hardened CLI flag validation and well-known CLI path probing. Home-chat history syncs into BotArk on select/connect/focus and every 30s while selected with stable sliding-window ID reconciliation so repeated messages never collide or duplicate; accepted-before-reply semantics ensure a timed-out wait never re-sends, Stop cancels in-flight CLI runs, IPC sender validation is enforced, and mobile platforms remain gated as desktop-only. CLI JSON schemas were verified against Orca v1.4.305 and v1.4.309 (see `docs/orca/README.md`).
+- **Native Orca bot adapter via the `orca` CLI** (#125, closes #124): manage local and paired-host (`--environment`) Orca bots alongside Grok Bot and Meta Muse through the documented `orca` CLI (`orca status`, `bot list`, `bot chats`, `agent send`/`wait`/`read`, JSON output, no shell interpolation, no stored credentials), targeting each bot's Home chat with hardened CLI flag validation and well-known CLI path probing. Home-chat history syncs into BotLoft on select/connect/focus and every 30s while selected with stable sliding-window ID reconciliation so repeated messages never collide or duplicate; accepted-before-reply semantics ensure a timed-out wait never re-sends, Stop cancels in-flight CLI runs, IPC sender validation is enforced, and mobile platforms remain gated as desktop-only. CLI JSON schemas were verified against Orca v1.4.305 and v1.4.309 (see `docs/orca/README.md`).
 - **ChatGPT / Dot MCP dispatch connector** (#122, Issue #109): opt-in Settings tab to delegate single tasks from a native Dot/ChatGPT chat to allowlisted Grok Bot agents via an authenticated temporary HTTPS MCP tunnel (`list_agents`, `delegate_task`, `get_task_result`), with isolated fresh conversations, optional per-task desktop confirmation, and 15-minute idle auto-close.
 
 ### Performance
@@ -69,7 +69,7 @@ All notable changes to **BotArk** (formerly BotHub) are documented in this file.
 
 ### Fixed
 
-- **Antigravity repeated HTTP 401 during macOS login & verification** (#114): `SAPISIDHASH` now signs cookies with RPC-origin (`aicode.clients6.google.com`) precedence so the signature matches the transmitted cookie jar; session probing falls back across multi-account `authuser` indices on 401/403; `SAPISIDHASH` timestamps compensate for local clock skew using Google's `Date` header; JSPB gRPC error envelopes inside HTTP 200 responses are detected instead of being misread as profiles; DevTools "Copy Request Headers" paste import keeps multi-line headers; macOS Client Hints report the real `process.getSystemVersion()`; and redacted `[antigravity-auth]` diagnostics are written to `~/Library/Logs/BotArk/antigravity-auth.log` without logging secrets.
+- **Antigravity repeated HTTP 401 during macOS login & verification** (#114): `SAPISIDHASH` now signs cookies with RPC-origin (`aicode.clients6.google.com`) precedence so the signature matches the transmitted cookie jar; session probing falls back across multi-account `authuser` indices on 401/403; `SAPISIDHASH` timestamps compensate for local clock skew using Google's `Date` header; JSPB gRPC error envelopes inside HTTP 200 responses are detected instead of being misread as profiles; DevTools "Copy Request Headers" paste import keeps multi-line headers; macOS Client Hints report the real `process.getSystemVersion()`; and redacted `[antigravity-auth]` diagnostics are written to `~/Library/Logs/BotLoft/antigravity-auth.log` without logging secrets.
 - **Grok & Hark stream lifecycle hardening** (#113): the persistent Grok watch refreshes rejected tokens once on HTTP 401, honors `Retry-After` and `RetryInfo.retryDelay` rate-limit backoff, recovers monotonically from `cursor_too_old` without full transcript replays, prunes per-agent cursors on `access_denied`, cleans up cleared generations in the UI via `message_deleted`, and applies incremental `roster_changed` payloads without a redundant `ListGrokBotAgents` round-trip. Hark sync now advances cursors on frame-less polls, backs off on transient errors, and stops immediately on 401.
 - **Dot retry loops, native turn errors & Gemini stall timeouts** (#115): Dot background Celsius WS and room polling stop on 401 (instead of looping on expired tokens) and back off exponentially on transient errors; Dot native App-Server turns now surface `turn/failed` and non-retried errors instead of returning empty replies or hanging for 120s; Gemini streams now enforce a 45s connect/headers timeout and 90s per-chunk SSE idle timeout inside the 10-minute budget.
 - **Dot & Gemini post-acceptance no-reply classification** (#119): errors and cancellations after a turn has been accepted are now classified as `no-reply` so collaboration rooms do not misclassify accepted turns as unsent and double-send.
@@ -90,7 +90,7 @@ All notable changes to **BotArk** (formerly BotHub) are documented in this file.
 
 ### Added
 
-- **Portable packages and portable data directory** (#87): added a Windows `portable` target (`BotArk-Portable-<version>-x64.exe`) alongside the NSIS installer. Startup resolves the data directory in order of `--user-data-dir=<path>`, `PORTABLE_EXECUTABLE_DIR`, or a sibling `BotArkData` folder / `.botark-portable` marker (next to the executable on Windows/Linux, or next to `BotArk.app` on macOS). Portable mode skips the legacy `BotHub` migration, creates missing directories, and falls back to the default `userData` with a warning when the location is read-only.
+- **Portable packages and portable data directory** (#87): added a Windows `portable` target (`BotLoft-Portable-<version>-x64.exe`) alongside the NSIS installer. Startup resolves the data directory in order of `--user-data-dir=<path>`, `PORTABLE_EXECUTABLE_DIR`, or a sibling `BotLoftData` folder / `.botloft-portable` marker (next to the executable on Windows/Linux, or next to `BotLoft.app` on macOS). Portable mode skips the legacy `BotHub` migration, creates missing directories, and falls back to the default `userData` with a warning when the location is read-only.
 
 ### Changed
 
@@ -111,7 +111,7 @@ All notable changes to **BotArk** (formerly BotHub) are documented in this file.
 ### Changed
 
 - Expanded English and Simplified Chinese across the desktop workspace and iOS companion ([PR 88](https://github.com/qybaihe/botark/pull/88)). New desktop profiles use the first supported system language; existing profiles keep their saved preference. Native account dialogs and the macOS Settings menu follow the app language.
-- Open Settings on macOS from the BotArk menu or with `⌘,`. An active modal keeps focus, so opening Settings cannot silently discard an in-progress dialog. On iOS, the built-in standalone group follows the current language without renaming custom groups.
+- Open Settings on macOS from the BotLoft menu or with `⌘,`. An active modal keeps focus, so opening Settings cannot silently discard an in-progress dialog. On iOS, the built-in standalone group follows the current language without renaming custom groups.
 - Clarified browser sign-in handoffs and local MCP consent in English, including which program, arguments and working directory are being approved. Known delivery and IPC errors are translated at display time; conversation text, provider messages outside the catalog, and stored protocol values are left alone.
 - Switching languages no longer reloads the desktop workspace or clears an unsaved group name. Both languages now explain that live mobile sync uses HTTP and should only be used on a trusted network.
 
@@ -139,7 +139,7 @@ All notable changes to **BotArk** (formerly BotHub) are documented in this file.
 ### Added
 
 - **Native DS Bot (`Fei-Craft/DS-Bot`) platform adapter** (#75, #73): full multi-protocol support covering Noise_IK encrypted Relay, DSH Web/Docker HTTP+SSE, and MCP HTTP (local & remote), with automatic team roster & group chat sync, streaming chat, multimodal attachments, interactive tool approvals, `ask_user` prompt cards, `MEMORY.md` editor, scheduled tasks, and token usage tracking.
-- **Proxy availability & latency testing** (#77): real end-to-end proxy probing through BotArk's `proxyFetch` transport (HTTP, HTTPS TLS ALPN, SOCKS5/5H, authenticated proxies, and direct mode) with latency (`ms`), exit region/IP lookup, per-account draft testing in Inspector, concurrent batch pool testing (`全部测速`), and one-click failed-proxy cleanup (`移除失效`).
+- **Proxy availability & latency testing** (#77): real end-to-end proxy probing through BotLoft's `proxyFetch` transport (HTTP, HTTPS TLS ALPN, SOCKS5/5H, authenticated proxies, and direct mode) with latency (`ms`), exit region/IP lookup, per-account draft testing in Inspector, concurrent batch pool testing (`全部测速`), and one-click failed-proxy cleanup (`移除失效`).
 - **Hardened Hark Workspace Portal** (#74): scoped workspace portal bridge for Hark collaboration room members using cloudflared HTTPS tunnels with strict path containment and access guards.
 - **Cue embedded WebSession & persistent background watch** (#76): enabled one-click isolated `cue.im` WebSession view in chat/inspector and warm Socket.IO background watching for scheduled tasks and cross-device replies.
 
@@ -304,14 +304,14 @@ All notable changes to **BotArk** (formerly BotHub) are documented in this file.
 
 ### Added
 
-- Native SwiftUI iOS companion with direct QR pairing to BotArk Desktop, live chat and approvals, and encrypted offline export for direct Hermes access.
+- Native SwiftUI iOS companion with direct QR pairing to BotLoft Desktop, live chat and approvals, and encrypted offline export for direct Hermes access.
 
 ## [0.7.0] - 2026-11-19
 
 ### Added
 
 - Nous Research Hermes Agent integration for local and remote servers, with streaming chat, tool approvals, persistent sessions, scheduled jobs, and skills.
-- Public BotArk website on GitHub Pages.
+- Public BotLoft website on GitHub Pages.
 
 ### Fixed
 
@@ -320,7 +320,7 @@ All notable changes to **BotArk** (formerly BotHub) are documented in this file.
 ## [0.6.0] - 2026-11-18
 
 ### Changed
-- **Rebranded to BotArk**: Official project, repository (`qybaihe/botark`), macOS signed & notarized `.dmg`/`.zip`, and Windows NSIS installer renamed to **BotArk** — with automatic local `userData` migration so existing accounts and sessions carry over seamlessly.
+- **Upstream rebrand**: Official project, repository, macOS signed & notarized `.dmg`/`.zip`, and Windows NSIS installer renamed — with automatic local `userData` migration so existing accounts and sessions carry over seamlessly.
 - **Flagship Documentation Overhaul**: Upgraded all 16 localized READMEs with visual Bento workflow galleries, inline platform icons, streamlined quick-start guides, and updated `1280×640` social preview cards.
 
 ## [0.5.1] - 2026-11-17

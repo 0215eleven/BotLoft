@@ -26,7 +26,7 @@ import { MobileSyncServer } from './mobileSyncServer'
 describe('mobileSyncCrypto & Pairing URI', () => {
   it('round-trips AES-256-GCM combined base64 matching Apple CryptoKit SealedBox(combined:)', () => {
     const key = generateAes256KeyBase64Url()
-    const payload = JSON.stringify({ hello: 'BotArk iOS', apiKey: 'sk-hermes-123' })
+    const payload = JSON.stringify({ hello: 'BotLoft iOS', apiKey: 'sk-hermes-123' })
     const encrypted = encryptAesGcmCombined(payload, key)
     expect(decryptAesGcmCombined(encrypted, key)).toBe(payload)
   })
@@ -39,7 +39,7 @@ describe('mobileSyncCrypto & Pairing URI', () => {
     expect(Buffer.from(encrypted, 'base64').length).toBe(12 + Buffer.byteLength('BotArk-Zero-Server-2026') + 16)
   })
 
-  it('builds and parses botark://pair URIs cleanly', () => {
+  it('builds and parses botloft://pair URIs cleanly', () => {
     const key = generateAes256KeyBase64Url()
     const uri = buildPairingUri({
       version: 1,
@@ -51,6 +51,9 @@ describe('mobileSyncCrypto & Pairing URI', () => {
       fp: fingerprintFromKey(key)
     })
     const parsed = parsePairingUri(uri)
+    expect(uri.startsWith('botloft://pair?')).toBe(true)
+    expect(parsePairingUri(uri.replace('botloft:', 'botark:'))).toEqual(parsed)
+    expect(parsePairingUri(uri.replace('botloft:', 'https:'))).toBeNull()
     expect(parsed).toMatchObject({
       version: 1,
       hosts: ['192.168.1.25', '100.64.0.12'],
@@ -65,7 +68,7 @@ describe('mobileSyncCrypto & Pairing URI', () => {
 
 describe('MobileSyncServer zero-server LAN bridge', () => {
   it('pairs via QR token, decrypts direct Hermes creds, streams WS deltas, relays commands, and revokes devices', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'botark-msync-'))
+    const dir = mkdtempSync(join(tmpdir(), 'botloft-msync-'))
     const commands: MobileRelayCommand[] = []
     const sends: MobileSendCommand[] = []
     let markEntered!: () => void
@@ -114,8 +117,8 @@ describe('MobileSyncServer zero-server LAN bridge', () => {
         const response = await fetch(`${base}${path}`)
         const html = await response.text()
         expect(response.headers.get('cache-control')).toBe('no-store')
-        expect(html).toContain('BoxLoft Desktop settings')
-        expect(html).not.toContain('botark://pair')
+        expect(html).toContain('BotLoft Desktop settings')
+        expect(html).not.toContain('botloft://pair')
         expect(html).not.toContain(parsedUri.token)
         expect(html).not.toContain(parsedUri.key)
       }

@@ -115,9 +115,9 @@ describe('Area 2: Cue Multi-Account Management (grokbot Blueprint)', () => {
     expect(ses2.setProxyCalls.some((p) => p.proxyRules?.includes('1082'))).toBe(true)
 
     const googleH = ses1.simulateBeforeSendHeaders('https://accounts.google.com/o/oauth2/auth', {
-      'User-Agent': 'BotArk/0.12.1 Chrome/136.0.0.0 Electron/45.2.1'
+      'User-Agent': 'BotLoft/0.12.1 Chrome/136.0.0.0 Electron/45.2.1'
     })
-    expect(googleH['User-Agent']).not.toMatch(/Electron|BotArk/i)
+    expect(googleH['User-Agent']).not.toMatch(/Electron|BotLoft/i)
 
     const turnstileH = ses1.simulateBeforeSendHeaders('https://challenges.cloudflare.com/turnstile/v0/api.js', {
       'User-Agent': ses1.getUserAgent(),

@@ -202,14 +202,14 @@ export function buildStandaloneShareHtml(
         <div class="title">${escapeHtml(bot.name)}</div>
         <div class="sub">${escapeHtml(platformName)} · ${escapeHtml(translate(locale, 'Messages: {count}', { count: items.length }))}</div>
       </div>
-      <span class="badge">${escapeHtml(translate(locale, 'Shared via BoxLoft'))}</span>
+      <span class="badge">${escapeHtml(translate(locale, 'Shared via BotLoft'))}</span>
     </header>
     <main>
 ${turnsHtml}
     </main>
     <footer>
       <span>${escapeHtml(translate(locale, 'Exported on {date}', { date: dateLabel }))}</span>
-      <span>BoxLoft Desktop</span>
+      <span>BotLoft Desktop</span>
     </footer>
   </div>
 </body>

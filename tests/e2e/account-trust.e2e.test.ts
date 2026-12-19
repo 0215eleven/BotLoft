@@ -66,7 +66,7 @@ describe('Area 1: Account Login Trust, Online Sync & Multi-Account Isolation', (
     ]
     const rawHeaders = {
       'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) BotArk/0.12.1 Chrome/136.0.0.0 Electron/45.2.1 Safari/537.36',
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) BotLoft/0.12.1 Chrome/136.0.0.0 Electron/45.2.1 Safari/537.36',
       'Sec-CH-UA': '"Electron";v="45", "Chromium";v="136"',
       'Sec-CH-UA-Full-Version-List': '"Electron";v="45.2.1"',
       'Sec-CH-UA-Platform': '"Electron"'
@@ -76,12 +76,12 @@ describe('Area 1: Account Login Trust, Online Sync & Multi-Account Isolation', (
     const googleApisHeaders = ses.simulateBeforeSendHeaders(googleHosts[1]!, rawHeaders)
     const googleAccountsHeaders = ses.simulateBeforeSendHeaders(googleHosts[0]!, rawHeaders)
 
-    expect(googleAccountsHeaders['User-Agent']).not.toMatch(/Electron|BotArk|BotHub/i)
+    expect(googleAccountsHeaders['User-Agent']).not.toMatch(/Electron|BotLoft|BotHub/i)
     expect(googleAccountsHeaders['Sec-CH-UA']).toContain('"Google Chrome"')
 
     const m1ExpandedHostsCovered =
-      !gstaticHeaders['User-Agent']?.match(/Electron|BotArk/i) &&
-      !googleApisHeaders['User-Agent']?.match(/Electron|BotArk/i) &&
+      !gstaticHeaders['User-Agent']?.match(/Electron|BotLoft/i) &&
+      !googleApisHeaders['User-Agent']?.match(/Electron|BotLoft/i) &&
       gstaticHeaders['Sec-CH-UA']?.includes('"Google Chrome"') &&
       googleAccountsHeaders['Sec-CH-UA-Platform'] !== '"Electron"'
 
@@ -100,7 +100,7 @@ describe('Area 1: Account Login Trust, Online Sync & Multi-Account Isolation', (
     // Verify all Google-family hosts are sanitized
     for (const url of googleHosts) {
       const h = ses.simulateBeforeSendHeaders(url, rawHeaders)
-      expect(h['User-Agent']).not.toMatch(/Electron|BotArk|BotHub/i)
+      expect(h['User-Agent']).not.toMatch(/Electron|BotLoft|BotHub/i)
       expect(h['Sec-CH-UA']).toContain('"Google Chrome"')
       expect(h['Sec-CH-UA-Platform']).not.toBe('"Electron"')
     }
@@ -111,7 +111,7 @@ describe('Area 1: Account Login Trust, Online Sync & Multi-Account Isolation', (
     mgr.create({ botId: 'b1', accountId: 'acc_wvm_1', url: 'https://accounts.google.com/' })
     const wvmSes = electronHarness.getSession(partitionForAccount('acc_wvm_1'))
     const wvmHeaders = wvmSes.simulateBeforeSendHeaders('https://accounts.google.com/ServiceLogin', rawHeaders)
-    expect(wvmHeaders['User-Agent']).not.toMatch(/Electron|BotArk/i)
+    expect(wvmHeaders['User-Agent']).not.toMatch(/Electron|BotLoft/i)
   })
 
   it('E2E-T1-A1-02: Cloudflare Turnstile & Non-Google Origin Non-Mutation + harkClient Runtime Headers', async (ctx) => {
@@ -521,7 +521,7 @@ describe('Area 1: Account Login Trust, Online Sync & Multi-Account Isolation', (
   it('E2E-T2-A1-06: Header Case-Insensitivity & Missing Chrome Version Fallback', () => {
     const out = sanitizeGoogleRequestHeaders(
       {
-        'user-agent': 'Mozilla/5.0 Electron/45.2.1 BotArk/0.12.1',
+        'user-agent': 'Mozilla/5.0 Electron/45.2.1 BotLoft/0.12.1',
         'sec-ch-ua': '"Electron";v="45"',
         'sec-ch-ua-full-version-list': '"Electron";v="45.2.1"',
         'sec-ch-ua-platform': '"Windows"'
@@ -535,6 +535,6 @@ describe('Area 1: Account Login Trust, Online Sync & Multi-Account Isolation', (
 
     const hints = buildChromeClientHints('')
     expect(hints.secChUa).toContain('"136"')
-    expect(cleanChromeUserAgentForGoogle('BotArk/0.12.1 Electron/45.0.0', '')).toContain('Chrome/136.0.0.0')
+    expect(cleanChromeUserAgentForGoogle('BotLoft/0.12.1 Electron/45.0.0', '')).toContain('Chrome/136.0.0.0')
   })
 })

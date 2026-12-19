@@ -46,7 +46,7 @@ jobs:
             echo "Draft release $TAG already exists; uploading into it."
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
-              --title "BoxLoft $TAG" --generate-notes
+              --title "BotLoft $TAG" --generate-notes
           fi
 
   build:

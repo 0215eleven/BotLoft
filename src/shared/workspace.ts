@@ -112,4 +112,4 @@ export interface WorkspaceBridge {
   run(scope: string, tool: string, args: Record<string, unknown>, recipient: string): Promise<string>
 }
 
-export const WORKSPACE_CHANNEL = 'botark:workspace'
+export const WORKSPACE_CHANNEL = 'botloft:workspace'

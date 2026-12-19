@@ -219,7 +219,7 @@ describe('deriveRoomTasks', () => {
         messages: [
           human('m1', 'Review'),
           { ...botPost('m2', 'muse', 'Muse', '@Dot review', 210), handoffBotIds: ['dot'] },
-          { id: 'm3', author: 'BotArk', notice: true, text: 'Dot 本轮未送达。', createdAt: 220 },
+          { id: 'm3', author: 'BotLoft', notice: true, text: 'Dot 本轮未送达。', createdAt: 220 },
           { ...botPost('m4', 'muse', 'Muse', '[FINAL]\nPartial result', 230), final: true }
         ],
         finalId: 'm4'
@@ -245,7 +245,7 @@ describe('deriveRoomTasks', () => {
         messages: [
           human('m1', 'Review'),
           { ...botPost('m2', 'muse', 'Muse', '@Dot review', 210), handoffBotIds: ['dot'] },
-          { id: 'm3', author: 'BotArk', notice: true, text: 'Dot 本轮未送达。', createdAt: 220 }
+          { id: 'm3', author: 'BotLoft', notice: true, text: 'Dot 本轮未送达。', createdAt: 220 }
         ]
       }),
       { error: '@Dot：offline' }
@@ -264,7 +264,7 @@ describe('deriveRoomTasks', () => {
       room({
         messages: [
           human('m1', '@Muse review'),
-          { id: 'm2', author: 'BotArk', notice: true, text: 'Muse 已收到消息，本轮还没有回复。', createdAt: 220 }
+          { id: 'm2', author: 'BotLoft', notice: true, text: 'Muse 已收到消息，本轮还没有回复。', createdAt: 220 }
         ]
       })
     )
@@ -473,7 +473,7 @@ describe('deriveRoomTasks', () => {
       messages: [
         ...interrupted.messages,
         human('m3', '@Muse @Dot retry', 260),
-        { id: 'n2', author: 'BotArk', notice: true, text: 'Dot 本轮未送达。', createdAt: 300 }
+        { id: 'n2', author: 'BotLoft', notice: true, text: 'Dot 本轮未送达。', createdAt: 300 }
       ]
     }
     const attributed = deriveRoomTasks(withNotice, { onlineBotIds: new Set(['muse']) })

@@ -7,7 +7,7 @@ const { encrypt, decrypt } = vi.hoisted(() => ({
   encrypt: vi.fn(async (s: string) => Buffer.from(s, 'utf8')),
   decrypt: vi.fn(async (b: Buffer) => ({ result: b.toString('utf8'), shouldReEncrypt: false }))
 }))
-const directory = mkdtempSync(join(tmpdir(), 'botark-grok-credentials-'))
+const directory = mkdtempSync(join(tmpdir(), 'botloft-grok-credentials-'))
 const storePath = join(directory, 'grok-sand-tokens.json')
 
 vi.mock('electron', () => ({

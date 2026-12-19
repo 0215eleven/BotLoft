@@ -22,7 +22,7 @@ import {
 const tempDirs: string[] = []
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'botark-oauth-guard-'))
+  const dir = mkdtempSync(join(tmpdir(), 'botloft-oauth-guard-'))
   tempDirs.push(dir)
   return dir
 }
@@ -35,9 +35,9 @@ afterEach(() => {
 })
 
 describe('googleOAuthUaGuard', () => {
-  it('strips Electron and BotArk tokens from User-Agent and Sec-CH-UA headers across OS platforms', () => {
+  it('strips Electron and BotLoft tokens from User-Agent and Sec-CH-UA headers across OS platforms', () => {
     const rawWin =
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) BotArk/0.12.1 Chrome/147.0.7103.49 Electron/45.2.1 Safari/537.36'
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) BotLoft/0.12.1 Chrome/147.0.7103.49 Electron/45.2.1 Safari/537.36'
     expect(cleanChromeUserAgentForGoogle(rawWin, '147.0.7103.49', 'win32')).toBe(
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.7103.49 Safari/537.36'
     )
@@ -54,7 +54,7 @@ describe('googleOAuthUaGuard', () => {
       'darwin'
     )
     expect(sanitizedWin['User-Agent']).not.toContain('Electron')
-    expect(sanitizedWin['User-Agent']).not.toContain('BotArk')
+    expect(sanitizedWin['User-Agent']).not.toContain('BotLoft')
     expect(sanitizedWin['sec-ch-ua']).toBe(
       '"Chromium";v="147", "Google Chrome";v="147", "Not-A.Brand";v="99"'
     )
@@ -249,7 +249,7 @@ describe('googleOAuthUaGuard', () => {
       cb({
         url,
         requestHeaders: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) BotArk/0.21.0 Chrome/142.0.0.0 Electron/45.4.1 Safari/537.36',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) BotLoft/0.21.0 Chrome/142.0.0.0 Electron/45.4.1 Safari/537.36',
           'sec-ch-ua': '"Electron";v="45"'
         }
       }, (r) => { out = r.requestHeaders })
@@ -258,7 +258,7 @@ describe('googleOAuthUaGuard', () => {
 
     for (const url of ['https://muse.ai/', 'https://auth.meta.com/oidc', 'https://agent.meta.ai/oidc/start']) {
       const headers = rewrite(url)
-      expect(headers['User-Agent']).not.toMatch(/Electron|BotArk/)
+      expect(headers['User-Agent']).not.toMatch(/Electron|BotLoft/)
       expect(headers['sec-ch-ua']).not.toContain('Electron')
       expect(headers['Sec-CH-UA-Platform']).toBe('"Windows"')
     }
@@ -278,7 +278,7 @@ describe('googleOAuthUaGuard', () => {
   it('patches navigator.userAgent, userAgentData, and webdriver ONLY on Google origins (no-op on Turnstile)', async () => {
     const patchScript = buildGoogleOAuthMainWorldPatchScript('147.0.7103.49', 'win32')
 
-    const runInOrigin = (hostname: string, userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 BotArk/0.12.1 Chrome/147.0.7103.49 Electron/45.2.1 Safari/537.36') => {
+    const runInOrigin = (hostname: string, userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 BotLoft/0.12.1 Chrome/147.0.7103.49 Electron/45.2.1 Safari/537.36') => {
       class MockNavigatorUAData {
         brands = [{ brand: 'Electron', version: '45' }]
         mobile = false
@@ -301,7 +301,7 @@ describe('googleOAuthUaGuard', () => {
         appVersion: {
           configurable: true,
           get: () =>
-            '5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 BotArk/0.12.1 Chrome/147.0.7103.49 Electron/45.2.1 Safari/537.36'
+            '5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 BotLoft/0.12.1 Chrome/147.0.7103.49 Electron/45.2.1 Safari/537.36'
         },
         webdriver: { configurable: true, get: () => true },
         userAgentData: { configurable: true, get: () => new MockNavigatorUAData() }
@@ -334,7 +334,7 @@ describe('googleOAuthUaGuard', () => {
       }
     }
     expect(gNav.userAgent).not.toContain('Electron')
-    expect(gNav.userAgent).not.toContain('BotArk')
+    expect(gNav.userAgent).not.toContain('BotLoft')
     expect(gNav.appVersion).not.toContain('Electron')
     expect(gNav.webdriver).toBe(false)
     expect(gNav.userAgentData instanceof googleEnv.MockNavigatorUAData).toBe(true)

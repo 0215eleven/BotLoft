@@ -209,7 +209,7 @@ export default function App() {
   useEffect(() => window.electron?.onOpenSettings?.(openSettingsFromMenu), [])
   useEffect(() => {
     // Only resume an explicitly connected bridge after a renderer reload.
-    if (sessionStorage.getItem('botark.slack.connected') !== '1') return
+    if (sessionStorage.getItem('botloft.slack.connected') !== '1') return
     const bridge = window.electron?.slack
     if (!bridge) return
     let live = true

@@ -3,9 +3,9 @@ import { useBotStore } from '@/store/botStore'
 import { addMemberToRoom, moveMemberToRoom, removeMember, useRooms } from './roomStore'
 
 /** Drag payload: a sidebar bot (value = botId). */
-export const BOT_DRAG_MIME = 'application/x-botark-bot'
+export const BOT_DRAG_MIME = 'application/x-botloft-bot'
 /** Drag payload: a member of a group chat (value = JSON `{ roomId, botId }`). */
-export const ROOM_MEMBER_DRAG_MIME = 'application/x-botark-room-member'
+export const ROOM_MEMBER_DRAG_MIME = 'application/x-botloft-room-member'
 
 export interface RoomDropResult {
   ok: boolean

@@ -336,4 +336,4 @@ async function runAll(rounds: number) {
 }
 
 Object.assign(window, { __runClientBench: runAll })
-document.title = 'botark-client-bench-ready'
+document.title = 'botloft-client-bench-ready'

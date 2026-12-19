@@ -364,7 +364,7 @@ function connectRelayClient(
     const client = new DsBotRelayClient({
       host: options.host,
       identity: options.identity,
-      clientName: 'BoxLoft Desktop',
+      clientName: 'BotLoft Desktop',
       ...(options.pairingCode ? { pairingCode: options.pairingCode } : {}),
       agent
     })
@@ -470,7 +470,7 @@ function handleNativeFeedEvent(accountId: string, ev: DsBotRelayEvent): void {
           turn.resolveText?.(turn.streamText)
         }
       } else {
-        // Proactive/background DS Bot message when no turn was initiated from BoxLoft
+        // Proactive/background DS Bot message when no turn was initiated from BotLoft
         broadcastEvent({
           type: 'stream',
           accountId,
@@ -726,7 +726,7 @@ export async function probeDsBotConnection(args: {
         {
           protocolVersion: '2025-06-18',
           capabilities: {},
-          clientInfo: { name: 'BoxLoft', version: '1.0.0' }
+          clientInfo: { name: 'BotLoft', version: '1.0.0' }
         },
         proxyUrl
       )

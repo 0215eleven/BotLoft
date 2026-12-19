@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/assets/logo.png" alt="BoxLoft" width="108" />
+<img src="docs/assets/logo.png" alt="BotLoft" width="108" />
 
-# BoxLoft
+# BotLoft
 
-Based on the open-source [BotArk project](https://github.com/qybaihe/botark) (MIT).
+Based on the open-source [upstream project by qybaihe](https://github.com/qybaihe/botark) (MIT).
 
 **All your personal AI agents, in one bespoke native desktop workspace.**
 
@@ -12,22 +12,22 @@ Stop juggling six separate apps and a dozen incognito browser profiles.<br />
 Run **Grok Bot**, **Google Antigravity**, **ChatGPT Dot**, **Meta Muse**, **Hark**, and open-source **Hermes** side by side — or orchestrate them together in **Multi-Agent Collaboration Rooms** — on macOS & Windows.
 
 <p>
-  <a href="https://github.com/0215eleven/botark/releases/latest"><img src="https://img.shields.io/github/v/release/qybaihe/botark?style=flat-square&label=Release&color=2563eb" alt="Latest Release" /></a>
-  <a href="https://github.com/0215eleven/botark/releases/latest"><img src="https://img.shields.io/badge/macOS-Signed_%26_Notarized-16a34a?style=flat-square&logo=apple&logoColor=white" alt="Apple Signed & Notarized" /></a>
-  <a href="https://github.com/0215eleven/botark/releases/latest"><img src="https://img.shields.io/badge/Windows-10%2F11_x64-0078d4?style=flat-square&logo=windows&logoColor=white" alt="Windows 10/11" /></a>
-  <a href="https://github.com/0215eleven/botark/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/0215eleven/botark/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
+  <a href="https://github.com/0215eleven/BotLoft/releases/latest"><img src="https://img.shields.io/github/v/release/0215eleven/BotLoft?style=flat-square&label=Release&color=2563eb" alt="Latest Release" /></a>
+  <a href="https://github.com/0215eleven/BotLoft/releases/latest"><img src="https://img.shields.io/badge/macOS-Signed_%26_Notarized-16a34a?style=flat-square&logo=apple&logoColor=white" alt="Apple Signed & Notarized" /></a>
+  <a href="https://github.com/0215eleven/BotLoft/releases/latest"><img src="https://img.shields.io/badge/Windows-10%2F11_x64-0078d4?style=flat-square&logo=windows&logoColor=white" alt="Windows 10/11" /></a>
+  <a href="https://github.com/0215eleven/BotLoft/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/0215eleven/BotLoft/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-0ea5e9?style=flat-square" alt="MIT License" /></a>
 </p>
 
 <h4>
   &nbsp;·&nbsp;
-  <a href="https://github.com/0215eleven/botark/releases/latest">🍎 Download for Mac (Apple Silicon)</a>
+  <a href="https://github.com/0215eleven/BotLoft/releases/latest">🍎 Download for Mac (Apple Silicon)</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/0215eleven/botark/releases/latest">💻 Download for Mac (Intel)</a>
+  <a href="https://github.com/0215eleven/BotLoft/releases/latest">💻 Download for Mac (Intel)</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/0215eleven/botark/releases/latest">🪟 Download for Windows</a>
+  <a href="https://github.com/0215eleven/BotLoft/releases/latest">🪟 Download for Windows</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/0215eleven/botark/discussions">💬 Discussions</a>
+  <a href="https://github.com/0215eleven/BotLoft/discussions">💬 Discussions</a>
 </h4>
 
 <sub>
@@ -55,8 +55,8 @@ Run **Grok Bot**, **Google Antigravity**, **ChatGPT Dot**, **Meta Muse**, **Hark
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/botark-dark.webp" />
-    <img src="docs/assets/botark-light.webp" alt="BoxLoft bespoke three-column desktop workspace" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/botloft-dark.webp" />
+    <img src="docs/assets/botloft-light.webp" alt="BotLoft bespoke three-column desktop workspace" width="100%" />
   </picture>
 </div>
 
@@ -64,7 +64,7 @@ Run **Grok Bot**, **Google Antigravity**, **ChatGPT Dot**, **Meta Muse**, **Hark
 
 ## ✨ Bespoke Desktop Experience, Built for Calm Speed
 
-Every surface in BoxLoft is custom-crafted around a quiet, sculptural **Sand** aesthetic inspired by **Grok Bot** — zero generic web wrappers, zero cluttered chrome, and spring-driven motion throughout:
+Every surface in BotLoft is custom-crafted around a quiet, sculptural **Sand** aesthetic inspired by **Grok Bot** — zero generic web wrappers, zero cluttered chrome, and spring-driven motion throughout:
 
 <table>
   <tr>
@@ -80,7 +80,7 @@ Every surface in BoxLoft is custom-crafted around a quiet, sculptural **Sand** a
     <td width="54%" valign="middle">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/assets/feature-platforms-dark.webp" />
-        <img src="docs/assets/feature-platforms-light.webp" alt="BoxLoft 6-platform onboarding overview" width="100%" />
+        <img src="docs/assets/feature-platforms-light.webp" alt="BotLoft 6-platform onboarding overview" width="100%" />
       </picture>
     </td>
   </tr>
@@ -88,7 +88,7 @@ Every surface in BoxLoft is custom-crafted around a quiet, sculptural **Sand** a
     <td width="54%" valign="middle">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/assets/feature-accounts-dark.webp" />
-        <img src="docs/assets/feature-accounts-light.webp" alt="BoxLoft 6-platform account console and Grok multi-bot sync" width="100%" />
+        <img src="docs/assets/feature-accounts-light.webp" alt="BotLoft 6-platform account console and Grok multi-bot sync" width="100%" />
       </picture>
     </td>
     <td width="46%" valign="middle">
@@ -108,7 +108,7 @@ Put your sharpest agents in the same room — let **Grok** review architecture, 
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/feature-rooms-dark.webp" />
-    <img src="docs/assets/feature-rooms-light.webp" alt="BoxLoft Multi-Agent Collaboration Room with autonomous handoffs, MCP tool calls, and consensus deliverable seal" width="100%" />
+    <img src="docs/assets/feature-rooms-light.webp" alt="BotLoft Multi-Agent Collaboration Room with autonomous handoffs, MCP tool calls, and consensus deliverable seal" width="100%" />
   </picture>
 </div>
 
@@ -162,14 +162,14 @@ Put your sharpest agents in the same room — let **Grok** review architecture, 
 
 ### Connect a DS Bot team
 
-In DS Bot settings, enable **MCP access**, create a BoxLoft client and select the bots and groups it may reach. In BoxLoft’s MCP settings, choose a room or the global scope, click **DS Bot**, and enter the local port (default 8797) and client token.
+In DS Bot settings, enable **MCP access**, create a BotLoft client and select the bots and groups it may reach. In BotLoft’s MCP settings, choose a room or the global scope, click **DS Bot**, and enter the local port (default 8797) and client token.
 
 In a native room, open **Workspace → MCP**. List authorized bots with `ds-bot__list_bots`, send a task with `ds-bot__send_to_bot`, then pass the returned `after` timestamp to `ds-bot__wait_for_reply`. The same tools are available to room members through the usual approval flow. DS Bot handles its own approval prompts. If several clients share the same DS Bot chat, the wait tool returns replies after the supplied timestamp.
 
 
 ## 🤖 6 Native Platforms at a Glance
 
-Rather than wrapping web pages in generic tabs, BoxLoft speaks each platform's native protocol and adapts the right-side workbench (`⌘I`) accordingly:
+Rather than wrapping web pages in generic tabs, BotLoft speaks each platform's native protocol and adapts the right-side workbench (`⌘I`) accordingly:
 
 | Platform | Sign-In & Import Paths | Account → Sidebar Mapping | Native Workbench (`⌘I`) |
 | :--- | :--- | :--- | :--- |
@@ -186,25 +186,25 @@ Rather than wrapping web pages in generic tabs, BoxLoft speaks each platform's n
 
 ## 📱 Native iOS & Android Apps (Standalone + Zero-Server QR Sync)
 
-Run BoxLoft on **iPhone & Android** — either **standalone right out of the box** or paired with your desktop over **100% zero-server LAN / Tailscale encryption**:
+Run BotLoft on **iPhone & Android** — either **standalone right out of the box** or paired with your desktop over **100% zero-server LAN / Tailscale encryption**:
 
 <div align="center">
   <table>
     <tr>
       <td align="center" width="25%">
-        <img src="docs/assets/ios-onboarding.png" alt="BoxLoft iOS QR Pairing" width="100%" /><br />
+        <img src="docs/assets/ios-onboarding.png" alt="BotLoft iOS QR Pairing" width="100%" /><br />
         <sub><b>iOS · Standalone or QR Pair</b><br />Zero cloud account</sub>
       </td>
       <td align="center" width="25%">
-        <img src="docs/assets/ios-synced.png" alt="BoxLoft iOS Synced Multi-Platform List" width="100%" /><br />
+        <img src="docs/assets/ios-synced.png" alt="BotLoft iOS Synced Multi-Platform List" width="100%" /><br />
         <sub><b>iOS · All Platforms Live</b><br />LAN / Tailscale bridge</sub>
       </td>
       <td align="center" width="25%">
-        <img src="docs/assets/android-chat.png" alt="BoxLoft Android Chat & Approvals" width="100%" /><br />
+        <img src="docs/assets/android-chat.png" alt="BotLoft Android Chat & Approvals" width="100%" /><br />
         <sub><b>Android · Chat &amp; Approvals</b><br />Tool calls + 1-tap allow/deny</sub>
       </td>
       <td align="center" width="25%">
-        <img src="docs/assets/android-sync-settings.png" alt="BoxLoft Android Zero-Server Sync" width="100%" /><br />
+        <img src="docs/assets/android-sync-settings.png" alt="BotLoft Android Zero-Server Sync" width="100%" /><br />
         <sub><b>Android · Offline &amp; Keystore</b><br />Encrypted bundle + Hermes direct</sub>
       </td>
     </tr>
@@ -212,34 +212,34 @@ Run BoxLoft on **iPhone & Android** — either **standalone right out of the box
 </div>
 
 - **Standalone Mobile Mode**: Launch directly into any of the 6 platforms or connect a remote Hermes Gateway on iOS & Android — even if you have never installed the desktop app.
-- **Zero-Server LAN / Hotspot / Tailscale Live Bridge**: Scan the one-time QR code in BoxLoft Desktop (`Settings → Mobile Sync`) using **BoxLoft for iOS** (SwiftUI, `ios/BotArk`) or **BoxLoft for Android** (Jetpack Compose, `android/BotArk` — zero GMS required) for end-to-end AES-256-GCM streaming sync and remote 1-tap approvals.
-- **Offline Encrypted Bundle (`.botark-sync`) & Hermes Direct**: Transfer workspaces offline via AirDrop / Quick Share, or hand off encrypted Hermes credentials into iOS Keychain / Android Keystore so mobile chat keeps working while your computer sleeps.
+- **Zero-Server LAN / Hotspot / Tailscale Live Bridge**: Scan the one-time QR code in BotLoft Desktop (`Settings → Mobile Sync`) using **BotLoft for iOS** (SwiftUI, `ios/BotLoft`) or **BotLoft for Android** (Jetpack Compose, `android/BotLoft` — zero GMS required) for end-to-end AES-256-GCM streaming sync and remote 1-tap approvals.
+- **Offline Encrypted Bundle (`.botloft-sync`) & Hermes Direct**: Transfer workspaces offline via AirDrop / Quick Share, or hand off encrypted Hermes credentials into iOS Keychain / Android Keystore so mobile chat keeps working while your computer sleeps.
 
-👉 **iOS (SwiftUI)**: [**`ios/BotArk/README.md`**](ios/BotArk/README.md) · **Android (Jetpack Compose + Signed APK)**: [**`android/BotArk/README.md`**](android/BotArk/README.md) & [**GitHub Releases**](https://github.com/0215eleven/botark/releases/latest)
+👉 **iOS (SwiftUI)**: [**`ios/BotLoft/README.md`**](ios/BotLoft/README.md) · **Android (Jetpack Compose + Signed APK)**: [**`android/BotLoft/README.md`**](android/BotLoft/README.md) & [**GitHub Releases**](https://github.com/0215eleven/BotLoft/releases/latest)
 
 ---
 
 ## ⚡ Quick Start
 
-### 1. Install BoxLoft
+### 1. Install BotLoft
 
-Download the latest installer from [**GitHub Releases**](https://github.com/0215eleven/botark/releases/latest):
+Download the latest installer from [**GitHub Releases**](https://github.com/0215eleven/BotLoft/releases/latest):
 
 | Platform | Package | Notes |
 | :--- | :--- | :--- |
-| **macOS (Apple Silicon M1–M4)** | `BoxLoft-<version>-arm64.dmg` | ✅ **Apple Developer ID signed & notarized** — drag into `Applications` and open directly |
-| **macOS (Intel x64)** | `BoxLoft-<version>-x64.dmg` | ✅ **Apple Developer ID signed & notarized** — no Gatekeeper prompts |
-| **Windows 10 / 11 (64-bit)** | `BoxLoft-Setup-<version>-x64.exe` | One-click NSIS installer (preserves local data across upgrades) |
-| **Windows 10 / 11 Portable (64-bit)** | `BoxLoft-Portable-<version>-x64.exe` | No installer; stores all data in `BotArkData` beside the `.exe` |
-| **Android 8.0+** | `BoxLoft-<version>-android.apk` | Signed universal APK — standalone mode + LAN QR sync |
+| **macOS (Apple Silicon M1–M4)** | `BotLoft-<version>-arm64.dmg` | ✅ **Apple Developer ID signed & notarized** — drag into `Applications` and open directly |
+| **macOS (Intel x64)** | `BotLoft-<version>-x64.dmg` | ✅ **Apple Developer ID signed & notarized** — no Gatekeeper prompts |
+| **Windows 10 / 11 (64-bit)** | `BotLoft-Setup-<version>-x64.exe` | One-click NSIS installer (preserves local data across upgrades) |
+| **Windows 10 / 11 Portable (64-bit)** | `BotLoft-Portable-<version>-x64.exe` | No installer; stores all data in `BotLoftData` beside the `.exe` |
+| **Android 8.0+** | `BotLoft-<version>-android.apk` | Signed universal APK — standalone mode + LAN QR sync |
 
 #### Portable mode
 
-- On **Windows**, run `BoxLoft-Portable-<version>-x64.exe` from any writable folder or USB drive. BoxLoft creates `BotArkData` beside the `.exe` and stores all accounts, sessions, and settings there.
-- On **macOS**, unzip `BoxLoft-<version>-arm64.zip` or `BoxLoft-<version>-x64.zip` to a writable folder or USB drive. Create an empty `BotArkData` folder or an empty `.botark-portable` file in the same folder as `BoxLoft.app`, then open `BoxLoft.app`.
-- To pick a custom data directory on any platform, launch BoxLoft with `--user-data-dir=<path>`. This flag overrides portable mode and the legacy `BotHub` migration.
+- On **Windows**, run `BotLoft-Portable-<version>-x64.exe` from any writable folder or USB drive. BotLoft creates `BotLoftData` beside the `.exe` and stores all accounts, sessions, and settings there.
+- On **macOS**, unzip `BotLoft-<version>-arm64.zip` or `BotLoft-<version>-x64.zip` to a writable folder or USB drive. Create an empty `BotLoftData` folder or an empty `.botloft-portable` file in the same folder as `BotLoft.app`, then open `BotLoft.app`.
+- To pick a custom data directory on any platform, launch BotLoft with `--user-data-dir=<path>`. This flag overrides portable mode and the legacy `BotHub` migration.
 
-If the portable location is read-only, BoxLoft logs a warning and falls back to the default `userData` directory instead of crashing at startup.
+If the portable location is read-only, BotLoft logs a warning and falls back to the default `userData` directory instead of crashing at startup.
 
 ### 2. Add Your First Agent or Room
 
@@ -268,8 +268,8 @@ If the portable location is read-only, BoxLoft logs a warning and falls back to 
 Requires **Node.js 22.19+** (Node 24 recommended; see [`.nvmrc`](.nvmrc)).
 
 ```bash
-git clone https://github.com/0215eleven/botark.git
-cd botark
+git clone https://github.com/0215eleven/BotLoft.git
+cd BotLoft
 npm ci
 npm run dev
 ```
@@ -302,23 +302,23 @@ Interested in contributing or adding another agent platform? See [**CONTRIBUTING
 ## ❓ FAQ
 
 <details>
-<summary><b>Is BoxLoft affiliated with xAI, Google, OpenAI, Meta, Hark, or Nous Research?</b></summary>
+<summary><b>Is BotLoft affiliated with xAI, Google, OpenAI, Meta, Hark, or Nous Research?</b></summary>
 
-No. BoxLoft is an independent, MIT-licensed open-source client. You sign in with your own accounts, and requests go directly from your device to each platform (or your self-hosted Hermes server).
+No. BotLoft is an independent, MIT-licensed open-source client. You sign in with your own accounts, and requests go directly from your device to each platform (or your self-hosted Hermes server).
 
 </details>
 
 <details>
 <summary><b>Will macOS block the app or show Gatekeeper warnings?</b></summary>
 
-No — official macOS `.dmg` releases are signed with an **Apple Developer ID** certificate and **notarized by Apple**, so `BoxLoft.app` opens right away.
+No — official macOS `.dmg` releases are signed with an **Apple Developer ID** certificate and **notarized by Apple**, so `BotLoft.app` opens right away.
 
 </details>
 
 <details>
 <summary><b>How are my tokens, local files, and MCP tools protected?</b></summary>
 
-Credentials stay locally on your computer (`~/Library/Application Support/botark` on macOS, `%APPDATA%\botark` on Windows) encrypted via OS Keychain / DPAPI (`safeStorage`). Local workspace access is strictly confined to folders you explicitly allowlist (`realpath`-checked against symlink traversal), and every MCP tool call requires explicit human approval before execution. Upgrading from legacy `BotHub` automatically migrates your local profile with zero account loss.
+Credentials stay locally on your computer (`~/Library/Application Support/botloft` on macOS, `%APPDATA%\botloft` on Windows) encrypted via OS Keychain / DPAPI (`safeStorage`). Local workspace access is strictly confined to folders you explicitly allowlist (`realpath`-checked against symlink traversal), and every MCP tool call requires explicit human approval before execution. Upgrading from legacy `BotHub` automatically migrates your local profile with zero account loss.
 
 </details>
 
@@ -327,17 +327,17 @@ Credentials stay locally on your computer (`~/Library/Application Support/botark
 ## 🤝 Community & Acknowledgements
 
 - Built with support and feedback from the [**LINUX DO**](https://linux.do/) community — where builders share ideas openly, honestly, and generously.
-- Questions, workflow tips, or new agent platform requests? Join [**GitHub Discussions**](https://github.com/0215eleven/botark/discussions).
+- Questions, workflow tips, or new agent platform requests? Join [**GitHub Discussions**](https://github.com/0215eleven/BotLoft/discussions).
 
 ---
 
 ## 📈 Star History
 
 <div align="center">
-  <a href="https://star-history.com/#qybaihe/botark&Date">
+  <a href="https://star-history.com/#0215eleven/BotLoft&Date">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=qybaihe/botark&type=Date&theme=dark" />
-      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=qybaihe/botark&type=Date" width="100%" />
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=0215eleven/BotLoft&type=Date&theme=dark" />
+      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=0215eleven/BotLoft&type=Date" width="100%" />
     </picture>
   </a>
 </div>
@@ -346,5 +346,5 @@ Credentials stay locally on your computer (`~/Library/Application Support/botark
 
 <div align="center">
   Released under the <a href="LICENSE"><b>MIT License</b></a>.<br />
-  <sub>If <b>BoxLoft</b> cleans up your daily agent workflow, a <b>⭐ Star</b> on GitHub is much appreciated!</sub>
+  <sub>If <b>BotLoft</b> cleans up your daily agent workflow, a <b>⭐ Star</b> on GitHub is much appreciated!</sub>
 </div>

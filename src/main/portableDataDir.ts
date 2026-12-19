@@ -2,8 +2,10 @@ import { closeSync, existsSync, mkdirSync, openSync, statSync, unlinkSync } from
 import { basename, dirname, join, resolve } from 'node:path'
 
 const CLI_FLAG = '--user-data-dir'
-const PORTABLE_DATA_DIRNAME = 'BotArkData'
-const PORTABLE_MARKER = '.botark-portable'
+const PORTABLE_DATA_DIRNAME = 'BotLoftData'
+const PORTABLE_MARKER = '.botloft-portable'
+const LEGACY_PORTABLE_DATA_DIRNAME = 'BotArkData'
+const LEGACY_PORTABLE_MARKER = '.botark-portable'
 
 export interface UserDataDirContext {
   argv: readonly string[]
@@ -70,9 +72,7 @@ function findPortableCandidate(context: UserDataDirContext): string | null {
   // electron-builder's Windows portable launcher unpacks into %TEMP% and sets
   // PORTABLE_EXECUTABLE_DIR to the folder that holds the original .exe.
   const portableExeDir = context.env['PORTABLE_EXECUTABLE_DIR']?.trim()
-  if (portableExeDir) return join(resolve(portableExeDir), PORTABLE_DATA_DIRNAME)
-
-  const anchorDir = context.platform === 'darwin'
+  const anchorDir = portableExeDir ? resolve(portableExeDir) : context.platform === 'darwin'
     ? macAppParentDir(context.execPath)
     : context.exePath
       ? dirname(context.exePath)
@@ -80,7 +80,10 @@ function findPortableCandidate(context: UserDataDirContext): string | null {
   if (!anchorDir) return null
 
   const dataDir = join(anchorDir, PORTABLE_DATA_DIRNAME)
-  if (isDirectory(dataDir) || existsSync(join(anchorDir, PORTABLE_MARKER))) {
+  if (isDirectory(dataDir)) return dataDir
+  const legacyDir = join(anchorDir, LEGACY_PORTABLE_DATA_DIRNAME)
+  if (isDirectory(legacyDir)) return legacyDir
+  if (portableExeDir || existsSync(join(anchorDir, PORTABLE_MARKER)) || existsSync(join(anchorDir, LEGACY_PORTABLE_MARKER))) {
     return dataDir
   }
   return null
@@ -93,7 +96,7 @@ function ensureWritableDir(dir: string): void {
   }
   // Windows ignores directory read-only attributes in accessSync, so probe an
   // actual file create + delete to prove stores can persist here.
-  const probe = join(dir, `.botark-write-probe-${process.pid}-${Date.now()}`)
+  const probe = join(dir, `.botloft-write-probe-${process.pid}-${Date.now()}`)
   let fd: number | undefined
   try {
     fd = openSync(probe, 'wx', 0o600)
@@ -135,11 +138,12 @@ function resolveLegacyUserDataDir(appDataPath: string): string | null {
 
 /** Branding must not reset where Electron reads an already paired profile. */
 export function resolveCompatibleProfilePath(appDataPath: string, isPackaged: boolean): string {
-  const devPath = join(appDataPath, 'botark')
-  if (!isPackaged) return devPath
-  const installedPath = join(appDataPath, 'BotArk')
-  if (isDirectory(installedPath)) return installedPath
-  return isDirectory(devPath) ? devPath : installedPath
+  const names = isPackaged ? ['BotLoft', 'botloft', 'BotArk', 'botark'] : ['botloft', 'botark']
+  for (const name of names) {
+    const path = join(appDataPath, name)
+    if (isDirectory(path)) return path
+  }
+  return join(appDataPath, names[0]!)
 }
 
 export function resolveUserDataDir(context: UserDataDirContext): UserDataDirResolution {

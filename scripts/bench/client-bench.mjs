@@ -10,8 +10,8 @@ import { rendererAlias } from '../../vite.shared.mts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const outDir = resolve(root, '.cache/client-bench')
-const rounds = Math.max(1, Number(process.env.BOTARK_CLIENT_BENCH_ROUNDS || 5))
-const outJson = process.env.BOTARK_CLIENT_BENCH_OUT || resolve(outDir, 'summary.json')
+const rounds = Math.max(1, Number(process.env.BOTLOFT_CLIENT_BENCH_ROUNDS || 5))
+const outJson = process.env.BOTLOFT_CLIENT_BENCH_OUT || resolve(outDir, 'summary.json')
 
 await build({
   configFile: false,
@@ -28,7 +28,7 @@ await build({
     lib: {
       entry: resolve(root, 'scripts/bench/client-stream.entry.tsx'),
       formats: ['iife'],
-      name: 'BotArkClientBench',
+      name: 'BotLoftClientBench',
       fileName: () => 'bench.js'
     }
   }
@@ -44,7 +44,7 @@ const child = spawn(electronBin, [
   resolve(root, 'scripts/bench/client-main.cjs'),
   `--user-data-dir=${profile}`,
   '--no-sandbox'
-], { cwd: root, env: { ...cleanEnv, BOTARK_BENCH_HTML: pathToFileURL(resolve(outDir, 'index.html')).href }, stdio: ['ignore', 'pipe', 'pipe'] })
+], { cwd: root, env: { ...cleanEnv, BOTLOFT_BENCH_HTML: pathToFileURL(resolve(outDir, 'index.html')).href }, stdio: ['ignore', 'pipe', 'pipe'] })
 
 let stderr = ''
 child.stderr.on('data', (chunk) => { stderr += String(chunk) })
@@ -100,7 +100,7 @@ try {
   await send('Runtime.enable')
   await waitFor(async () => {
     const res = await send('Runtime.evaluate', { expression: 'document.title', returnByValue: true })
-    return res.result?.value === 'botark-client-bench-ready'
+    return res.result?.value === 'botloft-client-bench-ready'
   }, 25_000, 'benchmark bundle')
   const res = await send('Runtime.evaluate', {
     expression: `window.__runClientBench(${rounds})`,

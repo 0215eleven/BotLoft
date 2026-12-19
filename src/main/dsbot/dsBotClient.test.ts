@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { WebSocketServer, type WebSocket } from 'ws'
 
-const tempDir = mkdtempSync(join(tmpdir(), 'botark-dsbot-test-'))
+const tempDir = mkdtempSync(join(tmpdir(), 'botloft-dsbot-test-'))
 
 vi.mock('electron', () => ({
   app: {

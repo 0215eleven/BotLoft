@@ -34,10 +34,10 @@ describe('dsBotNoise & URL normalization', () => {
       prologue
     })
 
-    const hello = encodeHandshakeHello({ name: 'BotArk Desktop', pairingCode: 'secret-code' })
+    const hello = encodeHandshakeHello({ name: 'BotLoft Desktop', pairingCode: 'secret-code' })
     const msg1 = initiator.writeHandshake(hello)
     const receivedHello = decodeHandshakeHello(responder.readHandshake(msg1))
-    expect(receivedHello).toEqual({ name: 'BotArk Desktop', pairingCode: 'secret-code' })
+    expect(receivedHello).toEqual({ name: 'BotLoft Desktop', pairingCode: 'secret-code' })
     expect(responder.remoteStaticKey()).toBe(clientKeys.publicKey)
 
     const hostHello = encodeHandshakeHello({ name: 'MacBook-Pro' })
@@ -47,9 +47,9 @@ describe('dsBotNoise & URL normalization', () => {
     expect(initiator.complete).toBe(true)
     expect(responder.complete).toBe(true)
 
-    const c2hPlain = new TextEncoder().encode('hello from botark')
+    const c2hPlain = new TextEncoder().encode('hello from botloft')
     const c2hCipher = initiator.encrypt(c2hPlain)
-    expect(new TextDecoder().decode(responder.decrypt(c2hCipher))).toBe('hello from botark')
+    expect(new TextDecoder().decode(responder.decrypt(c2hCipher))).toBe('hello from botloft')
 
     const h2cPlain = new TextEncoder().encode('hello from ds-bot')
     const h2cCipher = responder.encrypt(h2cPlain)

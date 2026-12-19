@@ -58,7 +58,7 @@ describe('Area 4: MCP Management & One-Click Workspace Ready', () => {
 
   beforeEach(async () => {
     electronHarness.reset()
-    workDir = await mkdtemp(join(tmpdir(), 'botark-e2e-ws-'))
+    workDir = await mkdtemp(join(tmpdir(), 'botloft-e2e-ws-'))
     electronHarness.showMessageBoxMock.mockResolvedValue({ response: 1 })
     registerWorkspaceIpc(() => electronHarness.ensurePrimaryWindow() as unknown as Electron.BrowserWindow)
     useRooms.setState({ rooms: [], speakers: {}, turnProgress: {}, errors: {}, externalAudiences: {} })

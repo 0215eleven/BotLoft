@@ -202,11 +202,11 @@ describe('Gemini Web credential import IPC & login window', () => {
       await wc.loadURL('https://accounts.google.com/v3/signin/rejected')
       wc.emit('did-finish-load')
       await vi.waitFor(() => expect(wc.executeJavaScript).toHaveBeenCalledWith(
-        expect.stringContaining('botark-external://open'),
+        expect.stringContaining('botloft-external://open'),
         true
       ))
       expect(openExternal).toHaveBeenCalledWith('https://gemini.google.com/app')
-      wc.windowOpenHandler({ url: 'botark-action://retry-firefox-ua' })
+      wc.windowOpenHandler({ url: 'botloft-action://retry-firefox-ua' })
       expect(wc.setUserAgent).toHaveBeenLastCalledWith(expect.stringContaining('Firefox/'))
       expect(isGoogleFirefoxCompatMode(ses as never)).toBe(true)
     } finally {

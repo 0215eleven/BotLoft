@@ -7,7 +7,7 @@ import { MuseNativeGateway } from '@main/muse-native/gateway'
 import { JspbStreamBodyParser } from '@main/antigravity/antigravityProtocol'
 import { readHarkStream } from '@main/hark/harkClient'
 
-const RESULTS_FILE = process.env.BOTARK_BENCH_RESULTS || resolve('.cache/bench/results.jsonl')
+const RESULTS_FILE = process.env.BOTLOFT_BENCH_RESULTS || resolve('.cache/bench/results.jsonl')
 
 function record(metric: string, valueMs: number, work: number, errors: number, extra?: Record<string, unknown>) {
   mkdirSync(dirname(RESULTS_FILE), { recursive: true })

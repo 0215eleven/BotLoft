@@ -163,7 +163,7 @@ function createCompanionRoom(
 }
 
 /**
- * Connects BotArk Desktop's renderer store & adapters to the local zero-server
+ * Connects BotLoft Desktop's renderer store & adapters to the local zero-server
  * MobileSyncServer running in the Electron main process.
  */
 export function startMobileSyncBridge(): () => void {

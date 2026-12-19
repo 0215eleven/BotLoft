@@ -33,6 +33,7 @@ import { proxyFetch } from '../proxyTransport'
 import {
   allocateToolPrefix,
   findClaudeProjectEntries,
+  HERMES_WORKSPACE_NAMES,
   normalizeServerInput,
   MAX_MCP_CONFIG_BYTES,
   parseHermesYamlMcpServers,
@@ -579,7 +580,7 @@ async function startExternal(
     }, CONNECT_TIMEOUT_MS)
 
     const stderrRing = new StderrRingBuffer()
-    let client = new Client({ name: 'BoxLoft', version: '1' })
+    let client = new Client({ name: 'BotLoft', version: '1' })
     let transport: ClientTransport | undefined
     let usedTransport: McpTransportType = 'stdio'
     let transportClosed = false
@@ -645,7 +646,7 @@ async function startExternal(
             }
             await safeCloseClient(client, transport)
             assertStarting()
-            client = new Client({ name: 'BoxLoft', version: '1' })
+            client = new Client({ name: 'BotLoft', version: '1' })
             transportClosed = false
             watchClose(client)
             usedTransport = 'sse'
@@ -761,13 +762,17 @@ function writeHermesConfig(path: string, contents: string): void {
   }
 }
 
+function hermesWorkspaceName(config: ReturnType<typeof parseDocument>): string {
+  return HERMES_WORKSPACE_NAMES.find(name => config.hasIn(['mcp_servers', name])) ?? HERMES_WORKSPACE_NAMES[0]
+}
+
 function closeEndpoint(endpoint: WorkspaceEndpoint): void {
   endpoint.server.close()
   endpoint.server.closeAllConnections()
   if (!endpoint.configPath) return
   try {
-    const key = ['mcp_servers', 'botark_workspace']
     const doc = parseDocument(readHermesConfigForCleanup(endpoint.configPath))
+    const key = ['mcp_servers', hermesWorkspaceName(doc)]
     if (doc.errors.length || doc.getIn([...key, 'url']) !== endpoint.url ||
       doc.getIn([...key, 'headers', 'Authorization']) !== 'Bearer ' + endpoint.token) return
     doc.deleteIn(key)
@@ -795,7 +800,7 @@ async function startEndpoint(scopeId: string, win: BrowserWindow): Promise<Works
       res.writeHead(405, { Allow: 'POST' }).end()
       return
     }
-    const server = new Server({ name: 'botark-workspace', version: '1' }, { capabilities: { tools: {} } })
+    const server = new Server({ name: 'botloft-workspace', version: '1' }, { capabilities: { tools: {} } })
     server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: view(scopeId, scopes.get(scopeId)).tools }))
     server.setRequestHandler(CallToolRequestSchema, async (call) => {
       try {
@@ -871,11 +876,12 @@ async function connectHermes(
   const original = await readMcpConfigFile(path)
   const config = parseDocument(original)
   if (config.errors.length) throw new Error('配置文件不是有效 YAML')
+  const serverName = hermesWorkspaceName(config)
   await approve(
     win,
     nativeDisplayCopy('将本地工作区接入 Hermes', 'Connect the local workspace to Hermes'),
-    nativeDisplayCopy('{0}\nmcp_servers.botark_workspace 将指向 {1}。重新加载 Hermes 配置后生效。',
-      '{0}\nmcp_servers.botark_workspace will point to {1}. Reload the Hermes configuration to apply this change.', [path, root])
+    nativeDisplayCopy('{0}\nmcp_servers.{1} 将指向 {2}。重新加载 Hermes 配置后生效。',
+      '{0}\nmcp_servers.{1} will point to {2}. Reload the Hermes configuration to apply this change.', [path, serverName, root])
   )
   await withStateLock(async () => {
     assertBinding()
@@ -884,7 +890,7 @@ async function connectHermes(
     try {
       assertBinding()
       if (readHermesConfigForCleanup(path) !== original) throw new Error('Hermes 配置已变更，请重试')
-      config.setIn(['mcp_servers', 'botark_workspace'], {
+      config.setIn(['mcp_servers', serverName], {
         url: endpoint.url,
         headers: { Authorization: 'Bearer ' + endpoint.token }
       })
@@ -1164,7 +1170,7 @@ async function inspectHermesReadiness(binding?: Binding): Promise<WorkspaceOptim
   if (hasConfigYaml) {
     try {
       const doc = parseDocument(await readMcpConfigFile(await realpath(configYamlPath)))
-      const urlVal = doc.getIn(['mcp_servers', 'botark_workspace', 'url'])
+      const urlVal = doc.getIn(['mcp_servers', hermesWorkspaceName(doc), 'url'])
       if (typeof urlVal === 'string' && urlVal.trim()) {
         loopbackState = binding?.endpoint?.url === urlVal.trim() ? 'active' : 'stale'
       }

@@ -11,19 +11,19 @@ jobs:
       - name: Xcode version
         run: sudo xcode-select -s /Applications/Xcode_16.4.app || true; xcodebuild -version
       - name: Build
-        working-directory: ios/BotArk
+        working-directory: ios/BotLoft
         run: |
-          xcodebuild -project BotArk.xcodeproj -scheme BotArk -configuration Release \
+          xcodebuild -project BotLoft.xcodeproj -scheme BotLoft -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
       - name: Package IPA
-        working-directory: ios/BotArk
+        working-directory: ios/BotLoft
         run: |
           APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
           mkdir -p Payload && cp -R "$APP" Payload/
-          zip -qry BoxLoft-0.22.0-unsigned.ipa Payload
-          ls -l BoxLoft-0.22.0-unsigned.ipa
+          zip -qry BotLoft-0.22.0-unsigned.ipa Payload
+          ls -l BotLoft-0.22.0-unsigned.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: BoxLoft-unsigned-ipa
-          path: ios/BotArk/BoxLoft-0.22.0-unsigned.ipa
+          name: BotLoft-unsigned-ipa
+          path: ios/BotLoft/BotLoft-0.22.0-unsigned.ipa

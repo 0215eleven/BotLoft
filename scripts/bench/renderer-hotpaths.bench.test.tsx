@@ -10,7 +10,7 @@ import { findMessageMatchIds } from '@/lib/conversationSearch'
 import { flushWorkspacePersistence, useBotStore } from '@/store/botStore'
 import type { Bot, BotAccount, ChatMessage } from '@/types'
 
-const RESULTS_FILE = process.env.BOTARK_BENCH_RESULTS || resolve('.cache/bench/results.jsonl')
+const RESULTS_FILE = process.env.BOTLOFT_BENCH_RESULTS || resolve('.cache/bench/results.jsonl')
 
 function record(metric: string, valueMs: number, work: number, errors: number, extra?: Record<string, unknown>) {
   mkdirSync(dirname(RESULTS_FILE), { recursive: true })

@@ -299,12 +299,12 @@ export async function openCueLoginWindow(
         buildGoogleFallbackBannerScript({
           title: nativeDisplayCopy("通行密钥无法完成时，可改用系统浏览器或密码登录", "If passkey sign-in doesn’t work, use your browser or sign in with a password."),
           detail:
-            nativeDisplayCopy("若 Windows 安全中心提示「使用通行密钥登录时出现问题」(密钥状态无效 0x8009000B)，可点「取消」在 Google 页面改用密码登录，或点击右侧「在系统浏览器登录」（Chrome / Edge 登录后会自动回到 BoxLoft）。", "If Windows Security shows a passkey error (0x8009000B), cancel and choose another sign-in option in Google or open sign-in in your browser."),
+            nativeDisplayCopy("若 Windows 安全中心提示「使用通行密钥登录时出现问题」(密钥状态无效 0x8009000B)，可点「取消」在 Google 页面改用密码登录，或点击右侧「在系统浏览器登录」（Chrome / Edge 登录后会自动回到 BotLoft）。", "If Windows Security shows a passkey error (0x8009000B), cancel and choose another sign-in option in Google or open sign-in in your browser."),
           buttonLabel: nativeDisplayCopy("在系统浏览器登录", "Sign in with your browser"),
-          actionUrl: 'botark-external://open',
+          actionUrl: 'botloft-external://open',
           secondaryActions: [
-            { label: nativeDisplayCopy("尝试兼容模式重试", "Retry in compatibility mode"), actionUrl: 'botark-action://retry-firefox-ua' },
-            { label: nativeDisplayCopy("改用邮箱验证码登录", "Sign in with an email code"), actionUrl: 'botark-action://back-to-login' }
+            { label: nativeDisplayCopy("尝试兼容模式重试", "Retry in compatibility mode"), actionUrl: 'botloft-action://retry-firefox-ua' },
+            { label: nativeDisplayCopy("改用邮箱验证码登录", "Sign in with an email code"), actionUrl: 'botloft-action://back-to-login' }
           ]
         }),
         true
@@ -338,15 +338,15 @@ export async function openCueLoginWindow(
     }
 
     wc.setWindowOpenHandler(({ url }) => {
-      if (url === 'botark-external://open') {
+      if (url === 'botloft-external://open') {
         handOffToBrowser()
         return { action: 'deny' }
       }
-      if (url === 'botark-action://retry-firefox-ua') {
+      if (url === 'botloft-action://retry-firefox-ua') {
         retryWithFirefoxUa()
         return { action: 'deny' }
       }
-      if (url === 'botark-action://back-to-login') {
+      if (url === 'botloft-action://back-to-login') {
         backToEmailLogin()
         return { action: 'deny' }
       }
@@ -375,17 +375,17 @@ export async function openCueLoginWindow(
     })
 
     wc.on('will-navigate', (event, url) => {
-      if (url === 'botark-external://open') {
+      if (url === 'botloft-external://open') {
         event.preventDefault()
         handOffToBrowser()
         return
       }
-      if (url === 'botark-action://retry-firefox-ua') {
+      if (url === 'botloft-action://retry-firefox-ua') {
         event.preventDefault()
         retryWithFirefoxUa()
         return
       }
-      if (url === 'botark-action://back-to-login') {
+      if (url === 'botloft-action://back-to-login') {
         event.preventDefault()
         backToEmailLogin()
         return

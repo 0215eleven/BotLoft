@@ -1,5 +1,5 @@
 /**
- * Workspace portal — lets a member that cannot speak BotArk's external
+ * Workspace portal — lets a member that cannot speak BotLoft's external
  * `[TOOL]` protocol (Hark refuses to act as another app's backend model)
  * still reach the local workspace through its own native web tools.
  *
@@ -53,4 +53,4 @@ export interface PortalBridge {
   manage(request: PortalRequest): Promise<PortalState>
 }
 
-export const WORKSPACE_PORTAL_CHANNEL = 'botark:workspace-portal'
+export const WORKSPACE_PORTAL_CHANNEL = 'botloft:workspace-portal'

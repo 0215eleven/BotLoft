@@ -8,7 +8,7 @@ let root = ''
 const readOnlyDirs: string[] = []
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'botark-portable-'))
+  root = mkdtempSync(join(tmpdir(), 'botloft-portable-'))
 })
 
 afterEach(() => {
@@ -30,10 +30,10 @@ function makeContext(overrides: Partial<UserDataDirContext> = {}): UserDataDirCo
     argv: [],
     env: {},
     platform: 'win32',
-    execPath: join(root, 'extracted', 'BotArk.exe'),
-    exePath: join(root, 'bin', 'BotArk.exe'),
+    execPath: join(root, 'extracted', 'BotLoft.exe'),
+    exePath: join(root, 'bin', 'BotLoft.exe'),
     appDataPath,
-    defaultUserDataPath: join(appDataPath, 'botark'),
+    defaultUserDataPath: join(appDataPath, 'botloft'),
     ...overrides
   }
 }
@@ -45,7 +45,7 @@ function seedLegacyBothub(appDataPath: string): string {
 }
 
 describe('resolveUserDataDir', () => {
-  it('creates BotArkData under PORTABLE_EXECUTABLE_DIR on Windows', () => {
+  it('creates BotLoftData under PORTABLE_EXECUTABLE_DIR on Windows', () => {
     const portableExeDir = join(root, 'PortableDrive')
     mkdirSync(portableExeDir)
     const ctx = makeContext({
@@ -56,9 +56,9 @@ describe('resolveUserDataDir', () => {
 
     expect(result).toEqual({
       source: 'portable',
-      dir: join(portableExeDir, 'BotArkData')
+      dir: join(portableExeDir, 'BotLoftData')
     })
-    expect(readdirSync(join(portableExeDir, 'BotArkData'))).toEqual([])
+    expect(readdirSync(join(portableExeDir, 'BotLoftData'))).toEqual([])
   })
 
   it('prefers PORTABLE_EXECUTABLE_DIR over a marker next to the extracted exe', () => {
@@ -66,18 +66,18 @@ describe('resolveUserDataDir', () => {
     const extractedDir = join(root, 'extracted')
     mkdirSync(portableExeDir)
     mkdirSync(extractedDir)
-    writeFileSync(join(extractedDir, '.botark-portable'), '')
+    writeFileSync(join(extractedDir, '.botloft-portable'), '')
 
     const result = resolveUserDataDir(makeContext({
       env: { PORTABLE_EXECUTABLE_DIR: portableExeDir }
     }))
 
-    expect(result.dir).toBe(join(portableExeDir, 'BotArkData'))
+    expect(result.dir).toBe(join(portableExeDir, 'BotLoftData'))
   })
 
-  it.each(['win32', 'linux'])('uses an existing BotArkData folder next to the executable on %s', (platform) => {
+  it.each(['win32', 'linux'])('uses an existing BotLoftData folder next to the executable on %s', (platform) => {
     const exeDir = join(root, 'bin')
-    const dataDir = join(exeDir, 'BotArkData')
+    const dataDir = join(exeDir, 'BotLoftData')
     mkdirSync(dataDir, { recursive: true })
 
     const result = resolveUserDataDir(makeContext({ platform }))
@@ -85,18 +85,18 @@ describe('resolveUserDataDir', () => {
     expect(result).toEqual({ source: 'portable', dir: dataDir })
   })
 
-  it('creates BotArkData next to the executable when a .botark-portable marker exists', () => {
+  it('creates BotLoftData next to the executable when a .botloft-portable marker exists', () => {
     const exeDir = join(root, 'bin')
     mkdirSync(exeDir)
-    writeFileSync(join(exeDir, '.botark-portable'), '')
+    writeFileSync(join(exeDir, '.botloft-portable'), '')
 
     const result = resolveUserDataDir(makeContext())
 
-    expect(result).toEqual({ source: 'portable', dir: join(exeDir, 'BotArkData') })
-    expect(existsSync(join(exeDir, 'BotArkData'))).toBe(true)
+    expect(result).toEqual({ source: 'portable', dir: join(exeDir, 'BotLoftData') })
+    expect(existsSync(join(exeDir, 'BotLoftData'))).toBe(true)
   })
 
-  it('stays on default userData when no marker or BotArkData folder exists next to the executable', () => {
+  it('stays on default userData when no marker or BotLoftData folder exists next to the executable', () => {
     const ctx = makeContext()
     mkdirSync(join(root, 'bin'))
 
@@ -106,9 +106,9 @@ describe('resolveUserDataDir', () => {
     })
   })
 
-  it('detects a sibling BotArkData folder next to BotArk.app on macOS', () => {
-    const dataDir = join(root, 'BotArkData')
-    const execPath = join(root, 'BotArk.app', 'Contents', 'MacOS', 'BotArk')
+  it('detects a sibling BotLoftData folder next to BotLoft.app on macOS', () => {
+    const dataDir = join(root, 'BotLoftData')
+    const execPath = join(root, 'BotLoft.app', 'Contents', 'MacOS', 'BotLoft')
     mkdirSync(dataDir)
 
     const result = resolveUserDataDir(makeContext({ platform: 'darwin', execPath }))
@@ -116,29 +116,29 @@ describe('resolveUserDataDir', () => {
     expect(result).toEqual({ source: 'portable', dir: dataDir })
   })
 
-  it('creates BotArkData next to BotArk.app on macOS when .botark-portable exists', () => {
-    const execPath = join(root, 'BotArk.app', 'Contents', 'MacOS', 'BotArk')
-    mkdirSync(join(root, 'BotArk.app', 'Contents', 'MacOS'), { recursive: true })
-    writeFileSync(join(root, '.botark-portable'), '')
+  it('creates BotLoftData next to BotLoft.app on macOS when .botloft-portable exists', () => {
+    const execPath = join(root, 'BotLoft.app', 'Contents', 'MacOS', 'BotLoft')
+    mkdirSync(join(root, 'BotLoft.app', 'Contents', 'MacOS'), { recursive: true })
+    writeFileSync(join(root, '.botloft-portable'), '')
 
     const result = resolveUserDataDir(makeContext({ platform: 'darwin', execPath }))
 
-    expect(result).toEqual({ source: 'portable', dir: join(root, 'BotArkData') })
-    expect(existsSync(join(root, 'BotArkData'))).toBe(true)
+    expect(result).toEqual({ source: 'portable', dir: join(root, 'BotLoftData') })
+    expect(existsSync(join(root, 'BotLoftData'))).toBe(true)
   })
 
   it('ignores markers inside the macOS bundle or outside a .app bundle', () => {
-    const appMacos = join(root, 'BotArk.app', 'Contents', 'MacOS')
+    const appMacos = join(root, 'BotLoft.app', 'Contents', 'MacOS')
     mkdirSync(appMacos, { recursive: true })
-    writeFileSync(join(appMacos, '.botark-portable'), '')
+    writeFileSync(join(appMacos, '.botloft-portable'), '')
 
-    expect(resolveUserDataDir(makeContext({ platform: 'darwin', execPath: join(appMacos, 'BotArk') })).source)
+    expect(resolveUserDataDir(makeContext({ platform: 'darwin', execPath: join(appMacos, 'BotLoft') })).source)
       .toBe('default')
 
     const bareDir = join(root, 'bare')
     mkdirSync(bareDir)
-    writeFileSync(join(bareDir, '.botark-portable'), '')
-    expect(resolveUserDataDir(makeContext({ platform: 'darwin', execPath: join(bareDir, 'BotArk') })).source)
+    writeFileSync(join(bareDir, '.botloft-portable'), '')
+    expect(resolveUserDataDir(makeContext({ platform: 'darwin', execPath: join(bareDir, 'BotLoft') })).source)
       .toBe('default')
   })
 
@@ -148,17 +148,17 @@ describe('resolveUserDataDir', () => {
     const exeDir = join(root, 'bin')
     mkdirSync(portableExeDir)
     mkdirSync(exeDir)
-    writeFileSync(join(exeDir, '.botark-portable'), '')
+    writeFileSync(join(exeDir, '.botloft-portable'), '')
     seedLegacyBothub(join(root, 'appData'))
 
     const equalsArg = resolveUserDataDir(makeContext({
-      argv: ['BotArk.exe', `--user-data-dir=${cliDir}`, '--open-grok-login'],
+      argv: ['BotLoft.exe', `--user-data-dir=${cliDir}`, '--open-grok-login'],
       env: { PORTABLE_EXECUTABLE_DIR: portableExeDir }
     }))
     expect(equalsArg).toEqual({ source: 'cli', dir: cliDir })
 
     const spacedArg = resolveUserDataDir(makeContext({
-      argv: ['BotArk.exe', '--user-data-dir', cliDir],
+      argv: ['BotLoft.exe', '--user-data-dir', cliDir],
       env: { PORTABLE_EXECUTABLE_DIR: portableExeDir }
     }))
     expect(spacedArg).toEqual({ source: 'cli', dir: cliDir })
@@ -169,15 +169,15 @@ describe('resolveUserDataDir', () => {
     mkdirSync(portableExeDir)
 
     const repeated = resolveUserDataDir(makeContext({
-      argv: ['BotArk.exe', '--user-data-dir=first', '--user-data-dir=second']
+      argv: ['BotLoft.exe', '--user-data-dir=first', '--user-data-dir=second']
     }))
     expect(repeated).toEqual({ source: 'cli', dir: join(process.cwd(), 'second') })
 
     const empty = resolveUserDataDir(makeContext({
-      argv: ['BotArk.exe', '--user-data-dir=', '--user-data-dir', '--open-grok-login'],
+      argv: ['BotLoft.exe', '--user-data-dir=', '--user-data-dir', '--open-grok-login'],
       env: { PORTABLE_EXECUTABLE_DIR: portableExeDir }
     }))
-    expect(empty).toEqual({ source: 'portable', dir: join(portableExeDir, 'BotArkData') })
+    expect(empty).toEqual({ source: 'portable', dir: join(portableExeDir, 'BotLoftData') })
   })
 
   it('takes precedence over the legacy bothub migration', () => {
@@ -192,19 +192,19 @@ describe('resolveUserDataDir', () => {
     })
 
     expect(legacy).not.toBe(result.dir)
-    expect(result).toEqual({ source: 'portable', dir: join(portableExeDir, 'BotArkData') })
+    expect(result).toEqual({ source: 'portable', dir: join(portableExeDir, 'BotLoftData') })
   })
 
   it('takes precedence over legacy bothub migration on macOS via a sibling marker', () => {
-    const execPath = join(root, 'BotArk.app', 'Contents', 'MacOS', 'BotArk')
+    const execPath = join(root, 'BotLoft.app', 'Contents', 'MacOS', 'BotLoft')
     const ctx = makeContext({ platform: 'darwin', execPath })
     seedLegacyBothub(ctx.appDataPath)
-    mkdirSync(join(root, 'BotArk.app', 'Contents', 'MacOS'), { recursive: true })
-    writeFileSync(join(root, '.botark-portable'), '')
+    mkdirSync(join(root, 'BotLoft.app', 'Contents', 'MacOS'), { recursive: true })
+    writeFileSync(join(root, '.botloft-portable'), '')
 
     const result = resolveUserDataDir(ctx)
 
-    expect(result).toEqual({ source: 'portable', dir: join(root, 'BotArkData') })
+    expect(result).toEqual({ source: 'portable', dir: join(root, 'BotLoftData') })
   })
 
   // Windows ignores chmod read-only bits on directories, so permission-denied
@@ -218,20 +218,20 @@ describe('resolveUserDataDir', () => {
     }))
 
     expect(result.source).toBe('fallback')
-    expect(result.dir).toBe(join(root, 'appData', 'botark'))
-    expect(result.warning).toContain(join(portableExeDir, 'BotArkData'))
-    expect(existsSync(join(portableExeDir, 'BotArkData'))).toBe(false)
+    expect(result.dir).toBe(join(root, 'appData', 'botloft'))
+    expect(result.warning).toContain(join(portableExeDir, 'BotLoftData'))
+    expect(existsSync(join(portableExeDir, 'BotLoftData'))).toBe(false)
   })
 
-  it.skipIf(process.platform === 'win32')('falls back to default userData with a warning when an existing BotArkData folder is read-only', () => {
+  it.skipIf(process.platform === 'win32')('falls back to default userData with a warning when an existing BotLoftData folder is read-only', () => {
     const exeDir = join(root, 'bin')
-    const dataDir = join(exeDir, 'BotArkData')
+    const dataDir = join(exeDir, 'BotLoftData')
     makeReadOnly(dataDir)
 
     const result = resolveUserDataDir(makeContext())
 
     expect(result.source).toBe('fallback')
-    expect(result.dir).toBe(join(root, 'appData', 'botark'))
+    expect(result.dir).toBe(join(root, 'appData', 'botloft'))
     expect(result.warning).toContain(dataDir)
   })
 
@@ -244,20 +244,20 @@ describe('resolveUserDataDir', () => {
     }))
 
     expect(result.source).toBe('fallback')
-    expect(result.dir).toBe(join(root, 'appData', 'botark'))
+    expect(result.dir).toBe(join(root, 'appData', 'botloft'))
     expect(result.warning).toBeDefined()
   })
 
-  it('falls back without throwing when BotArkData is a regular file', () => {
+  it('falls back without throwing when BotLoftData is a regular file', () => {
     const exeDir = join(root, 'bin')
     mkdirSync(exeDir)
-    writeFileSync(join(exeDir, '.botark-portable'), '')
-    writeFileSync(join(exeDir, 'BotArkData'), 'not a directory')
+    writeFileSync(join(exeDir, '.botloft-portable'), '')
+    writeFileSync(join(exeDir, 'BotLoftData'), 'not a directory')
 
     const result = resolveUserDataDir(makeContext())
 
     expect(result.source).toBe('fallback')
-    expect(result.dir).toBe(join(root, 'appData', 'botark'))
+    expect(result.dir).toBe(join(root, 'appData', 'botloft'))
     expect(result.warning).toBeDefined()
   })
 
@@ -280,7 +280,7 @@ describe('resolveUserDataDir', () => {
 
     expect(resolveUserDataDir(ctx)).toEqual({ source: 'legacy', dir: legacy })
 
-    mkdirSync(join(ctx.appDataPath, 'botark', 'Partitions'), { recursive: true })
+    mkdirSync(join(ctx.appDataPath, 'botloft', 'Partitions'), { recursive: true })
     expect(resolveUserDataDir(ctx)).toEqual({ source: 'default', dir: ctx.defaultUserDataPath })
   })
 
@@ -290,11 +290,29 @@ describe('resolveUserDataDir', () => {
 
     resolveUserDataDir(makeContext({ env: { PORTABLE_EXECUTABLE_DIR: portableExeDir } }))
 
-    expect(readdirSync(join(portableExeDir, 'BotArkData'))).toEqual([])
+    expect(readdirSync(join(portableExeDir, 'BotLoftData'))).toEqual([])
   })
 })
 
-describe('BoxLoft profile continuity', () => {
+describe('BotLoft profile continuity', () => {
+  it('reuses existing portable data with or without the Windows launcher', () => {
+    const dir = join(root, 'bin')
+    const previous = join(dir, 'BotArkData')
+    mkdirSync(previous, { recursive: true })
+    writeFileSync(join(dir, '.botloft-portable'), '')
+    for (const env of [{}, { PORTABLE_EXECUTABLE_DIR: dir }]) {
+      expect(resolveUserDataDir(makeContext({ env }))).toEqual({ source: 'portable', dir: previous })
+    }
+    expect(existsSync(join(dir, 'BotLoftData'))).toBe(false)
+  })
+
+  it('recognizes an older portable marker on a fresh drive', () => {
+    const dir = join(root, 'bin')
+    mkdirSync(dir)
+    writeFileSync(join(dir, '.botark-portable'), '')
+    expect(resolveUserDataDir(makeContext())).toEqual({ source: 'portable', dir: join(dir, 'BotLoftData') })
+  })
+
   it('keeps the old packaged profile when the displayed product name changes', () => {
     const appData = join(root, 'appData')
     const previous = join(appData, 'BotArk')
@@ -306,12 +324,13 @@ describe('BoxLoft profile continuity', () => {
     const appData = join(root, 'appData')
     const previous = join(appData, 'botark')
     mkdirSync(previous, { recursive: true })
+    expect(resolveCompatibleProfilePath(appData, false)).toBe(previous)
     expect(resolveCompatibleProfilePath(appData, true).toLowerCase()).toBe(previous.toLowerCase())
   })
 
-  it('keeps development and fresh packaged profiles on the established paths', () => {
+  it('uses the new name for fresh development and packaged profiles', () => {
     const appData = join(root, 'appData')
-    expect(resolveCompatibleProfilePath(appData, false)).toBe(join(appData, 'botark'))
-    expect(resolveCompatibleProfilePath(appData, true)).toBe(join(appData, 'BotArk'))
+    expect(resolveCompatibleProfilePath(appData, false)).toBe(join(appData, 'botloft'))
+    expect(resolveCompatibleProfilePath(appData, true)).toBe(join(appData, 'BotLoft'))
   })
 })

@@ -1,20 +1,20 @@
 <div align="center">
 
-<img src="../assets/logo.png" alt="BoxLoft" width="108" />
+<img src="../assets/logo.png" alt="BotLoft" width="108" />
 
-# BoxLoft
+# BotLoft
 
 ### **अपने सभी पर्सनल एजेंट एक जगह लाएँ और उन्हें एक ही क्लाइंट में Grok Bot की तरह इस्तेमाल करें**
 
 **macOS और Windows के लिए एक ऐप, जो आपके Meta Muse, Grok Bot, Hark और Dot बॉट्स को एक ही विंडो में लाता है; हर बॉट अपने अलग, सुरक्षित खाते से साइन इन करता है।**
 
-[![Release](https://img.shields.io/github/v/release/qybaihe/botark?style=flat-square&label=%E0%A4%B0%E0%A4%BF%E0%A4%B2%E0%A5%80%E0%A4%9C%E0%A4%BC&color=2563eb)](https://github.com/qybaihe/botark/releases/latest)
-[![CI](https://img.shields.io/github/actions/workflow/status/qybaihe/botark/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/qybaihe/botark/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/0215eleven/BotLoft?style=flat-square&label=%E0%A4%B0%E0%A4%BF%E0%A4%B2%E0%A5%80%E0%A4%9C%E0%A4%BC&color=2563eb)](https://github.com/0215eleven/BotLoft/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/0215eleven/BotLoft/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/0215eleven/BotLoft/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/%E0%A4%AA%E0%A5%8D%E0%A4%B2%E0%A5%87%E0%A4%9F%E0%A4%AB%E0%A4%BC%E0%A5%89%E0%A4%B0%E0%A5%8D%E0%A4%AE-macOS_%7C_Windows-6e56cf?style=flat-square)](#-जल्दी-शुरू-करें)
 [![Electron](https://img.shields.io/badge/Electron-45-47848f?style=flat-square&logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![MIT License](https://img.shields.io/badge/%E0%A4%B2%E0%A4%BE%E0%A4%87%E0%A4%B8%E0%A5%87%E0%A4%82%E0%A4%B8-MIT-38bdf8?style=flat-square)](../../LICENSE)
 
-**[⬇️ macOS के लिए डाउनलोड करें](https://github.com/qybaihe/botark/releases/latest) · [⬇️ Windows के लिए डाउनलोड करें](https://github.com/qybaihe/botark/releases/latest) · [📦 सभी रिलीज़](https://github.com/qybaihe/botark/releases) · [🐛 समस्या बताएँ](https://github.com/qybaihe/botark/issues)**
+**[⬇️ macOS के लिए डाउनलोड करें](https://github.com/0215eleven/BotLoft/releases/latest) · [⬇️ Windows के लिए डाउनलोड करें](https://github.com/0215eleven/BotLoft/releases/latest) · [📦 सभी रिलीज़](https://github.com/0215eleven/BotLoft/releases) · [🐛 समस्या बताएँ](https://github.com/0215eleven/BotLoft/issues)**
 
 [जल्दी शुरू करें](#-जल्दी-शुरू-करें) · [प्लेटफ़ॉर्म](#-समर्थित-प्लेटफ़ॉर्म) · [सुविधाएँ](#-सुविधाएँ) · [डेवलपमेंट](#-डेवलपमेंट) · [रिलीज़ प्रक्रिया](#-रिलीज़-प्रक्रिया) · [प्रोटोकॉल](#-प्रोटोकॉल-दस्तावेज़) · [अक्सर पूछे जाने वाले सवाल](#-अक्सर-पूछे-जाने-वाले-सवाल)
 
@@ -25,12 +25,12 @@
 ---
 
 > [!NOTE]
-> BoxLoft एक स्वतंत्र क्लाइंट है और इसका Meta, xAI, Hark या OpenAI से कोई संबंध नहीं है। आप अपने खातों से साइन इन करते हैं और आपकी क्रेडेंशियल सिर्फ़ आपके कंप्यूटर पर रहती हैं।
+> BotLoft एक स्वतंत्र क्लाइंट है और इसका Meta, xAI, Hark या OpenAI से कोई संबंध नहीं है। आप अपने खातों से साइन इन करते हैं और आपकी क्रेडेंशियल सिर्फ़ आपके कंप्यूटर पर रहती हैं।
 
 <div align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../assets/botark-dark.webp">
-  <img src="../assets/botark-light.webp" alt="BoxLoft: साइडबार में समूहों में रखे Muse, Dot, Hark और Grok Bot बॉट, एक बातचीत और बॉट विवरण पैनल (नमूना डेटा)" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/botloft-dark.webp">
+  <img src="../assets/botloft-light.webp" alt="BotLoft: साइडबार में समूहों में रखे Muse, Dot, Hark और Grok Bot बॉट, एक बातचीत और बॉट विवरण पैनल (नमूना डेटा)" width="100%">
 </picture>
 <sub>काल्पनिक नमूना डेटा वाला स्क्रीनशॉट।</sub>
 </div>
@@ -64,20 +64,20 @@ Muse, Grok Bot, Hark और Dot के बॉट साइडबार में
 
 ## ⚡ जल्दी शुरू करें
 
-[नवीनतम रिलीज़](https://github.com/qybaihe/botark/releases/latest) से अपने सिस्टम की फ़ाइल डाउनलोड करें:
+[नवीनतम रिलीज़](https://github.com/0215eleven/BotLoft/releases/latest) से अपने सिस्टम की फ़ाइल डाउनलोड करें:
 
 | सिस्टम | फ़ाइल |
 | :--- | :--- |
-| macOS, Apple silicon | `BoxLoft-<संस्करण>-arm64.dmg` |
-| macOS, Intel | `BoxLoft-<संस्करण>-x64.dmg` |
-| Windows 10/11 (x64) | `BoxLoft-Setup-<संस्करण>-x64.exe` |
+| macOS, Apple silicon | `BotLoft-<संस्करण>-arm64.dmg` |
+| macOS, Intel | `BotLoft-<संस्करण>-x64.dmg` |
+| Windows 10/11 (x64) | `BotLoft-Setup-<संस्करण>-x64.exe` |
 
 > [!TIP]
-> **macOS बिल्ड Apple Developer ID द्वारा हस्ताक्षरित और नोटराइज़्ड (Notarized) हैं।** बस `BotArk.app` को `Applications` में ड्रैग करें और सीधे खोलें।
+> **macOS बिल्ड Apple Developer ID द्वारा हस्ताक्षरित और नोटराइज़्ड (Notarized) हैं।** बस `BotLoft.app` को `Applications` में ड्रैग करें और सीधे खोलें।
 
 इसके बाद साइडबार में **+** पर क्लिक करें, प्लेटफ़ॉर्म चुनें और साइन इन करें। हर बॉट अपना खाता रखता है।
 
-**अपडेट**: Windows पर BoxLoft नए संस्करण बैकग्राउंड में डाउनलोड करता है और एक क्लिक में इंस्टॉल करता है। macOS पर नया संस्करण आने पर यह बताता है और डाउनलोड पेज खोलता है।
+**अपडेट**: Windows पर BotLoft नए संस्करण बैकग्राउंड में डाउनलोड करता है और एक क्लिक में इंस्टॉल करता है। macOS पर नया संस्करण आने पर यह बताता है और डाउनलोड पेज खोलता है।
 
 ## 🤖 समर्थित प्लेटफ़ॉर्म
 
@@ -161,14 +161,14 @@ scripts/screenshot/  काल्पनिक नमूना डेटा स�
 <details>
 <summary><b>संदेश बहुत देर से "पहुँच गया · जवाब आ रहा है" दिखा रहा है। क्या दोबारा कोशिश करने पर वह दो बार जाएगा?</b></summary>
 
-नहीं। प्लेटफ़ॉर्म के संदेश स्वीकार करने के बाद BoxLoft उसे कभी न भेजा गया नहीं दिखाता। अगर जवाब नहीं आता, तो *कोई जवाब नहीं* के साथ **फिर से भेजें** बटन दिखता है, जो साफ़ बताता है कि दूसरी कॉपी भेजी जाएगी।
+नहीं। प्लेटफ़ॉर्म के संदेश स्वीकार करने के बाद BotLoft उसे कभी न भेजा गया नहीं दिखाता। अगर जवाब नहीं आता, तो *कोई जवाब नहीं* के साथ **फिर से भेजें** बटन दिखता है, जो साफ़ बताता है कि दूसरी कॉपी भेजी जाएगी।
 
 </details>
 
 <details>
 <summary><b>क्या हर खाता अपनी अलग प्रॉक्सी इस्तेमाल कर सकता है?</b></summary>
 
-हाँ, Muse और Dot खातों के लिए (HTTP या SOCKS5)। अगर प्रॉक्सी लागू नहीं हो पाती, तो BoxLoft सीधे कनेक्शन पर जाने के बजाय उस खाते का ट्रैफ़िक रोक देता है।
+हाँ, Muse और Dot खातों के लिए (HTTP या SOCKS5)। अगर प्रॉक्सी लागू नहीं हो पाती, तो BotLoft सीधे कनेक्शन पर जाने के बजाय उस खाते का ट्रैफ़िक रोक देता है।
 
 </details>
 
@@ -181,10 +181,10 @@ scripts/screenshot/  काल्पनिक नमूना डेटा स�
 ## 📈 Star History
 
 <div align="center">
-  <a href="https://star-history.com/#qybaihe/botark&Date">
+  <a href="https://star-history.com/#0215eleven/BotLoft&Date">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=qybaihe/botark&type=Date&theme=dark" />
-      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=qybaihe/botark&type=Date" width="100%" />
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=0215eleven/BotLoft&type=Date&theme=dark" />
+      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=0215eleven/BotLoft&type=Date" width="100%" />
     </picture>
   </a>
 </div>

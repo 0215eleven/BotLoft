@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest'
 import { parseGrokTranscriptEntry } from '@main/grok/grokTranscriptDecoder'
 import { GrokEntryRevisions } from '@main/grok/grokTranscriptWatch'
 
-const RESULTS_FILE = process.env.BOTARK_BENCH_RESULTS || resolve('.cache/bench/results.jsonl')
+const RESULTS_FILE = process.env.BOTLOFT_BENCH_RESULTS || resolve('.cache/bench/results.jsonl')
 
 function record(metric: string, valueMs: number, work: number, errors: number, extra?: Record<string, unknown>) {
   mkdirSync(dirname(RESULTS_FILE), { recursive: true })
@@ -74,7 +74,7 @@ it('bench: decodes and deduplicates 300 base64 Grok streaming frames of a growin
 })
 
 it('bench: resolves account proxy URLs 1,000 times from a 100-account store', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'botark-bench-proxy-'))
+  const dir = mkdtempSync(join(tmpdir(), 'botloft-bench-proxy-'))
   const store: Record<string, { enc: string }> = {}
   for (let i = 0; i < 100; i++) {
     const cfg = { mode: 'socks5', host: `proxy-${i}.example.com`, port: 1080 + i, username: `user${i}`, password: `secret-password-${i}` }

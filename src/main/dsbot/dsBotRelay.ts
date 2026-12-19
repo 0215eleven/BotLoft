@@ -98,7 +98,7 @@ export class DsBotRelayClient {
   }) {
     this.host = options.host
     this.identity = options.identity
-    this.clientName = (options.clientName || 'BoxLoft Desktop').slice(0, 64)
+    this.clientName = (options.clientName || 'BotLoft Desktop').slice(0, 64)
     this.pairingCode = options.pairingCode
     this.agent = options.agent
   }
@@ -163,7 +163,7 @@ export class DsBotRelayClient {
             accessToken: this.identity.accessToken,
             protocols: [DS_BOT_LINK_PROTOCOL_VERSION],
             capabilities: [RELAY_CAPABILITY],
-            clientVersion: 'botark-desktop'
+            clientVersion: 'botloft-desktop'
           })
         } catch (error) {
           finish(error instanceof Error ? error : new Error(String(error)))

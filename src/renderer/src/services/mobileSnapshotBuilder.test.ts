@@ -146,7 +146,7 @@ function buildReferenceSnapshot(approvals: Record<string, HermesApprovalView[]>)
   return {
     version: 1,
     updatedAtMs: Date.now(),
-    hostName: 'BoxLoft Desktop',
+    hostName: 'BotLoft Desktop',
     selectedBotId: s.selectedBotId && desktopOnlyBots.has(s.selectedBotId) ? null : s.selectedBotId,
     groups: s.groups.map((g) => ({ id: g.id, name: g.name, collapsed: Boolean(s.collapsedGroups[g.id]) })),
     bots,

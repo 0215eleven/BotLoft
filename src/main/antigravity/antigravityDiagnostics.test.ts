@@ -42,7 +42,7 @@ describe('antigravityDiagnostics', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-09T06:00:00Z'))
-    logsDir.path = mkdtempSync(join(tmpdir(), 'botark-ag-logs-'))
+    logsDir.path = mkdtempSync(join(tmpdir(), 'botloft-ag-logs-'))
     fetchRpc.mockReset()
     getCookies.mockClear()
   })

@@ -70,7 +70,7 @@ it('persists an inbound post once, keeps threads separate and forwards only new 
   const nativeRoom = { ...room, id: 'native-room', messages: [] }
   useRooms.setState((s) => ({ rooms: [...s.rooms, nativeRoom] }))
   useRooms.setState((s) => ({ rooms: s.rooms.map((r) => r.id === nativeRoom.id ? {
-    ...r, messages: [{ id: 'private', author: 'User', text: 'Only inside BotArk' }]
+    ...r, messages: [{ id: 'private', author: 'User', text: 'Only inside BotLoft' }]
   } : r) }))
   expect(request).not.toHaveBeenCalled()
   useRooms.setState((s) => ({ rooms: s.rooms.map((r) => r.id === one!.id ? {

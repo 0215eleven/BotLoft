@@ -552,7 +552,7 @@ async function connectBackgroundWatch(watch: BackgroundWatchState): Promise<void
 
 /**
  * Maintain a warm Socket.IO subscription for an account's known Cue sessions so
- * scheduled tasks and cross-device replies arrive in BotArk in real time.
+ * scheduled tasks and cross-device replies arrive in BotLoft in real time.
  */
 export async function syncCueWatchedSessions(
   accountId: string,

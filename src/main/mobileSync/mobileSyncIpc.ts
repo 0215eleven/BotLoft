@@ -216,17 +216,17 @@ export function registerMobileSyncIpc(): void {
     await requestRendererSnapshot(event.sender)
     const { bundleJson, transferKey, fingerprint } = srv.createOfflineEncryptedBundle()
     const win = BrowserWindow.fromWebContents(event.sender) ?? undefined
-    const defaultName = `BoxLoft-Sync-${fingerprint}.botark-sync`
+    const defaultName = `BotLoft-Sync-${fingerprint}.botloft-sync`
     const result = win
       ? await dialog.showSaveDialog(win, {
           title: nativeDisplayCopy("导出加密同步包（可通过隔空投送发送到 iPhone）", "Export encrypted sync package (can AirDrop to iPhone)"),
           defaultPath: defaultName,
-          filters: [{ name: 'BoxLoft Sync Bundle', extensions: ['botark-sync', 'json'] }]
+          filters: [{ name: 'BotLoft Sync Bundle', extensions: ['botloft-sync', 'json'] }]
         })
       : await dialog.showSaveDialog({
           title: nativeDisplayCopy("导出加密同步包（可通过隔空投送发送到 iPhone）", "Export encrypted sync package (can AirDrop to iPhone)"),
           defaultPath: defaultName,
-          filters: [{ name: 'BoxLoft Sync Bundle', extensions: ['botark-sync', 'json'] }]
+          filters: [{ name: 'BotLoft Sync Bundle', extensions: ['botloft-sync', 'json'] }]
         })
     if (result.canceled || !result.filePath) {
       return { canceled: true as const }

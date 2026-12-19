@@ -89,12 +89,12 @@ describe('antigravityProtocol auth & URL helpers', () => {
     expect(isAllowedAntigravityUrl('javascript:alert(1)')).toBe(false)
   })
 
-  it('strips Electron and BotArk tokens from UA', () => {
+  it('strips Electron and BotLoft tokens from UA', () => {
     const cleaned = cleanAntigravityChromeUserAgent(
-      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) BotArk/0.9.0 Chrome/136.0.0.0 Electron/36.2.1 Safari/537.36'
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) BotLoft/0.9.0 Chrome/136.0.0.0 Electron/36.2.1 Safari/537.36'
     )
     expect(cleaned).not.toContain('Electron/')
-    expect(cleaned).not.toContain('BotArk/')
+    expect(cleaned).not.toContain('BotLoft/')
     expect(cleaned).toContain('Chrome/136.0.0.0')
   })
 

@@ -935,7 +935,7 @@ describe('session navigation', () => {
     expect(store().messages[bot.id]?.map((message) => message.id)).toEqual(['new-a'])
   })
 
-  it('hydrates Orca Home history without duplicating turns already sent from BotArk', async () => {
+  it('hydrates Orca Home history without duplicating turns already sent from BotLoft', async () => {
     const account = connected('orca')
     const history = {
       ok: true,

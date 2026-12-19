@@ -636,7 +636,7 @@ async function openWorkspacePortal(scope: string): Promise<string> {
   try {
     const state = await bridge.manage({ op: 'open', scope })
     if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
-      window.dispatchEvent(new CustomEvent('botark:workspace-portal-updated', { detail: { scope } }))
+      window.dispatchEvent(new CustomEvent('botloft:workspace-portal-updated', { detail: { scope } }))
     }
     if (!state.running || !state.entryUrl) return ''
     return (
@@ -1116,7 +1116,7 @@ export async function submitBrief(
           : ''
         setError(id, `@${member.name}：${delivered && detail !== NO_REPLY_ERROR ? `已送达，但没有回复（${detail}）` : detail}${skipped}`)
         const notice: RoomMessage = {
-          id: createId('post'), author: 'BoxLoft', notice: true,
+          id: createId('post'), author: 'BotLoft', notice: true,
           text: roomFailureNotice(member.name, delivered), createdAt: Date.now()
         }
         useRooms.setState((s) => ({

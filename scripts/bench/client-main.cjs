@@ -10,5 +10,5 @@ app.whenReady().then(async () => {
     height: 900,
     webPreferences: { backgroundThrottling: false }
   })
-  await win.loadURL(process.env.BOTARK_BENCH_HTML)
+  await win.loadURL(process.env.BOTLOFT_BENCH_HTML)
 })

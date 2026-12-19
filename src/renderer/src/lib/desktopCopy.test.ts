@@ -34,10 +34,10 @@ describe('desktop localization', () => {
   })
   it('localizes native IPC validation failures without losing the server name', () => {
     usePrefsStore.getState().setLocale('en')
-    const raw = "Error invoking remote method 'botark:workspace': Error: 无效的 MCP 服务 URL（Example）：url 必须为字符串"
+    const raw = "Error invoking remote method 'botloft:workspace': Error: 无效的 MCP 服务 URL（Example）：url 必须为字符串"
     expect(desktopNotice(raw)).toBe('Invalid URL for MCP server “Example”: the URL must be a string.')
-    expect(desktopNotice("Error invoking remote method 'botark:workspace': Error: 非内置消息")).toBe(
-      "Error invoking remote method 'botark:workspace': Error: 非内置消息"
+    expect(desktopNotice("Error invoking remote method 'botloft:workspace': Error: 非内置消息")).toBe(
+      "Error invoking remote method 'botloft:workspace': Error: 非内置消息"
     )
   })
 

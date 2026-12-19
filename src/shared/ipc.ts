@@ -134,7 +134,7 @@ export interface MuseSessionStatus {
   phase?: MuseConnectionPhase
   /** Human-readable detail for the current phase. */
   phaseDetail?: string
-  /** Another BotArk account id signed into the same Muse viewer (duplicate login). */
+  /** Another BotLoft account id signed into the same Muse viewer (duplicate login). */
   duplicateAccountId?: string
 }
 
@@ -1389,7 +1389,7 @@ export const ORCA_CHANNELS = {
 } as const
 
 /**
- * Native Orca (orca.dev) account: one BotArk bot bound to one Orca bot on
+ * Native Orca (orca.dev) account: one BotLoft bot bound to one Orca bot on
  * one Orca host, reached through the documented `orca` CLI in the main
  * process. No credentials are stored: the CLI talks to the local Orca
  * runtime (or a paired host via `environment`) under the user's own login.
@@ -1913,7 +1913,7 @@ export interface DsBotAuthStatus {
 }
 
 export interface DsBotTargetInfo {
-  /** Prefixed agent id for BotArk routing: `bot:<id>` or `room:<id>`. */
+  /** Prefixed agent id for BotLoft routing: `bot:<id>` or `room:<id>`. */
   id: string
   /** Raw DS Bot botId or roomId. */
   rawId: string

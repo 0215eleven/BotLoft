@@ -64,7 +64,7 @@ interface KvRow {
   value: string
 }
 
-const WORKSPACE_SYNC_EVENT = 'botark:workspace-updated'
+const WORKSPACE_SYNC_EVENT = 'botloft:workspace-updated'
 
 function parseArgsText(raw: string): string[] {
   const args: string[] = []
@@ -760,8 +760,8 @@ function WorkspaceStudioBody({
       const detail = (ev as CustomEvent<{ scope?: string }>).detail
       if (!detail?.scope || detail.scope === scope) refreshPortal()
     }
-    window.addEventListener('botark:workspace-portal-updated', onPortalUpdated)
-    return () => window.removeEventListener('botark:workspace-portal-updated', onPortalUpdated)
+    window.addEventListener('botloft:workspace-portal-updated', onPortalUpdated)
+    return () => window.removeEventListener('botloft:workspace-portal-updated', onPortalUpdated)
   }, [refreshPortal, scope])
 
   useEffect(() => {
