@@ -150,6 +150,11 @@ struct SidebarDrawer<Sidebar: View, Content: View>: View {
         }
         .onAppear {
             motion.move(to: isOpen ? 1 : 0)
+            #if DEBUG
+            if let raw = ProcessInfo.processInfo.environment["BOTLOFT_TEST_DRAWER_PROGRESS"], let v = Double(raw) {
+                motion.move(to: CGFloat(v))
+            }
+            #endif
         }
         .sensoryFeedback(.impact(weight: .light, intensity: 1), trigger: feedbackTrigger)
     }

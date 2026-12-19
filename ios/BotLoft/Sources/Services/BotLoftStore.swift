@@ -64,6 +64,10 @@ public final class BotLoftStore {
     public init() {
         self.pairedDesktop = KeychainStore.loadPairedDesktop()
         loadCacheFromDisk()
+        #if DEBUG
+        if let b64 = ProcessInfo.processInfo.environment["BOTLOFT_TEST_FIXTURE_B64"], let data = Data(base64Encoded: b64),
+           let snap = try? JSONDecoder().decode(WorkspaceSnapshot.self, from: data) { self.snapshot = snap }
+        #endif
         if let desktop = pairedDesktop {
             connectionState = .offline(hostName: desktop.hostName)
             Task { await reconnectDesktop() }

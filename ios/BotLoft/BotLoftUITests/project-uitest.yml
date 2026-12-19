@@ -1,0 +1,23 @@
+
+  BotLoftUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: BotLoftUITests
+        excludes: ["fixture.json", "project-uitest.yml"]
+    dependencies:
+      - target: BotLoft
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.eleven0215.botloft.ios.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: BotLoft
+
+schemes:
+  BotLoftUI:
+    build:
+      targets:
+        BotLoft: all
+        BotLoftUITests: [test]
+    test:
+      targets: [BotLoftUITests]

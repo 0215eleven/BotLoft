@@ -1,0 +1,65 @@
+name: iOS drawer shot (debug)
+on:
+  push:
+    branches: [debug/drawer-shot]
+permissions:
+  contents: read
+jobs:
+  uitest:
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Generate project with UI test target
+        working-directory: ios/BotLoft
+        run: |
+          brew install xcodegen
+          cat BotLoftUITests/project-uitest.yml >> project.yml
+          tail -30 project.yml
+          xcodegen generate
+      - name: Pick simulator
+        run: |
+          xcrun simctl list devices available
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next(x['udid'] for k,v in d.items() if 'iOS-26' in k for x in v if x['name'].startswith('iPhone 17') or x['name'].startswith('iPhone 16')))")
+          echo "UDID=$UDID" >> $GITHUB_ENV
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+      - name: Build for testing
+        working-directory: ios/BotLoft
+        run: |
+          xcodebuild -project BotLoft.xcodeproj -scheme BotLoftUI -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO build-for-testing | tail -40
+      - name: Install app and seed cache
+        working-directory: ios/BotLoft
+        run: |
+          APP=$(find build/Build/Products/Debug-iphonesimulator -maxdepth 1 -name 'BotLoft.app' | head -1)
+          xcrun simctl install "$UDID" "$APP"
+          DATA=$(xcrun simctl get_app_container "$UDID" com.eleven0215.botloft.ios data)
+          mkdir -p "$DATA/Library/Application Support/BotArk"
+          cp BotLoftUITests/fixture.json "$DATA/Library/Application Support/BotArk/workspace-cache.json"
+          ls -la "$DATA/Library/Application Support/BotArk"
+      - name: Run UI test
+        working-directory: ios/BotLoft
+        env:
+          SHOT_DIR: /tmp/botloft-shots
+        run: |
+          set -o pipefail
+          xcodebuild -project BotLoft.xcodeproj -scheme BotLoftUI -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build test-without-building 2>&1 | tee /tmp/uitest.log | grep -E "BUTTON|RESULT|error|Test Case|passed|failed" || true
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p out
+          cp /tmp/uitest.log out/ 2>/dev/null || true
+          find ios/BotLoft/build/Logs/Test -name '*.xcresult' -maxdepth 2 | head -1 | while read r; do
+            xcrun xcresulttool export attachments --path "$r" --output-path out/att 2>/dev/null || true
+          done
+          cp -R /tmp/botloft-shots out/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: uitest-out
+          path: out
