@@ -8,6 +8,7 @@ import type { PlatformId } from '@adapters/types'
 import { createId } from '@shared/id'
 import { Camera, ChevronLeft, ChevronRight, ExternalLink, ListPlus, Plus, RefreshCw, Terminal } from 'lucide-react'
 import { MuseBatchImport } from './MuseBatchImport'
+import { splitAddAgentPlatforms } from './addAgentVisibility'
 import { ArkRelayOrbSvg } from '@/components/ui/ArkGlyphs'
 import { BotAvatar } from '@/components/ui/Avatar'
 import { Button } from '@/components/ui/Button'
@@ -582,6 +583,37 @@ function PlatformStep({
   useDesktopLocale()
   const platforms = adapterRegistry.listPlatforms().filter((p) => p.usable)
   const t = useT()
+  const { primary, more } = splitAddAgentPlatforms(platforms)
+  const renderPlatform = (p: (typeof platforms)[number]) => {
+    const highlighted = initialPlatform === p.id
+    return (
+      <li key={p.id}>
+        <button
+          type="button"
+          data-initial-platform={highlighted ? 'true' : undefined}
+          onClick={() => onPick(p.id)}
+          className={cn(
+            'group press flex h-12 w-full items-center gap-3 rounded-xl px-2.5 text-left transition-colors duration-120 outline-none',
+            highlighted
+              ? 'bg-accent-50/70 ring-1 ring-accent-300/70 hover:bg-accent-50'
+              : 'hover:bg-hover focus-visible:bg-hover focus-visible:ring-1 focus-visible:ring-line-strong active:bg-active'
+          )}
+        >
+          <PlatformGlyph platform={p} size="md" />
+          <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">
+            {p.id === 'antigravity' ? 'Agy Cloud' : p.name}
+          </span>
+          <ChevronRight
+            className={cn(
+              'size-4 text-ink-muted transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100 group-focus-visible:opacity-100',
+              highlighted ? 'opacity-100 text-accent-600' : 'opacity-0'
+            )}
+            aria-hidden
+          />
+        </button>
+      </li>
+    )
+  }
   return (
     <div className="animate-veil-in">
       <ul ref={listRef} className="flex flex-col gap-0.5" onKeyDown={moveFocus} aria-label={t('Platforms')}>
@@ -608,37 +640,18 @@ function PlatformStep({
             <span className="text-xs">{t('Not connected yet')}</span>
           </li>
         )}
-        {platforms.map((p) => {
-          const highlighted = initialPlatform === p.id
-          return (
-            <li key={p.id}>
-              <button
-                type="button"
-                data-initial-platform={highlighted ? 'true' : undefined}
-                onClick={() => onPick(p.id)}
-                className={cn(
-                  'group press flex h-12 w-full items-center gap-3 rounded-xl px-2.5 text-left transition-colors duration-120 outline-none',
-                  highlighted
-                    ? 'bg-accent-50/70 ring-1 ring-accent-300/70 hover:bg-accent-50'
-                    : 'hover:bg-hover focus-visible:bg-hover focus-visible:ring-1 focus-visible:ring-line-strong active:bg-active'
-                )}
-              >
-                <PlatformGlyph platform={p} size="md" />
-                <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">
-                  {p.id === 'antigravity' ? t('Antigravity (cloud)') : p.name}
-                </span>
-                <ChevronRight
-                  className={cn(
-                    'size-4 text-ink-muted transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100 group-focus-visible:opacity-100',
-                    highlighted ? 'opacity-100 text-accent-600' : 'opacity-0'
-                  )}
-                  aria-hidden
-                />
-              </button>
-            </li>
-          )
-        })}
+        {primary.map(renderPlatform)}
       </ul>
+      {more.length > 0 && (
+        <details className="mt-2 rounded-xl border border-line/70 px-2.5 py-1.5">
+          <summary className="cursor-pointer text-[13px] font-medium text-ink-secondary">
+            {t('More platforms')}
+          </summary>
+          <ul className="mt-1" aria-label={t('More platforms')} onKeyDown={moveFocus}>
+            {more.map(renderPlatform)}
+          </ul>
+        </details>
+      )}
       <div className="mt-3 grid grid-cols-2 gap-2">
         <button
           type="button"

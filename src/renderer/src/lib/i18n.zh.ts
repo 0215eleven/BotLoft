@@ -1,4 +1,5 @@
 export const ZH: Record<string, string> = {
+  "More platforms": "更多平台",
   "Local Antigravity": "本机 Antigravity",
   "Not connected yet": "暂未接入",
   "Antigravity (cloud)": "Antigravity（云端）",

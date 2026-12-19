@@ -10,6 +10,7 @@ struct AddBotPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showsLocalCodexInfo = false
     @State private var showsLocalAntigravityInfo = false
+    @State private var showsMorePlatforms = false
 
     private let columns = [
         GridItem(.flexible(), spacing: 10),
@@ -67,15 +68,21 @@ struct AddBotPickerSheet: View {
                         .padding(.top, 4)
 
                         LazyVGrid(columns: columns, spacing: 10) {
-                            ForEach(PlatformId.pickerOrder) { platform in
+                            ForEach(PlatformId.pickerOrder.filter { $0 != .antigravity }) { platform in
                                 PlatformPickerCard(platform: platform) {
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                    dismiss()
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                                        onPickPlatform(platform)
-                                    }
+                                    pickStandalone(platform)
                                 }
                             }
+                        }
+
+                        DisclosureGroup(isExpanded: $showsMorePlatforms) {
+                            PlatformPickerCard(platform: .antigravity, nameOverride: "Agy Cloud") {
+                                pickStandalone(.antigravity)
+                            }
+                            .padding(.top, 8)
+                        } label: {
+                            Text(String(localized: "More platforms"))
+                                .font(ArkFont.semibold(13.5))
                         }
 
                     }
@@ -91,7 +98,7 @@ struct AddBotPickerSheet: View {
             .alert(String(localized: "Local Antigravity"), isPresented: $showsLocalAntigravityInfo) {
                 Button(String(localized: "Close"), role: .cancel) {}
             } message: {
-                Text(String(localized: "Local Antigravity is not connected yet. The Antigravity option under Standalone Agent opens the web version."))
+                Text(String(localized: "Local Antigravity is not connected yet. Agy Cloud under More platforms opens the web version."))
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -101,6 +108,14 @@ struct AddBotPickerSheet: View {
             }
         }
     }
+    private func pickStandalone(_ platform: PlatformId) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        dismiss()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+            onPickPlatform(platform)
+        }
+    }
+
     private func localAgentRow(title: String, status: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
@@ -128,6 +143,7 @@ struct AddBotPickerSheet: View {
 /// Reusable tactile 2-column card used both right at launch AND inside AddBotPickerSheet.
 struct PlatformPickerCard: View {
     let platform: PlatformId
+    var nameOverride: String? = nil
     let onTap: () -> Void
 
     var body: some View {
@@ -147,7 +163,7 @@ struct PlatformPickerCard: View {
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(platform.displayName)
+                    Text(nameOverride ?? platform.displayName)
                         .font(ArkFont.semibold(13.5))
                         .tracking(-0.2)
                         .foregroundStyle(.primary)
