@@ -56,7 +56,7 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UILaunchScreen:
-          UIColorName: AccentColor
+          UIColorName: LaunchBackground
         UIAppFonts:
           - PlusJakartaSans-Regular.ttf
           - PlusJakartaSans-Medium.ttf

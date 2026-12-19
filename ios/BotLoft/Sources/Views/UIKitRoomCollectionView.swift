@@ -575,7 +575,7 @@ private final class RoomMessageCell: UICollectionViewCell {
     private func refreshTextStyling() {
         guard !currentBodyText.isEmpty else { return }
         let isDark = traitCollection.userInterfaceStyle == .dark
-        let colorSig = isDark ? "dark" : "light"
+        let colorSig = (isDark ? "dark-" : "light-") + ArkTheme.paletteSignature
         let textColor = UIColor.label
         let linkColor = ArkTheme.uiAccent
         messageTextView.attributedText = RenderCache.shared.markdownAttributedString(

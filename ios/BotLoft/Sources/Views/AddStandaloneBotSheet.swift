@@ -17,7 +17,7 @@ struct AddBotPickerSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                ArkTheme.canvas.ignoresSafeArea()
+                ArkBackdrop()
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
@@ -140,7 +140,7 @@ struct AddStandaloneWebBotSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                ArkTheme.canvas.ignoresSafeArea()
+                ArkBackdrop()
 
                 VStack(spacing: 18) {
                     // Platform emblem with soft brand aura

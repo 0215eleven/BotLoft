@@ -134,7 +134,7 @@ struct QRScannerSheet: View {
                 VStack(spacing: 12) {
                     Image(systemName: "qrcode.viewfinder")
                         .font(.system(size: 46, weight: .light))
-                        .foregroundStyle(Color("AccentColor"))
+                        .foregroundStyle(ArkTheme.accent)
                     Text(String(localized: "No rear camera detected"))
                         .font(.subheadline.weight(.semibold))
                     Text(String(localized: "In the Xcode simulator, paste the botloft://pair?... link from the desktop app below, or open the link directly."))

@@ -12,7 +12,7 @@ enum BotLoftTab: Hashable, CaseIterable {
         case .chats: return String(localized: "Chats")
         case .rooms: return String(localized: "Rooms")
         case .approvals: return String(localized: "Approvals")
-        case .sync: return String(localized: "Sync")
+        case .sync: return String(localized: "Settings")
         }
     }
 
@@ -21,7 +21,7 @@ enum BotLoftTab: Hashable, CaseIterable {
         case .chats: return "bubble.left.and.bubble.right.fill"
         case .rooms: return "person.3.fill"
         case .approvals: return "checkmark.shield.fill"
-        case .sync: return "dot.radiowaves.left.and.right"
+        case .sync: return "gearshape.fill"
         }
     }
 }
@@ -36,6 +36,18 @@ struct RootTabView: View {
     @State private var pendingWebPlatform: PlatformId? = nil
     @Namespace private var dockNamespace
 
+    /// Interactive edge-swipe-back offset of the detail page (0 = fully shown).
+    @State private var backDragOffset: CGFloat = 0
+    @State private var containerWidth: CGFloat = 390
+    /// Launch straight into a conversation once per app launch.
+    @State private var didAutoOpenInitialChat = false
+    @AppStorage("botloft.lastOpenedBotId") private var lastOpenedBotId: String = ""
+    private let theme = ThemeStore.shared
+
+    init(store: BotLoftStore) {
+        self._store = Bindable(store)
+    }
+
     private func handlePickPlatform(_ platform: PlatformId) {
         if platform == .orca || platform == .hermes { return }
         pendingWebPlatform = platform
@@ -44,6 +56,32 @@ struct RootTabView: View {
     private var showingDetail: Bool {
         (selectedTab == .chats && activeChatBotId != nil) ||
         (selectedTab == .rooms && activeRoomId != nil)
+    }
+
+    private func openChat(_ botId: String, animated: Bool = true) {
+        lastOpenedBotId = botId
+        if animated {
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                activeChatBotId = botId
+            }
+        } else {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { activeChatBotId = botId }
+        }
+    }
+
+    /// On launch, skip the list and open the last-used agent (or the first one) directly.
+    /// With no agents yet, the original list / onboarding stays.
+    private func autoOpenInitialChatIfNeeded() {
+        guard !didAutoOpenInitialChat else { return }
+        didAutoOpenInitialChat = true
+        let bots = store.snapshot.bots
+        guard !bots.isEmpty, selectedTab == .chats, activeChatBotId == nil else { return }
+        let target = bots.first { $0.id == lastOpenedBotId }
+            ?? bots.first { $0.pinned == true }
+            ?? bots[0]
+        openChat(target.id, animated: false)
     }
 
     private func closeChat() {
@@ -69,9 +107,7 @@ struct RootTabView: View {
                 onPickPlatform: handlePickPlatform,
                 onSelectBot: { botId in
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                        activeChatBotId = botId
-                    }
+                    openChat(botId)
                 }
             )
         case .rooms:
@@ -91,6 +127,58 @@ struct RootTabView: View {
         }
     }
 
+    /// Fraction of the swipe-back gesture completed (0…1).
+    private var backProgress: CGFloat {
+        guard containerWidth > 0 else { return 0 }
+        return min(1, max(0, backDragOffset / containerWidth))
+    }
+
+    /// Left-edge pan that drags the detail page off to the right, like a UINavigationController pop.
+    /// The detail pages are custom overlays (no navigation stack), so the system
+    /// interactivePopGestureRecognizer never existed for them; this restores the gesture.
+    private func edgeSwipeBackGesture(onClose: @escaping () -> Void) -> some Gesture {
+        DragGesture(minimumDistance: 6, coordinateSpace: .global)
+            .onChanged { value in
+                let dx = value.translation.width
+                // Ignore mostly-vertical drags so scrolling near the edge still works.
+                if backDragOffset == 0, abs(value.translation.height) > abs(dx) { return }
+                backDragOffset = max(0, dx)
+            }
+            .onEnded { value in
+                let width = max(containerWidth, 1)
+                let shouldClose = value.translation.width > width * 0.33
+                    || value.predictedEndTranslation.width > width * 0.62
+                if shouldClose {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.interactiveSpring(response: 0.26, dampingFraction: 0.92)) {
+                        backDragOffset = width
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+                        var transaction = Transaction()
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) {
+                            onClose()
+                            backDragOffset = 0
+                        }
+                    }
+                } else {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
+                        backDragOffset = 0
+                    }
+                }
+            }
+    }
+
+    private func edgeSwipeStrip(onClose: @escaping () -> Void) -> some View {
+        Color.clear
+            .frame(width: 20)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(edgeSwipeBackGesture(onClose: onClose))
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             ArkTheme.canvas.ignoresSafeArea()
@@ -100,22 +188,43 @@ struct RootTabView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .allowsHitTesting(!showingDetail)
                 .accessibilityHidden(showingDetail)
-                .opacity(showingDetail ? 0 : 1)
+                // While swiping back, the list fades in and slides from a slight parallax offset.
+                .opacity(showingDetail ? Double(min(1, backProgress * 1.6)) : 1)
+                .offset(x: showingDetail ? -(1 - backProgress) * containerWidth * 0.22 : 0)
 
             if let botId = activeChatBotId, selectedTab == .chats {
                 Group {
                     if store.snapshot.bots.first(where: { $0.id == botId })?.isStandaloneWeb == true {
                         StandaloneBotWebView(store: store, botId: botId, onBack: closeChat)
                     } else {
-                        ChatView(store: store, botId: botId, onBack: closeChat)
+                        ChatView(
+                            store: store,
+                            botId: botId,
+                            onBack: closeChat,
+                            onSwitchBot: { newId in
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                openChat(newId, animated: false)
+                            }
+                        )
                     }
                 }
+                .id(botId)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .transition(.move(edge: .trailing).combined(with: .opacity))
+                .shadow(color: .black.opacity(backDragOffset > 0 ? 0.16 : 0), radius: 18, x: -6)
+                .offset(x: backDragOffset)
+                .overlay(alignment: .leading) {
+                    edgeSwipeStrip { activeChatBotId = nil }
+                }
+                .transition(.move(edge: .trailing))
             } else if let roomId = activeRoomId, selectedTab == .rooms {
                 RoomChatView(store: store, roomId: roomId, onBack: closeRoom)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .shadow(color: .black.opacity(backDragOffset > 0 ? 0.16 : 0), radius: 18, x: -6)
+                    .offset(x: backDragOffset)
+                    .overlay(alignment: .leading) {
+                        edgeSwipeStrip { activeRoomId = nil }
+                    }
+                    .transition(.move(edge: .trailing))
             }
 
             if !showingDetail {
@@ -123,6 +232,17 @@ struct RootTabView: View {
                     .padding(.bottom, 10)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
+        }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { newWidth in
+            containerWidth = newWidth
+        }
+        .tint(ArkTheme.accent)
+        .preferredColorScheme(theme.mode.colorScheme)
+        .onAppear {
+            theme.applyAll()
+            autoOpenInitialChatIfNeeded()
         }
         .sheet(isPresented: $showQRScanner) {
             QRScannerSheet(store: store)
@@ -141,8 +261,8 @@ struct RootTabView: View {
                 onCreated: { created in
                     withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
                         selectedTab = .chats
-                        activeChatBotId = created.id
                     }
+                    openChat(created.id)
                 },
                 onSwitchToQR: { showQRScanner = true }
             )
@@ -202,13 +322,13 @@ struct RootTabView: View {
                                     .transition(.opacity.combined(with: .scale(scale: 0.9)))
                             }
                         }
-                        .foregroundStyle(active ? Color.primary : Color.secondary)
+                        .foregroundStyle(active ? ArkTheme.accent : Color.secondary)
                         .padding(.horizontal, active ? 16 : 14)
                         .frame(height: 42)
                         .background {
                             if active {
                                 Capsule()
-                                    .fill(Color.primary.opacity(0.11))
+                                    .fill(ArkTheme.accent.opacity(0.16))
                                     .matchedGeometryEffect(id: "dock-pill", in: dockNamespace)
                             }
                         }

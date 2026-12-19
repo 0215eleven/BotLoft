@@ -207,3 +207,19 @@
 "Connected via HTTPS Relay · %@" = "Connected via HTTPS Relay · %@";
 "%@ · HTTPS Relay" = "%@ · HTTPS Relay";
 "Could not reach the desktop (tried %@). Check that both devices share a network, Tailscale, or a reachable HTTPS relay, and that Mobile Sync is on." = "Could not reach the desktop (tried %@). Check that both devices share a network, Tailscale, or a reachable HTTPS relay, and that Mobile Sync is on.";
+
+/* Themes & navigation */
+"Settings" = "Settings";
+"Appearance" = "Appearance";
+"Follow System" = "Follow System";
+"Light" = "Light";
+"Dark" = "Dark";
+"Color Theme" = "Color Theme";
+"Aurora" = "Aurora";
+"Mist" = "Mist";
+"Sunset" = "Sunset";
+"Sakura" = "Sakura";
+"Forest" = "Forest";
+"Graphite" = "Graphite";
+"Switch Agent" = "Switch Agent";
+"All Agents" = "All Agents";

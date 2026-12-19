@@ -80,18 +80,7 @@ struct BotListView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(String(localized: "Add Standalone Agent"))
-
-                    Button {
-                        showQRScanner = true
-                    } label: {
-                        Image(systemName: "qrcode.viewfinder")
-                            .font(.system(size: 14.5, weight: .semibold))
-                            .foregroundStyle(.primary)
-                            .frame(width: 36, height: 36)
-                            .liquidGlassCircle(interactive: true)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(String(localized: "Scan to Pair"))
+                    // QR pairing lives in the Add Agent sheet (and Settings), not in the top bar.
                 }
             }
         }

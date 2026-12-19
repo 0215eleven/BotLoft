@@ -207,3 +207,19 @@
 "Connected via HTTPS Relay · %@" = "已通过 HTTPS 中转连接 · %@";
 "%@ · HTTPS Relay" = "%@ · HTTPS 中转";
 "Could not reach the desktop (tried %@). Check that both devices share a network, Tailscale, or a reachable HTTPS relay, and that Mobile Sync is on." = "无法连接电脑端（已尝试 %@）。请确认两台设备在同一局域网、Tailscale 或已配置可访问的 HTTPS 中转，且电脑端已开启手机同步。";
+
+/* Themes & navigation */
+"Settings" = "设置";
+"Appearance" = "外观";
+"Follow System" = "跟随系统";
+"Light" = "浅色";
+"Dark" = "深色";
+"Color Theme" = "色彩主题";
+"Aurora" = "极光";
+"Mist" = "晨雾";
+"Sunset" = "暮光";
+"Sakura" = "樱花";
+"Forest" = "森林";
+"Graphite" = "石墨";
+"Switch Agent" = "切换智能体";
+"All Agents" = "全部智能体";

@@ -20,6 +20,8 @@ struct ChatView: View {
     @Bindable var store: BotLoftStore
     let botId: String
     let onBack: () -> Void
+    /// Switch directly to another agent without going back to the list.
+    var onSwitchBot: ((String) -> Void)? = nil
 
     @State private var draft = ""
     @State private var selectedPickerItems: [PhotosPickerItem] = []
@@ -114,28 +116,35 @@ struct ChatView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(String(localized: "Back"))
 
-                    HStack(spacing: 8) {
-                        PlatformIconView(platform: bot.platformId, size: 20)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(bot.name)
-                                .font(ArkFont.semibold(14.5))
-                                .lineLimit(1)
-                            HStack(spacing: 4) {
-                                LivingPulseDot(
-                                    color: store.status(for: bot).dotColor,
-                                    size: 5.5,
-                                    animated: store.status(for: bot).isLive
-                                )
-                                Text(shortTransportLabel(for: bot))
-                                    .font(ArkFont.medium(10.5))
-                                    .foregroundStyle(.secondary)
+                    agentSwitcher(current: bot) {
+                        HStack(spacing: 8) {
+                            PlatformIconView(platform: bot.platformId, size: 20)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(bot.name)
+                                    .font(ArkFont.semibold(14.5))
                                     .lineLimit(1)
+                                HStack(spacing: 4) {
+                                    LivingPulseDot(
+                                        color: store.status(for: bot).dotColor,
+                                        size: 5.5,
+                                        animated: store.status(for: bot).isLive
+                                    )
+                                    Text(shortTransportLabel(for: bot))
+                                        .font(ArkFont.medium(10.5))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            if onSwitchBot != nil, store.snapshot.bots.count > 1 {
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundStyle(.tertiary)
                             }
                         }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .liquidGlassCapsule(interactive: false)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
-                    .liquidGlassCapsule(interactive: false)
 
                     Spacer(minLength: 4)
 
@@ -301,9 +310,13 @@ struct ChatView: View {
                         } label: {
                             Image(systemName: "arrow.up")
                                 .font(.system(size: 13.5, weight: .bold))
-                                .foregroundStyle(ready ? ArkTheme.onInk : .secondary)
+                                .foregroundStyle(ready ? Color.white : Color.secondary)
                                 .frame(width: 32, height: 32)
-                                .background(ready ? ArkTheme.ink : ArkTheme.subtleFill, in: Circle())
+                                .background(
+                                    ready ? AnyShapeStyle(ArkTheme.accentGradient) : AnyShapeStyle(ArkTheme.subtleFill),
+                                    in: Circle()
+                                )
+                                .animation(.easeOut(duration: 0.15), value: ready)
                         }
                         .buttonStyle(.plain)
                         .disabled(!ready)
@@ -317,6 +330,40 @@ struct ChatView: View {
             .padding(.bottom, 10)
         }
         .background { ArkBackdrop() }
+    }
+
+    /// Wraps the agent title capsule in a menu listing the other agents, so the user can hop
+    /// between conversations without returning to the list.
+    @ViewBuilder
+    private func agentSwitcher<Label: View>(current bot: SyncedBot, @ViewBuilder label: () -> Label) -> some View {
+        let others = store.snapshot.bots.filter { $0.id != bot.id }
+        if let onSwitchBot, !others.isEmpty {
+            Menu {
+                Section(String(localized: "Switch Agent")) {
+                    ForEach(others) { other in
+                        Button {
+                            onSwitchBot(other.id)
+                        } label: {
+                            Text(other.name)
+                        }
+                    }
+                }
+                Button {
+                    onBack()
+                } label: {
+                    SwiftUI.Label(String(localized: "All Agents"), systemImage: "list.bullet")
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    label()
+                }
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(String(localized: "Switch Agent"))
+        } else {
+            label()
+        }
     }
 
     private func loadPickedItems(_ items: [PhotosPickerItem]) async {

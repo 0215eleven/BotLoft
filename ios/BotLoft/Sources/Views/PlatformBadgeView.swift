@@ -65,7 +65,14 @@ enum ArkTheme {
     static let obsidian = Color(red: 0.086, green: 0.090, blue: 0.114) // #16171D
     static let obsidianElevated = Color(red: 0.133, green: 0.141, blue: 0.176)
 
-    static let accent = Color(red: 0.231, green: 0.357, blue: 1.0) // #3B5BFF Luminous Iris
+    /// Theme accent (follows the color theme picked in Settings; adapts to light / dark).
+    static var accent: Color { Color(uiColor: ThemeStore.shared.palette.accentUI) }
+    /// Secondary accent of the current color theme, used as the far stop of accent gradients.
+    static var accent2: Color { Color(uiColor: ThemeStore.shared.palette.accent2UI) }
+    /// Soft two-stop accent gradient for primary actions (send button, selected states).
+    static var accentGradient: LinearGradient {
+        LinearGradient(colors: [accent, accent2], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
     static let emerald = Color(red: 0.063, green: 0.725, blue: 0.506) // #10B981
     static let amber = Color(red: 0.961, green: 0.620, blue: 0.043) // #F59E0B
     static let rose = Color(red: 0.937, green: 0.267, blue: 0.267) // #EF4444
@@ -86,12 +93,8 @@ enum ArkTheme {
             : UIColor(white: 1.0, alpha: 0.86)
     }
 
-    /// Clean modern user message bubble (matching Agents Anywhere / iOS 26 editorial chat)
-    static let uiUserBubble = UIColor { trait in
-        trait.userInterfaceStyle == .dark
-            ? UIColor(white: 0.15, alpha: 1)
-            : UIColor(red: 0.933, green: 0.941, blue: 0.961, alpha: 1)
-    }
+    /// User message bubble: neutral pill softly tinted with the current theme accent.
+    static var uiUserBubble: UIColor { ThemeStore.shared.palette.userBubbleUI }
 
     static let uiSubtleFill = UIColor { trait in
         trait.userInterfaceStyle == .dark
@@ -117,32 +120,67 @@ enum ArkTheme {
             : UIColor.white
     }
 
-    static let uiAccent = UIColor(red: 0.231, green: 0.357, blue: 1.0, alpha: 1)
+    static var uiAccent: UIColor { ThemeStore.shared.palette.accentUI }
+    /// Stable signature of the current color theme, for render caches keyed by color.
+    static var paletteSignature: String { ThemeStore.shared.paletteId }
     static let uiEmerald = UIColor(red: 0.063, green: 0.725, blue: 0.506, alpha: 1)
     static let uiRose = UIColor(red: 0.937, green: 0.267, blue: 0.267, alpha: 1)
 }
 
 /// Shared, static page backdrop. Not layered behind each row or message.
+/// A neutral canvas with three large, very soft radial glows in the current color theme,
+/// fading out toward the bottom so long reading surfaces stay calm and high-contrast.
 struct ArkBackdrop: View {
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = ThemeStore.shared.palette
+        let dark = colorScheme == .dark
         Group {
             if contrast == .increased {
                 ArkTheme.canvas
             } else {
-                LinearGradient(
-                    stops: [
-                        .init(color: ArkTheme.backdropTop, location: 0),
-                        .init(color: ArkTheme.backdropMid, location: 0.44),
-                        .init(color: ArkTheme.canvas, location: 0.82)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+                GeometryReader { geo in
+                    let w = max(geo.size.width, 1)
+                    let h = max(geo.size.height, 1)
+                    ZStack {
+                        ArkTheme.canvas
+                        RadialGradient(
+                            colors: [palette.glow(0, dark: dark).opacity(dark ? 0.95 : 1), palette.glow(0, dark: dark).opacity(0)],
+                            center: UnitPoint(x: 0.08, y: 0.0),
+                            startRadius: 0,
+                            endRadius: w * 0.95
+                        )
+                        RadialGradient(
+                            colors: [palette.glow(1, dark: dark).opacity(dark ? 0.85 : 0.95), palette.glow(1, dark: dark).opacity(0)],
+                            center: UnitPoint(x: 0.98, y: 0.10),
+                            startRadius: 0,
+                            endRadius: w * 0.85
+                        )
+                        RadialGradient(
+                            colors: [palette.glow(2, dark: dark).opacity(dark ? 0.55 : 0.75), palette.glow(2, dark: dark).opacity(0)],
+                            center: UnitPoint(x: 0.30, y: 0.62),
+                            startRadius: 0,
+                            endRadius: max(w, h) * 0.55
+                        )
+                        // Calm the lower reading area back toward the neutral canvas.
+                        LinearGradient(
+                            stops: [
+                                .init(color: ArkTheme.canvas.opacity(0), location: 0.0),
+                                .init(color: ArkTheme.canvas.opacity(0), location: 0.45),
+                                .init(color: ArkTheme.canvas.opacity(dark ? 0.70 : 0.55), location: 1.0)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
+                    .frame(width: w, height: h)
+                }
+                .drawingGroup()
             }
         }
-        .ignoresSafeArea(.container)
+        .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

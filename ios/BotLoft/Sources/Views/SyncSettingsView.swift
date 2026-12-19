@@ -17,11 +17,17 @@ struct SyncSettingsView: View {
     @State private var relaySaving = false
     @State private var relayNotice: String?
     @State private var relayError: String?
+    private let theme = ThemeStore.shared
+
+    init(store: BotLoftStore, showQRScanner: Binding<Bool>) {
+        self._store = Bindable(store)
+        self._showQRScanner = showQRScanner
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(String(localized: "Sync"))
+                Text(String(localized: "Settings"))
                     .font(ArkFont.bold(19))
                     .tracking(-0.4)
                 Spacer()
@@ -38,6 +44,10 @@ struct SyncSettingsView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    sectionLabel(String(localized: "Appearance"))
+                    appearanceCard
+                    sectionLabel(String(localized: "Sync"))
+                        .padding(.top, 2)
                     obsidianBridgeHeroCard
                     if store.pairedDesktop != nil {
                         relaySettingsCard
@@ -86,6 +96,103 @@ struct SyncSettingsView: View {
             .font(ArkFont.semibold(11.5))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 2)
+    }
+
+    // MARK: - Appearance (light / dark / system + color themes)
+
+    private let paletteColumns = [
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10)
+    ]
+
+    private var appearanceCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 6) {
+                ForEach(ArkAppearanceMode.allCases) { mode in
+                    let active = theme.mode == mode
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            theme.mode = mode
+                        }
+                    } label: {
+                        VStack(spacing: 5) {
+                            Image(systemName: mode.icon)
+                                .font(.system(size: 15, weight: .semibold))
+                            Text(mode.label)
+                                .font(ArkFont.semibold(11.5))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .foregroundStyle(active ? ArkTheme.accent : Color.secondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 58)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(active ? ArkTheme.accent.opacity(0.14) : ArkTheme.subtleFill)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(active ? ArkTheme.accent.opacity(0.45) : Color.clear, lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                }
+            }
+
+            Text(String(localized: "Color Theme"))
+                .font(ArkFont.semibold(11.5))
+                .foregroundStyle(.secondary)
+
+            LazyVGrid(columns: paletteColumns, spacing: 10) {
+                ForEach(ArkPalette.all) { palette in
+                    paletteSwatch(palette)
+                }
+            }
+        }
+        .padding(14)
+        .liquidGlassCard(cornerRadius: 22)
+    }
+
+    private func paletteSwatch(_ palette: ArkPalette) -> some View {
+        let active = theme.paletteId == palette.id
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.easeInOut(duration: 0.3)) {
+                theme.paletteId = palette.id
+            }
+        } label: {
+            VStack(spacing: 7) {
+                ZStack {
+                    PaletteSwatchView(palette: palette)
+                        .frame(height: 54)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    if active {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 22, height: 22)
+                            .background(Color(uiColor: palette.accentUI), in: Circle())
+                            .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
+                    }
+                }
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(
+                            active ? Color(uiColor: palette.accentUI) : ArkTheme.hairline,
+                            lineWidth: active ? 2 : 0.8
+                        )
+                )
+                Text(palette.name)
+                    .font(ArkFont.medium(11.5))
+                    .foregroundStyle(active ? .primary : .secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(palette.name)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     /// Luminous Liquid Glass Desktop Bridge Hero Card
@@ -409,5 +516,32 @@ struct SyncSettingsView: View {
         }
         pendingBundleData = nil
         bundleTransferKey = ""
+    }
+}
+
+
+/// Miniature of a color theme: its ambient glows over the canvas, with an accent gradient chip.
+private struct PaletteSwatchView: View {
+    let palette: ArkPalette
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let dark = colorScheme == .dark
+        ZStack(alignment: .bottomTrailing) {
+            ArkTheme.canvas
+            RadialGradient(colors: [palette.glow(0, dark: dark), palette.glow(0, dark: dark).opacity(0)], center: .topLeading, startRadius: 0, endRadius: 70)
+            RadialGradient(colors: [palette.glow(1, dark: dark), palette.glow(1, dark: dark).opacity(0)], center: .topTrailing, startRadius: 0, endRadius: 60)
+            RadialGradient(colors: [palette.glow(2, dark: dark), palette.glow(2, dark: dark).opacity(0)], center: .bottomLeading, startRadius: 0, endRadius: 60)
+            Capsule()
+                .fill(
+                    LinearGradient(
+                        colors: [Color(uiColor: palette.accentUI), Color(uiColor: palette.accent2UI)],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .frame(width: 30, height: 10)
+                .padding(8)
+        }
     }
 }

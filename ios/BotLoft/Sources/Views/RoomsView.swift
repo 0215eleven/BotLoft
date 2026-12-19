@@ -83,16 +83,6 @@ struct RoomsView: View {
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(String(localized: "New Collaboration Room"))
                             }
-
-                            Button(action: onOpenScanner) {
-                                Image(systemName: "qrcode.viewfinder")
-                                    .font(.system(size: 14.5, weight: .semibold))
-                                    .foregroundStyle(.primary)
-                                    .frame(width: 36, height: 36)
-                                    .liquidGlassCircle(interactive: true)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(String(localized: "Scan to Pair"))
                         }
                     }
                 }
@@ -899,7 +889,7 @@ struct CreateRoomSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                ArkTheme.canvas.ignoresSafeArea()
+                ArkBackdrop()
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
