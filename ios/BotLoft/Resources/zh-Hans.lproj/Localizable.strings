@@ -245,3 +245,34 @@
 "Hark.Projects.Refresh" = "刷新列表";
 "Hark.Projects.Switch" = "切换 Hark 项目";
 "Hark.Projects.UpdateDesktop" = "请先更新电脑端 BotLoft，才能在手机上切换 Hark 项目。";
+
+/* Hark Direct (On-Device Native Chat) */
+"Hark.Direct.Badge" = "直连";
+"Hark.Direct.ExpiredBadge" = "直连 · 已过期";
+"Hark.Direct.SignInBadge" = "直连 · 需登录";
+"Hark.Direct.ExpiredTag" = "已过期";
+"Hark.Direct.TransportSummary" = "手机直连 · Hark";
+"Hark.Direct.SettingsSection" = "Hark 手机直连";
+"Hark.Direct.CardTitle" = "Hark 原生直连";
+"Hark.Direct.PreferToggle" = "优先使用手机直连";
+"Hark.Direct.PreferSubtitle" = "电脑离线时自动切换为手机直连；开启后即使电脑在线也直接从手机发往 Hark。";
+"Hark.Direct.SignIn" = "登录 Hark";
+"Hark.Direct.SignInAgain" = "重新登录";
+"Hark.Direct.Reconnect" = "重新登录";
+"Hark.Direct.SignOut" = "退出登录";
+"Hark.Direct.LoginTitle" = "登录 Hark";
+"Hark.Direct.CheckSignIn" = "检查登录";
+"Hark.Direct.LoginIncomplete" = "尚未检测到登录完成，请在页面中完成登录后重试。";
+"Hark.Direct.NotSignedIn" = "登录 Hark 后，电脑离线时也能在手机上直接对话。";
+"Hark.Direct.SessionExpired" = "Hark 登录已过期，请重新登录。";
+"Hark.Direct.MissingConversation" = "未能获取当前 Hark 项目，请稍后重试。";
+"Hark.Direct.StreamUnavailable" = "Hark 实时流暂不可用，已切换轮询。";
+"Hark.Direct.TimedOut" = "等待 Hark 回复超时，请稍后刷新查看。";
+"Hark.Direct.Cancelled" = "已停止等待回复。";
+"Hark.Direct.InvalidResponse" = "Hark 返回了无效响应。";
+"Hark.Direct.RefreshHistory" = "刷新对话历史";
+"Hark.Direct.AttachmentsDesktopOnly" = "手机直连暂仅支持发送文字，发送图片或视频请连接电脑端。";
+"Hark.Direct.SignInBannerTitle" = "开启 Hark 手机直连";
+"Hark.Direct.SignInBannerSubtitle" = "在本机登录 Hark 后，电脑离线时也能在原生聊天页继续对话。";
+"Hark.Direct.ExpiredBannerTitle" = "Hark 直连登录已过期";
+"Hark.Direct.ExpiredBannerSubtitle" = "请重新登录以继续在手机上直连对话。";

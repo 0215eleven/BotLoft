@@ -46,6 +46,17 @@ public final class BotLoftStore {
     public var lastError: String?
     public var pairingBusy = false
 
+    // MARK: - Direct Hark State (Mobile Direct Mode)
+    public var harkDirectCredentials: HarkDirectCredentials?
+    public var preferDirectHark: Bool = UserDefaults.standard.bool(forKey: HarkDirectAuth.preferDirectDefaultsKey) {
+        didSet {
+            UserDefaults.standard.set(preferDirectHark, forKey: HarkDirectAuth.preferDirectDefaultsKey)
+        }
+    }
+    public var harkDirectAuthExpired = false
+    public var harkDirectStatusError: String?
+    public var harkDirectHistoryLoadingBotId: String?
+
     private let bridge = DesktopBridgeClient()
     private let cacheWriter = DiskCacheWriter()
     private var reconnectTask: Task<Void, Never>?
@@ -53,6 +64,7 @@ public final class BotLoftStore {
     private var cacheSaveTask: Task<Void, Never>?
     private var pendingDeltas: [String: SyncedMessage] = [:]
     private var deltaFlushTask: Task<Void, Never>?
+    private var harkDirectWatchTasks: [String: Task<Void, Never>] = [:]
 
     private static var cacheUrl: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -63,6 +75,7 @@ public final class BotLoftStore {
 
     public init() {
         self.pairedDesktop = KeychainStore.loadPairedDesktop()
+        self.harkDirectCredentials = KeychainStore.loadHarkDirectCredentials()
         loadCacheFromDisk()
         if let desktop = pairedDesktop {
             connectionState = .offline(hostName: desktop.hostName)
@@ -86,8 +99,20 @@ public final class BotLoftStore {
         return list
     }
 
+    public var isHarkDirectSignedIn: Bool {
+        harkDirectCredentials?.hasSessionCookie == true && !harkDirectAuthExpired
+    }
+
+    public func isHarkDirectActive(for bot: SyncedBot) -> Bool {
+        guard bot.platformId == .hark, !bot.isStandaloneWeb else { return false }
+        return preferDirectHark || !connectionState.isBridgeConnected
+    }
+
     public func status(for bot: SyncedBot) -> ConnectionStatus {
         if bot.isStandaloneWeb { return .online }
+        if isHarkDirectActive(for: bot) {
+            return isHarkDirectSignedIn ? .online : .offline
+        }
         // The snapshot's account status is the desktop's last report; while the bridge to that
         // computer is down it is stale, so don't show a green "online" dot next to "Offline".
         guard connectionState.isBridgeConnected else { return .offline }
@@ -98,17 +123,27 @@ public final class BotLoftStore {
     }
 
     public var hasStandaloneBots: Bool {
-        snapshot.bots.contains(where: \.isStandaloneWeb)
+        snapshot.bots.contains(where: \.isStandaloneWeb) || isHarkDirectSignedIn
     }
 
     public func canSend(to bot: SyncedBot) -> Bool {
         if bot.isStandaloneWeb { return true }
+        if isHarkDirectActive(for: bot) { return isHarkDirectSignedIn }
         return connectionState.isBridgeConnected
     }
 
     public func transportSummary(for bot: SyncedBot) -> String {
         if bot.isStandaloneWeb {
             return String(localized: "Direct Connection from This Device")
+        }
+        if isHarkDirectActive(for: bot) {
+            if isHarkDirectSignedIn {
+                return String(localized: "Hark.Direct.TransportSummary", defaultValue: "Direct from this iPhone · Hark")
+            }
+            if harkDirectAuthExpired {
+                return String(localized: "Hark.Direct.SessionExpired", defaultValue: "Your Hark sign-in expired. Please sign in again.")
+            }
+            return String(localized: "Hark.Direct.NotSignedIn", defaultValue: "Sign in to Hark to chat directly from this iPhone.")
         }
         if case .connected(let hostName, _) = connectionState {
             if pairedDesktop?.isRelayActive == true {
@@ -218,6 +253,7 @@ public final class BotLoftStore {
 
     public func wipeAllLocalData() {
         unpairDesktop()
+        signOutHarkDirect()
         KeychainStore.clearLegacyDirectHermesCredentials()
         cacheSaveTask?.cancel()
         cacheSaveTask = nil
@@ -338,6 +374,10 @@ public final class BotLoftStore {
             delivery: "sending",
             media: optimisticMedia
         )
+        if isHarkDirectActive(for: bot) {
+            await sendDirectHarkMessage(to: bot, text: trimmed, attachments: attachments, optimisticUserMsg: userMsg)
+            return
+        }
         if let desktop = pairedDesktop, connectionState.isBridgeConnected {
             userMsg.isLocalRelayMessage = true
             appendOrUpdateMessage(botId: bot.id, message: userMsg)
@@ -372,8 +412,12 @@ public final class BotLoftStore {
     }
 
     public func stopGeneration(for bot: SyncedBot) {
+        if let watchTask = harkDirectWatchTasks.removeValue(forKey: bot.id) {
+            watchTask.cancel()
+        }
+        pendingDeltas.removeValue(forKey: bot.id)
         typingByBotId[bot.id] = false
-        if let desktop = pairedDesktop, connectionState.isBridgeConnected {
+        if !isHarkDirectActive(for: bot), let desktop = pairedDesktop, connectionState.isBridgeConnected {
             Task { await bridge.stopGeneration(desktop: desktop, botId: bot.id) }
         }
     }
@@ -388,6 +432,256 @@ public final class BotLoftStore {
         }
     }
 
+    // MARK: - Direct Hark (Mobile Direct Native Chat)
+
+    public static let localDirectHarkBotId = "bot_ios_hark_direct"
+
+    public func completeHarkDirectLogin(_ credentials: HarkDirectCredentials) {
+        harkDirectCredentials = credentials
+        harkDirectAuthExpired = false
+        harkDirectStatusError = nil
+        KeychainStore.saveHarkDirectCredentials(credentials)
+        ensureNativeHarkBotIfNeeded(credentials: credentials)
+    }
+
+    public func signOutHarkDirect() {
+        for (_, task) in harkDirectWatchTasks {
+            task.cancel()
+        }
+        harkDirectWatchTasks.removeAll()
+        harkDirectCredentials = nil
+        harkDirectAuthExpired = false
+        harkDirectStatusError = nil
+        KeychainStore.clearHarkDirectCredentials()
+        for bot in snapshot.bots where bot.platformId == .hark && !bot.isStandaloneWeb {
+            typingByBotId[bot.id] = false
+        }
+    }
+
+    private func ensureNativeHarkBotIfNeeded(credentials: HarkDirectCredentials) {
+        if snapshot.bots.contains(where: { $0.platformId == .hark && !$0.isStandaloneWeb }) {
+            return
+        }
+        let accountId = "acc_ios_hark_direct"
+        let groupId: String
+        if let firstGroup = snapshot.groups.first {
+            groupId = firstGroup.id
+        } else {
+            groupId = SyncedGroup.standaloneDefault.id
+            snapshot.groups.append(.standaloneDefault)
+        }
+        snapshot.accounts[accountId] = SyncedAccount(
+            id: accountId,
+            platformId: .hark,
+            displayName: credentials.displayName ?? "Hark",
+            handle: credentials.handle ?? "app.hark.com",
+            status: .online
+        )
+        let bot = SyncedBot(
+            id: Self.localDirectHarkBotId,
+            platformId: .hark,
+            name: "Hark",
+            groupId: groupId,
+            activeAccountId: accountId
+        )
+        snapshot.bots.insert(bot, at: 0)
+        if snapshot.messages[bot.id] == nil {
+            snapshot.messages[bot.id] = []
+        }
+        saveCacheToDisk()
+    }
+
+    public func refreshHarkDirectHistory(for bot: SyncedBot) async {
+        guard isHarkDirectActive(for: bot),
+              let credentials = harkDirectCredentials,
+              isHarkDirectSignedIn else { return }
+
+        harkDirectHistoryLoadingBotId = bot.id
+        defer {
+            if harkDirectHistoryLoadingBotId == bot.id {
+                harkDirectHistoryLoadingBotId = nil
+            }
+        }
+
+        do {
+            let conversationId = try await resolveDirectHarkConversationId(for: bot, credentials: credentials)
+            let history = try await HarkDirectClient.shared.fetchHistory(
+                credentials: credentials,
+                conversationId: conversationId
+            )
+            // Avoid clobbering an in-flight streaming watch on the same bot.
+            guard harkDirectWatchTasks[bot.id] == nil else { return }
+            let synced = history.map { $0.toSyncedMessage(botId: bot.id, accountId: bot.activeAccountId) }
+            if !synced.isEmpty || (snapshot.messages[bot.id]?.isEmpty ?? true) {
+                snapshot.messages[bot.id] = synced
+                harkDirectStatusError = nil
+                scheduleCacheSave()
+            }
+        } catch let err as HarkDirectError where err.isAuthFailure {
+            harkDirectAuthExpired = true
+            harkDirectStatusError = err.localizedDescription
+        } catch is CancellationError {
+            return
+        } catch {
+            harkDirectStatusError = error.localizedDescription
+        }
+    }
+
+    private func resolveDirectHarkConversationId(
+        for bot: SyncedBot,
+        credentials: HarkDirectCredentials
+    ) async throws -> String {
+        if let existing = bot.activeSessionId?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !existing.isEmpty {
+            return existing
+        }
+        let resolved = try await HarkDirectClient.shared.resolveMainConversationId(credentials: credentials)
+        if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
+            snapshot.bots[idx].activeSessionId = resolved
+            scheduleCacheSave()
+        }
+        return resolved
+    }
+
+    private func sendDirectHarkMessage(
+        to bot: SyncedBot,
+        text: String,
+        attachments: [MobileOutboundAttachment],
+        optimisticUserMsg: SyncedMessage
+    ) async {
+        appendOrUpdateMessage(botId: bot.id, message: optimisticUserMsg)
+
+        if !attachments.isEmpty {
+            markMessageDelivery(
+                botId: bot.id,
+                messageId: optimisticUserMsg.id,
+                delivery: "failed",
+                error: String(localized: "Hark.Direct.AttachmentsDesktopOnly", defaultValue: "Direct mode currently supports text only. Connect to the desktop app to send photos or videos.")
+            )
+            return
+        }
+
+        guard let credentials = harkDirectCredentials, isHarkDirectSignedIn else {
+            let err = harkDirectAuthExpired ? HarkDirectError.sessionExpired : HarkDirectError.notSignedIn
+            markMessageDelivery(
+                botId: bot.id,
+                messageId: optimisticUserMsg.id,
+                delivery: "failed",
+                error: err.localizedDescription
+            )
+            return
+        }
+
+        harkDirectStatusError = nil
+        let existingIds = Set((snapshot.messages[bot.id] ?? []).map(\.id))
+
+        do {
+            let conversationId = try await resolveDirectHarkConversationId(for: bot, credentials: credentials)
+            let ack = try await HarkDirectClient.shared.sendMessage(
+                credentials: credentials,
+                conversationId: conversationId,
+                text: text
+            )
+
+            // Reconcile optimistic user message with server-assigned ID if provided.
+            if let serverUserId = ack.userMessageId, !serverUserId.isEmpty {
+                var list = snapshot.messages[bot.id] ?? []
+                if let idx = list.firstIndex(where: { $0.id == optimisticUserMsg.id }) {
+                    list[idx] = SyncedMessage(
+                        id: serverUserId,
+                        botId: bot.id,
+                        accountId: bot.activeAccountId,
+                        role: "user",
+                        text: text,
+                        createdAt: optimisticUserMsg.createdAt,
+                        delivery: "sent"
+                    )
+                    snapshot.messages[bot.id] = list
+                }
+            } else {
+                markMessageDelivery(botId: bot.id, messageId: optimisticUserMsg.id, delivery: "sent", error: nil)
+            }
+            scheduleCacheSave()
+
+            harkDirectWatchTasks[bot.id]?.cancel()
+            typingByBotId[bot.id] = true
+
+            let botId = bot.id
+            let accountId = bot.activeAccountId
+            let botName = bot.name
+
+            let watchTask = Task { [weak self] in
+                guard let self else { return }
+                do {
+                    let result = try await HarkDirectClient.shared.watchReply(
+                        credentials: credentials,
+                        conversationId: conversationId,
+                        sendAck: ack,
+                        afterMessageIds: existingIds
+                    ) { msg, isDone in
+                        await MainActor.run {
+                            let synced = msg.toSyncedMessage(botId: botId, accountId: accountId)
+                            if isDone {
+                                self.pendingDeltas.removeValue(forKey: botId)
+                                self.typingByBotId[botId] = false
+                                self.appendOrUpdateMessage(botId: botId, message: synced)
+                                self.scheduleCacheSave()
+                                if !synced.text.isEmpty {
+                                    self.postLocalNotification(title: botName, body: String(synced.text.prefix(120)))
+                                }
+                            } else {
+                                if self.typingByBotId[botId] != true {
+                                    self.typingByBotId[botId] = true
+                                }
+                                if !synced.text.isEmpty || !(synced.tools?.isEmpty ?? true) {
+                                    self.pendingDeltas[botId] = synced
+                                    self.scheduleDeltaFlush()
+                                }
+                            }
+                        }
+                    }
+
+                    await MainActor.run {
+                        self.harkDirectWatchTasks.removeValue(forKey: botId)
+                        self.typingByBotId[botId] = false
+                        switch result.outcome {
+                        case .completed, .cancelled:
+                            self.harkDirectStatusError = nil
+                        case .failed, .timedOut:
+                            self.harkDirectStatusError = result.errorMessage ?? HarkDirectError.timedOut.localizedDescription
+                        }
+                    }
+                } catch let err as HarkDirectError where err.isAuthFailure {
+                    await MainActor.run {
+                        self.harkDirectWatchTasks.removeValue(forKey: botId)
+                        self.typingByBotId[botId] = false
+                        self.harkDirectAuthExpired = true
+                        self.harkDirectStatusError = err.localizedDescription
+                    }
+                } catch is CancellationError {
+                    await MainActor.run {
+                        self.harkDirectWatchTasks.removeValue(forKey: botId)
+                        self.typingByBotId[botId] = false
+                    }
+                } catch {
+                    await MainActor.run {
+                        self.harkDirectWatchTasks.removeValue(forKey: botId)
+                        self.typingByBotId[botId] = false
+                        self.harkDirectStatusError = error.localizedDescription
+                    }
+                }
+            }
+            harkDirectWatchTasks[bot.id] = watchTask
+        } catch let err as HarkDirectError where err.isAuthFailure {
+            harkDirectAuthExpired = true
+            harkDirectStatusError = err.localizedDescription
+            markMessageDelivery(botId: bot.id, messageId: optimisticUserMsg.id, delivery: "failed", error: err.localizedDescription)
+        } catch {
+            harkDirectStatusError = error.localizedDescription
+            markMessageDelivery(botId: bot.id, messageId: optimisticUserMsg.id, delivery: "failed", error: error.localizedDescription)
+        }
+    }
+
     // MARK: - Hark projects (relayed through the desktop)
 
     /// Bot whose Hark project switch / create is in flight (drives the header spinner).
@@ -395,7 +689,7 @@ public final class BotLoftStore {
     public var harkProjectError: String?
 
     public func canManageHarkProjects(for bot: SyncedBot) -> Bool {
-        bot.platformId == .hark && pairedDesktop != nil && connectionState.isBridgeConnected
+        bot.platformId == .hark && !isHarkDirectActive(for: bot) && pairedDesktop != nil && connectionState.isBridgeConnected
     }
 
     public func switchHarkProject(for bot: SyncedBot, projectId: String) {
@@ -773,12 +1067,24 @@ public final class BotLoftStore {
     // MARK: - Local Cache & Notifications
 
     private func applySnapshot(_ incoming: WorkspaceSnapshot) {
+        let incomingHasDesktopHark = incoming.bots.contains { $0.platformId == .hark && !$0.isStandaloneWeb }
         let localOnlyBots = snapshot.bots.filter { bot in
-            (bot.isStandaloneWeb || bot.id.hasPrefix("bot_ios_")) &&
-            !incoming.bots.contains(where: { $0.id == bot.id })
+            if bot.id == Self.localDirectHarkBotId && incomingHasDesktopHark {
+                return false
+            }
+            return (bot.isStandaloneWeb || bot.id.hasPrefix("bot_ios_")) &&
+                !incoming.bots.contains(where: { $0.id == bot.id })
         }
         var merged = incoming
         merged.carryLocalRelayMessages(from: snapshot)
+        // Preserve active direct-mode Hark messages when desktop snapshot arrives while user forced direct mode.
+        if preferDirectHark {
+            for bot in merged.bots where bot.platformId == .hark && !bot.isStandaloneWeb {
+                if harkDirectWatchTasks[bot.id] != nil, let localMsgs = snapshot.messages[bot.id] {
+                    merged.messages[bot.id] = localMsgs
+                }
+            }
+        }
         if !localOnlyBots.isEmpty {
             let fallbackGroupId = merged.groups.first?.id ?? SyncedGroup.standaloneDefault.id
             if merged.groups.isEmpty {

@@ -17,6 +17,7 @@ struct SyncSettingsView: View {
     @State private var relaySaving = false
     @State private var relayNotice: String?
     @State private var relayError: String?
+    @State private var showHarkDirectLogin = false
     private let theme = ThemeStore.shared
 
     init(store: BotLoftStore, showQRScanner: Binding<Bool>) {
@@ -32,6 +33,7 @@ struct SyncSettingsView: View {
                 sectionLabel(String(localized: "Sync"))
                     .padding(.top, 2)
                 obsidianBridgeHeroCard
+                harkDirectCard
                 if store.pairedDesktop != nil {
                     relaySettingsCard
                 }
@@ -89,6 +91,11 @@ struct SyncSettingsView: View {
         .confirmationDialog(String(localized: "Clear Local Sync Cache and Keys?"), isPresented: $showWipeConfirm, titleVisibility: .visible) {
             Button(String(localized: "Clear All Data"), role: .destructive) { store.wipeAllLocalData() }
             Button(String(localized: "Cancel"), role: .cancel) {}
+        }
+        .sheet(isPresented: $showHarkDirectLogin) {
+            HarkDirectLoginSheet(store: store) {
+                showHarkDirectLogin = false
+            }
         }
     }
 
@@ -321,6 +328,108 @@ struct SyncSettingsView: View {
             .padding(16)
         }
         .liquidGlassCard(cornerRadius: 22)
+    }
+
+    private var harkDirectCard: some View {
+        let signedIn = store.isHarkDirectSignedIn
+        let expired = store.harkDirectAuthExpired
+        let accountLabel = store.harkDirectCredentials?.handle
+            ?? store.harkDirectCredentials?.displayName
+            ?? "app.hark.com"
+
+        return VStack(alignment: .leading, spacing: 7) {
+            sectionLabel(String(localized: "Hark.Direct.SettingsSection", defaultValue: "Hark Direct (On-Device)"))
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    PlatformIconView(platform: .hark, size: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(String(localized: "Hark.Direct.CardTitle", defaultValue: "Hark Direct Chat"))
+                                .font(ArkFont.semibold(14))
+                                .foregroundStyle(.primary)
+                            if signedIn {
+                                Text(String(localized: "Hark.Direct.Badge", defaultValue: "Direct"))
+                                    .font(ArkFont.mono(9.5))
+                                    .foregroundStyle(ArkTheme.emerald)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(ArkTheme.emerald.opacity(0.14), in: Capsule())
+                            } else if expired {
+                                Text(String(localized: "Hark.Direct.ExpiredTag", defaultValue: "Expired"))
+                                    .font(ArkFont.mono(9.5))
+                                    .foregroundStyle(ArkTheme.amber)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(ArkTheme.amber.opacity(0.14), in: Capsule())
+                            }
+                        }
+                        Text(
+                            signedIn
+                                ? accountLabel
+                                : (expired
+                                    ? String(localized: "Hark.Direct.SessionExpired", defaultValue: "Your Hark sign-in expired. Please sign in again.")
+                                    : String(localized: "Hark.Direct.NotSignedIn", defaultValue: "Sign in to Hark to chat directly from this iPhone."))
+                        )
+                        .font(ArkFont.regular(11.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                    }
+                    Spacer(minLength: 4)
+                }
+
+                Toggle(isOn: $store.preferDirectHark) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(localized: "Hark.Direct.PreferToggle", defaultValue: "Always Use Mobile Direct"))
+                            .font(ArkFont.medium(13))
+                            .foregroundStyle(.primary)
+                        Text(String(localized: "Hark.Direct.PreferSubtitle", defaultValue: "Automatically used when your computer is offline. Enable to bypass the desktop bridge even when online."))
+                            .font(ArkFont.regular(11))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .tint(PlatformId.hark.brandColor)
+
+                HStack(spacing: 8) {
+                    Button {
+                        showHarkDirectLogin = true
+                    } label: {
+                        Text(
+                            signedIn
+                                ? String(localized: "Hark.Direct.Reconnect", defaultValue: "Re-sign In")
+                                : (expired
+                                    ? String(localized: "Hark.Direct.SignInAgain", defaultValue: "Sign In Again")
+                                    : String(localized: "Hark.Direct.SignIn", defaultValue: "Sign In to Hark"))
+                        )
+                        .font(ArkFont.semibold(12.5))
+                        .foregroundStyle(signedIn ? .primary : ArkTheme.onInk)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .background(
+                            signedIn ? AnyShapeStyle(ArkTheme.subtleFill) : AnyShapeStyle(ArkTheme.ink),
+                            in: Capsule()
+                        )
+                    }
+                    .buttonStyle(.plain)
+
+                    if store.harkDirectCredentials != nil {
+                        Button {
+                            store.signOutHarkDirect()
+                        } label: {
+                            Text(String(localized: "Hark.Direct.SignOut", defaultValue: "Sign Out"))
+                                .font(ArkFont.semibold(12.5))
+                                .foregroundStyle(ArkTheme.rose)
+                                .padding(.horizontal, 14)
+                                .frame(height: 36)
+                                .background(ArkTheme.rose.opacity(0.12), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(14)
+            .liquidGlassCard(cornerRadius: 20)
+        }
     }
 
     private var offlineBundleCard: some View {

@@ -245,3 +245,34 @@
 "Hark.Projects.Refresh" = "Refresh List";
 "Hark.Projects.Switch" = "Switch Hark Project";
 "Hark.Projects.UpdateDesktop" = "Update BotLoft on your computer to switch Hark projects from the phone.";
+
+/* Hark Direct (On-Device Native Chat) */
+"Hark.Direct.Badge" = "Direct";
+"Hark.Direct.ExpiredBadge" = "Direct · Expired";
+"Hark.Direct.SignInBadge" = "Direct · Sign In";
+"Hark.Direct.ExpiredTag" = "Expired";
+"Hark.Direct.TransportSummary" = "Direct from this iPhone · Hark";
+"Hark.Direct.SettingsSection" = "Hark Direct (On-Device)";
+"Hark.Direct.CardTitle" = "Hark Direct Chat";
+"Hark.Direct.PreferToggle" = "Always Use Mobile Direct";
+"Hark.Direct.PreferSubtitle" = "Automatically used when your computer is offline. Enable to bypass the desktop bridge even when online.";
+"Hark.Direct.SignIn" = "Sign In to Hark";
+"Hark.Direct.SignInAgain" = "Sign In Again";
+"Hark.Direct.Reconnect" = "Re-sign In";
+"Hark.Direct.SignOut" = "Sign Out";
+"Hark.Direct.LoginTitle" = "Sign in to Hark";
+"Hark.Direct.CheckSignIn" = "Verify";
+"Hark.Direct.LoginIncomplete" = "Sign-in is not complete yet. Finish signing in on the page first.";
+"Hark.Direct.NotSignedIn" = "Sign in to Hark to chat directly from this iPhone.";
+"Hark.Direct.SessionExpired" = "Your Hark sign-in expired. Please sign in again.";
+"Hark.Direct.MissingConversation" = "Could not resolve an active Hark project.";
+"Hark.Direct.StreamUnavailable" = "Hark live stream unavailable.";
+"Hark.Direct.TimedOut" = "Timed out waiting for Hark to reply.";
+"Hark.Direct.Cancelled" = "Stopped waiting for reply.";
+"Hark.Direct.InvalidResponse" = "Received an invalid response from Hark.";
+"Hark.Direct.RefreshHistory" = "Refresh History";
+"Hark.Direct.AttachmentsDesktopOnly" = "Direct mode currently supports text only. Connect to the desktop app to send photos or videos.";
+"Hark.Direct.SignInBannerTitle" = "Chat Directly with Hark";
+"Hark.Direct.SignInBannerSubtitle" = "Sign in on this iPhone to chat with Hark even when your computer is offline.";
+"Hark.Direct.ExpiredBannerTitle" = "Hark Sign-In Expired";
+"Hark.Direct.ExpiredBannerSubtitle" = "Sign in again to keep chatting while your computer is offline.";
