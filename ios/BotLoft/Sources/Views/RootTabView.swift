@@ -91,8 +91,8 @@ struct RootTabView: View {
             theme.applyAll()
             autoOpenInitialChatIfNeeded()
         }
-        .onChange(of: store.snapshot.bots.map(\.id)) { _, ids in
-            // First sync after launch, or the open agent was removed on desktop.
+        .onChange(of: store.visibleBots.map(\.id)) { _, ids in
+            // First sync after launch, or the open agent was removed/hidden.
             if !didAutoOpenInitialChat {
                 autoOpenInitialChatIfNeeded()
             } else if let current = activeChatBotId, !ids.contains(current) {
@@ -245,7 +245,8 @@ struct RootTabView: View {
                             openChat(botId)
                         },
                         embedded: true,
-                        selectedBotId: showingRoom ? nil : activeChatBotId
+                        selectedBotId: showingRoom ? nil : activeChatBotId,
+                        drawerOpen: drawerOpen
                     )
                 }
             }
@@ -435,7 +436,7 @@ struct RootTabView: View {
     /// card. With nothing synced yet, this runs again on the first snapshot.
     private func autoOpenInitialChatIfNeeded() {
         guard !didAutoOpenInitialChat else { return }
-        let bots = store.snapshot.bots
+        let bots = store.visibleBots
         guard !bots.isEmpty else { return }
         didAutoOpenInitialChat = true
         let target = bots.first { $0.id == lastOpenedBotId }
@@ -446,7 +447,11 @@ struct RootTabView: View {
         withTransaction(transaction) {
             activeChatBotId = target.id
             showingRoom = false
+            #if DEBUG
+            drawerOpen = ProcessInfo.processInfo.environment["BOTLOFT_TEST_TAB"] == "drawer"
+            #else
             drawerOpen = false
+            #endif
         }
     }
 }

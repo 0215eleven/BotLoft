@@ -31,6 +31,9 @@ struct SyncSettingsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 sectionLabel(String(localized: "Appearance"))
                 appearanceCard
+                if !store.hiddenBots.isEmpty {
+                    hiddenBotsCard
+                }
                 sectionLabel(String(localized: "Sync"))
                     .padding(.top, 2)
                 obsidianBridgeHeroCard
@@ -331,6 +334,76 @@ struct SyncSettingsView: View {
             .padding(16)
         }
         .liquidGlassCard(cornerRadius: 22)
+    }
+
+    private var hiddenBotsCard: some View {
+        let hidden = store.hiddenBots
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                sectionLabel(String(localized: "Settings.HiddenAgents.Section", defaultValue: "Hidden Agents"))
+                Spacer()
+                if hidden.count > 1 {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                            store.unhideAllBots()
+                        }
+                    } label: {
+                        Text(String(localized: "Settings.HiddenAgents.RestoreAll", defaultValue: "Restore All"))
+                            .font(ArkFont.semibold(11.5))
+                            .foregroundStyle(ArkTheme.accent)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(hidden.enumerated()), id: \.element.id) { idx, bot in
+                    if idx > 0 {
+                        Divider().padding(.leading, 54)
+                    }
+                    let title = BotDisplayName.dedupe(bot.name)
+                    HStack(spacing: 10) {
+                        BotAvatarView(bot: bot, status: store.status(for: bot), size: 32)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(title)
+                                .font(ArkFont.semibold(13.5))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Text(bot.platformId.displayName)
+                                .font(ArkFont.regular(11.5))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 8)
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                store.unhideBot(botId: bot.id)
+                            }
+                        } label: {
+                            Text(String(localized: "Settings.HiddenAgents.Restore", defaultValue: "Restore"))
+                                .font(ArkFont.semibold(12))
+                                .foregroundStyle(ArkTheme.accent)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(ArkTheme.accent.opacity(0.12), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                }
+
+                Divider()
+                Text(String(localized: "Settings.HiddenAgents.Hint", defaultValue: "Hidden on this iPhone only. Desktop and server data are untouched."))
+                    .font(ArkFont.regular(11))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+            }
+            .liquidGlassCard(cornerRadius: 20)
+        }
     }
 
     private var harkDirectCard: some View {

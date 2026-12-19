@@ -277,3 +277,19 @@
 "Hark.Direct.SignInBannerSubtitle" = "Sign in on this iPhone to chat with Hark even when your computer is offline.";
 "Hark.Direct.ExpiredBannerTitle" = "Hark Sign-In Expired";
 "Hark.Direct.ExpiredBannerSubtitle" = "Sign in again to keep chatting while your computer is offline.";
+
+/* Bot List Swipe & Hidden Agents */
+"BotList.Swipe.Delete" = "Delete";
+"BotList.Swipe.Hide" = "Hide";
+"BotList.AllHidden.Title" = "All Agents Hidden";
+"BotList.AllHidden.Subtitle" = "Restore hidden agents anytime in Settings.";
+"Settings.HiddenAgents.Section" = "Hidden Agents";
+"Settings.HiddenAgents.Restore" = "Restore";
+"Settings.HiddenAgents.RestoreAll" = "Restore All";
+"Settings.HiddenAgents.Hint" = "Hidden on this iPhone only. Desktop and server data are untouched.";
+
+/* Hark Header Segmented Switcher */
+"Hark.Segment.Chat" = "Chat";
+"Hark.Segment.Projects" = "Projects";
+"Hark.Projects.Empty" = "No projects yet";
+"Hark.Projects.EmptyHint" = "Create a project to keep separate tasks and context organized.";

@@ -74,12 +74,7 @@ struct StandaloneBotWebView: View {
                 let idToDelete = botId
                 onBack()
                 Task {
-                    WebBotSessionPool.shared.remove(botId: idToDelete)
-                    if #available(iOS 17.0, *) {
-                        let uuid = StandaloneWebStoreId.uuid(for: idToDelete)
-                        try? await WKWebsiteDataStore.remove(forIdentifier: uuid)
-                    }
-                    store.removeStandaloneBot(botId: idToDelete)
+                    await WebBotSessionPool.shared.deleteStandaloneBot(botId: idToDelete, from: store)
                 }
             }
             Button(String(localized: "Cancel"), role: .cancel) {}
@@ -279,6 +274,17 @@ final class WebBotSessionPool {
 
     func remove(botId: String) {
         sessions.removeValue(forKey: botId)?.tearDown()
+    }
+
+    /// Shared removal path for standalone web bots (used by both StandaloneBotWebView and BotListView swipe-to-delete):
+    /// tears down the pooled WKWebView, wipes its isolated WKWebsiteDataStore cookies/DB, and removes it from the store.
+    func deleteStandaloneBot(botId: String, from store: BotLoftStore) async {
+        remove(botId: botId)
+        if #available(iOS 17.0, *) {
+            let uuid = StandaloneWebStoreId.uuid(for: botId)
+            try? await WKWebsiteDataStore.remove(forIdentifier: uuid)
+        }
+        store.removeStandaloneBot(botId: botId)
     }
 }
 
