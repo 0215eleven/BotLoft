@@ -8,15 +8,35 @@ import UIKit
 // button) slides the card right to reveal the list; panning left anywhere, tapping the exposed
 // strip of the card, or picking a row slides it back. The pan follows the finger, projects its
 // velocity, and springs to the nearer end (so a half swipe snaps back). While moving, the card
-// gets rounded corners, a slight scale, and a shadow; the sidebar scales up from 95 %.
+// gets screen-matching rounded corners, scales to ~92 % and gains a shadow; the sidebar slides in
+// from -30 pt and fades up from 60 %. Every value is a continuous function of `progress`, and all
+// of it is applied as render-only effects (ignored by layout) so a pan never re-lays out the
+// conversation. The backdrop, dim layer, card mask and shadow all extend to the physical screen
+// edges (status bar / home indicator included); only the content itself respects the safe area.
 
 struct SidebarDrawerConfiguration {
     var revealFraction: CGFloat = 0.82
     var edgeActivationWidth: CGFloat = 44
-    var sidebarClosedScale: CGFloat = 0.95
-    var cardOpenScale: CGFloat = 0.965
-    var cardCornerRadius: CGFloat = 34
+    /// Sidebar parallax: starts this far left of its resting spot and follows to 0.
+    var sidebarClosedOffset: CGFloat = -30
+    var sidebarClosedOpacity: CGFloat = 0.6
+    var cardOpenScale: CGFloat = 0.92
     var sidebarDimOpacity: CGFloat = 0.45
+}
+
+/// Approximate corner radius of the physical display, so the moving card reads as a miniature of
+/// the screen and the switch from "full screen" to "card" has no visible corner jump.
+/// (No private `_displayCornerRadius`; derived from the top safe-area inset instead.)
+enum DisplayCorner {
+    static func radius(topInset: CGFloat) -> CGFloat {
+        switch topInset {
+        case 59...: return 55   // Dynamic Island phones (14 Pro … 17)
+        case 47...: return 47   // notch phones (12 … 14)
+        case 44...: return 40   // X / XS / 11 Pro
+        case 21...: return 18   // iPads with rounded displays
+        default: return 0       // square-cornered displays (SE, home-button iPads)
+        }
+    }
 }
 
 /// Drawer position. Only the small motion modifiers read `progress`, so a pan sample doesn't
@@ -57,6 +77,7 @@ struct SidebarDrawer<Sidebar: View, Content: View>: View {
     @State private var isAnimating = false
     @State private var feedbackTrigger = 0
     @State private var screenWidth: CGFloat = 390
+    @State private var safeInsets = EdgeInsets()
 
     private var revealWidth: CGFloat { max(screenWidth * configuration.revealFraction, 1) }
     private var contentAcceptsTouches: Bool {
@@ -68,7 +89,12 @@ struct SidebarDrawer<Sidebar: View, Content: View>: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            ArkTheme.canvas.ignoresSafeArea()
+            // Full-bleed theme backdrop (top of the status bar to the bottom edge). It lives here,
+            // at the root of the drawer, so nothing between it and the window can stop it at the
+            // safe-area frame.
+            ArkBackdrop()
+
+            DrawerDimLayer(motion: motion, maxOpacity: configuration.sidebarDimOpacity)
 
             sidebar()
                 .frame(width: revealWidth)
@@ -79,7 +105,12 @@ struct SidebarDrawer<Sidebar: View, Content: View>: View {
 
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .modifier(CardMotionModifier(motion: motion, configuration: configuration, revealWidth: revealWidth))
+                .modifier(CardMotionModifier(
+                    motion: motion,
+                    configuration: configuration,
+                    revealWidth: revealWidth,
+                    insets: safeInsets
+                ))
                 .allowsHitTesting(contentAcceptsTouches)
                 .accessibilityHidden(!contentAcceptsTouches)
 
@@ -105,6 +136,11 @@ struct SidebarDrawer<Sidebar: View, Content: View>: View {
             proxy.size.width
         } action: { width in
             screenWidth = max(width, 1)
+        }
+        .onGeometryChange(for: EdgeInsets.self) { proxy in
+            proxy.safeAreaInsets
+        } action: { insets in
+            safeInsets = insets
         }
         .onChange(of: isOpen) { _, open in
             let target: CGFloat = open ? 1 : 0
@@ -219,7 +255,7 @@ struct SidebarDrawer<Sidebar: View, Content: View>: View {
             completion()
         } else {
             withAnimation(
-                .interpolatingSpring(Spring(response: 0.34, dampingRatio: 0.9), initialVelocity: initialVelocity),
+                .interpolatingSpring(Spring(response: 0.4, dampingRatio: 0.85), initialVelocity: initialVelocity),
                 completionCriteria: .removed
             ) {
                 motion.move(to: target)
@@ -228,7 +264,7 @@ struct SidebarDrawer<Sidebar: View, Content: View>: View {
             }
             // `.removed` completions can be dropped (e.g. a sheet covers the window mid-spring);
             // a stuck `isAnimating` would leave the drawer refusing every touch.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) {
                 completion()
             }
         }
@@ -245,6 +281,20 @@ private enum DragDisposition {
 
 // MARK: - Motion modifiers
 
+/// Dims the backdrop under the closed card; fades out as the drawer opens.
+private struct DrawerDimLayer: View {
+    let motion: SidebarDrawerMotion
+    let maxOpacity: CGFloat
+
+    var body: some View {
+        ArkTheme.canvas
+            .opacity(maxOpacity * (1 - motion.progress))
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 private struct SidebarMotionModifier: ViewModifier {
     let motion: SidebarDrawerMotion
     let configuration: SidebarDrawerConfiguration
@@ -252,13 +302,9 @@ private struct SidebarMotionModifier: ViewModifier {
     func body(content: Content) -> some View {
         let p = motion.progress
         content
-            .overlay {
-                ArkTheme.canvas
-                    .opacity(configuration.sidebarDimOpacity * (1 - p))
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-            }
-            .scaleEffect(configuration.sidebarClosedScale + (1 - configuration.sidebarClosedScale) * p, anchor: .leading)
+            .opacity(configuration.sidebarClosedOpacity + (1 - configuration.sidebarClosedOpacity) * p)
+            // Parallax: -30 pt → 0, render-only.
+            .modifier(DrawerCardTransform(x: configuration.sidebarClosedOffset * (1 - p), scale: 1).ignoredByLayout())
     }
 }
 
@@ -266,51 +312,67 @@ private struct CardMotionModifier: ViewModifier {
     let motion: SidebarDrawerMotion
     let configuration: SidebarDrawerConfiguration
     let revealWidth: CGFloat
+    /// The drawer's safe-area insets; the card's mask, shadow and border extend past the content
+    /// frame by these so the card's top edge is the screen's top edge, not the status-bar line.
+    let insets: EdgeInsets
 
     func body(content: Content) -> some View {
         let p = motion.progress
-        let moving = p > 0.001
-        let radius = moving ? configuration.cardCornerRadius : 0
+        // Constant radius equal to the display's own: at rest the screen corners clip the same
+        // curve, so there is no jump when movement starts or ends, and it scales with the card.
+        let radius = DisplayCorner.radius(topInset: insets.top)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let bleed = EdgeInsets(top: -insets.top, leading: -insets.leading, bottom: -insets.bottom, trailing: -insets.trailing)
 
         content
-            // Full-screen mask (ignoring safe areas) so the card's own backdrop is clipped at
-            // the screen edges, not at the safe-area frame.
             .mask {
-                shape.ignoresSafeArea()
+                shape.padding(bleed)
             }
             .background {
-                // Constant shadow on the card shape only; its layer fades with progress.
                 shape
                     .fill(ArkTheme.canvas)
-                    .shadow(color: .black.opacity(0.30), radius: 20, x: -4, y: 0)
-                    .opacity(p)
-                    .ignoresSafeArea()
+                    .padding(bleed)
+                    .shadow(color: .black.opacity(0.32 * p), radius: 24, x: -6, y: 0)
                     .allowsHitTesting(false)
             }
             .overlay {
                 shape
                     .strokeBorder(ArkTheme.hairline, lineWidth: 1)
-                    .opacity(p)
-                    .ignoresSafeArea()
+                    .padding(bleed)
+                    .opacity(min(p * 3, 1))
                     .allowsHitTesting(false)
             }
-            .scaleEffect(1 - (1 - configuration.cardOpenScale) * p, anchor: .leading)
-            // Keep the translation out of layout so text never re-wraps mid-swipe.
-            .modifier(DrawerTranslation(x: revealWidth * p).ignoredByLayout())
+            // Translation + scale as one render-only effect: the conversation keeps its layout
+            // (and its global frame, which the chat chrome measures) for the whole swipe.
+            .modifier(DrawerCardTransform(
+                x: revealWidth * p,
+                scale: 1 - (1 - configuration.cardOpenScale) * p,
+                insets: insets
+            ).ignoredByLayout())
     }
 }
 
-private struct DrawerTranslation: GeometryEffect {
+/// Scale about the leading edge's vertical centre of the *screen* (not the safe-area frame), then
+/// translate. Animatable on both values so springs interpolate continuously.
+private struct DrawerCardTransform: GeometryEffect {
     var x: CGFloat
+    var scale: CGFloat
+    var insets = EdgeInsets()
 
-    var animatableData: CGFloat {
-        get { x }
-        set { x = newValue }
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(x, scale) }
+        set { x = newValue.first; scale = newValue.second }
     }
 
     func effectValue(size: CGSize) -> ProjectionTransform {
-        ProjectionTransform(CGAffineTransform(translationX: x, y: 0))
+        // Pivot at the screen's vertical midpoint, expressed in the content's coordinates.
+        let pivotY = (size.height + insets.bottom - insets.top) / 2
+        let pivotX = -insets.leading
+        var t = CGAffineTransform(translationX: x, y: 0)
+        t = t.translatedBy(x: pivotX, y: pivotY)
+        t = t.scaledBy(x: scale, y: scale)
+        t = t.translatedBy(x: -pivotX, y: -pivotY)
+        return ProjectionTransform(t)
     }
 }
 

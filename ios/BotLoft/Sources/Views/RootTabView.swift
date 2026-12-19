@@ -222,8 +222,8 @@ struct RootTabView: View {
 
     private var drawerSidebar: some View {
         ZStack(alignment: .top) {
-            ArkBackdrop()
-
+            // The backdrop is drawn full-bleed by SidebarDrawer itself (behind the whole drawer),
+            // so it reaches the top of the status bar instead of stopping at the safe area.
             Group {
                 if drawerSegment == .rooms {
                     RoomsView(

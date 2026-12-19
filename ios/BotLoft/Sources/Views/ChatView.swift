@@ -487,6 +487,9 @@ struct ChatView: View {
             }
             return String.localizedStringWithFormat(String(localized: "%@ · Desktop Bridge"), host)
         }
+        if case .connecting = store.connectionState {
+            return String(localized: "Connecting")
+        }
         return String(localized: "Offline")
     }
 }

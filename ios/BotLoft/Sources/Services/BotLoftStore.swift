@@ -88,6 +88,9 @@ public final class BotLoftStore {
 
     public func status(for bot: SyncedBot) -> ConnectionStatus {
         if bot.isStandaloneWeb { return .online }
+        // The snapshot's account status is the desktop's last report; while the bridge to that
+        // computer is down it is stale, so don't show a green "online" dot next to "Offline".
+        guard connectionState.isBridgeConnected else { return .offline }
         if let acc = snapshot.accounts[bot.activeAccountId] {
             return acc.status
         }
