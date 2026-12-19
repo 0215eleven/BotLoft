@@ -1,6 +1,9 @@
 name: iOS unsigned IPA
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/ios-muse-web-fallback
 permissions:
   contents: read
 jobs:
