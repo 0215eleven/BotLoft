@@ -43,6 +43,11 @@
 		C9D1E2F3A4B5061728395005 /* HarkDirectClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9D1E2F3A4B5061728395006 /* HarkDirectClient.swift */; };
 		C9D1E2F3A4B5061728395007 /* HarkDirectLoginSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9D1E2F3A4B5061728395008 /* HarkDirectLoginSheet.swift */; };
 		C9D1E2F3A4B5061728395009 /* HarkDirectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9D1E2F3A4B506172839500A /* HarkDirectTests.swift */; };
+		D1E2F3A4B5C6071829306001 /* GeminiWebDirectAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C6071829306002 /* GeminiWebDirectAuth.swift */; };
+		D1E2F3A4B5C6071829306003 /* GeminiWebDirectProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C6071829306004 /* GeminiWebDirectProtocol.swift */; };
+		D1E2F3A4B5C6071829306005 /* GeminiWebDirectClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C6071829306006 /* GeminiWebDirectClient.swift */; };
+		D1E2F3A4B5C6071829306007 /* GeminiWebDirectLoginSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C6071829306008 /* GeminiWebDirectLoginSheet.swift */; };
+		D1E2F3A4B5C6071829306009 /* GeminiWebDirectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C607182930600A /* GeminiWebDirectTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -97,6 +102,11 @@
 		C9D1E2F3A4B5061728395006 /* HarkDirectClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HarkDirectClient.swift; sourceTree = "<group>"; };
 		C9D1E2F3A4B5061728395008 /* HarkDirectLoginSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HarkDirectLoginSheet.swift; sourceTree = "<group>"; };
 		C9D1E2F3A4B506172839500A /* HarkDirectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HarkDirectTests.swift; sourceTree = "<group>"; };
+		D1E2F3A4B5C6071829306002 /* GeminiWebDirectAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiWebDirectAuth.swift; sourceTree = "<group>"; };
+		D1E2F3A4B5C6071829306004 /* GeminiWebDirectProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiWebDirectProtocol.swift; sourceTree = "<group>"; };
+		D1E2F3A4B5C6071829306006 /* GeminiWebDirectClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiWebDirectClient.swift; sourceTree = "<group>"; };
+		D1E2F3A4B5C6071829306008 /* GeminiWebDirectLoginSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiWebDirectLoginSheet.swift; sourceTree = "<group>"; };
+		D1E2F3A4B5C607182930600A /* GeminiWebDirectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiWebDirectTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -105,6 +115,9 @@
 			children = (
 				6C4071142A7324A7DE5D74F1 /* BotLoftStore.swift */,
 				3500FCC5FEFFD1300EDAA07E /* DesktopBridgeClient.swift */,
+				D1E2F3A4B5C6071829306002 /* GeminiWebDirectAuth.swift */,
+				D1E2F3A4B5C6071829306006 /* GeminiWebDirectClient.swift */,
+				D1E2F3A4B5C6071829306004 /* GeminiWebDirectProtocol.swift */,
 				C9D1E2F3A4B5061728395002 /* HarkDirectAuth.swift */,
 				C9D1E2F3A4B5061728395006 /* HarkDirectClient.swift */,
 				C9D1E2F3A4B5061728395004 /* HarkSyncEngine.swift */,
@@ -155,6 +168,7 @@
 				B8C2D3E4F5A6071829304B12 /* ThemeStore.swift */,
 				B8C2D3E4F5A6071829304C22 /* SidebarDrawer.swift */,
 				C9D1E2F3A4B5061728395008 /* HarkDirectLoginSheet.swift */,
+				D1E2F3A4B5C6071829306008 /* GeminiWebDirectLoginSheet.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -197,6 +211,7 @@
 			children = (
 				063FAFCB0FC48429332792E7 /* SyncProtocolTests.swift */,
 				C9D1E2F3A4B506172839500A /* HarkDirectTests.swift */,
+				D1E2F3A4B5C607182930600A /* GeminiWebDirectTests.swift */,
 			);
 			path = BotLoftTests;
 			sourceTree = "<group>";
@@ -329,6 +344,10 @@
 				C9D1E2F3A4B5061728395003 /* HarkSyncEngine.swift in Sources */,
 				C9D1E2F3A4B5061728395005 /* HarkDirectClient.swift in Sources */,
 				C9D1E2F3A4B5061728395007 /* HarkDirectLoginSheet.swift in Sources */,
+				D1E2F3A4B5C6071829306001 /* GeminiWebDirectAuth.swift in Sources */,
+				D1E2F3A4B5C6071829306003 /* GeminiWebDirectProtocol.swift in Sources */,
+				D1E2F3A4B5C6071829306005 /* GeminiWebDirectClient.swift in Sources */,
+				D1E2F3A4B5C6071829306007 /* GeminiWebDirectLoginSheet.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -338,6 +357,7 @@
 			files = (
 				0DB9B3C5B66B7B8C7493110C /* SyncProtocolTests.swift in Sources */,
 				C9D1E2F3A4B5061728395009 /* HarkDirectTests.swift in Sources */,
+				D1E2F3A4B5C6071829306009 /* GeminiWebDirectTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -9,6 +9,7 @@ public enum KeychainStore {
     private static let pairedDesktopKey = "paired_desktop_info_v1"
     private static let legacyDirectHermesKey = "direct_hermes_credentials_v1"
     private static let harkDirectCredentialsKey = "direct_hark_credentials_v1"
+    private static let geminiWebDirectCredentialsKey = "direct_gemini_web_credentials_v1"
 
     private static func simulatorFallbackUrl(forKey account: String) -> URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -111,5 +112,17 @@ public enum KeychainStore {
 
     public static func clearHarkDirectCredentials() {
         delete(forKey: harkDirectCredentialsKey)
+    }
+
+    public static func saveGeminiWebDirectCredentials(_ credentials: GeminiWebDirectCredentials) {
+        save(credentials, forKey: geminiWebDirectCredentialsKey)
+    }
+
+    public static func loadGeminiWebDirectCredentials() -> GeminiWebDirectCredentials? {
+        load(GeminiWebDirectCredentials.self, forKey: geminiWebDirectCredentialsKey)
+    }
+
+    public static func clearGeminiWebDirectCredentials() {
+        delete(forKey: geminiWebDirectCredentialsKey)
     }
 }

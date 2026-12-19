@@ -1,4 +1,5 @@
 import { desktopCopy, useDesktopLocale } from '@/lib/desktopCopy'
+import { GeminiWebModelPicker } from '../gemini-web/GeminiWebModelPicker'
 import { HarkProjects } from '../hark/HarkProjects'
 import { ChevronRight, Globe, Pin, PinOff, RefreshCw } from 'lucide-react'
 import { memo, useEffect, useState } from 'react'
@@ -121,6 +122,9 @@ export const ChatHeader = memo(function ChatHeader({ bot, showTranscriptSearch }
     <PaneHeader className="gap-3 pr-3">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         {bot.platformId === 'hark' && <HarkProjects key={bot.activeAccountId} botId={bot.id} compact />}
+        {bot.platformId === 'gemini-web' && bot.activeAccountId && (
+          <GeminiWebModelPicker key={bot.activeAccountId} accountId={bot.activeAccountId} />
+        )}
         {activityLine ? (
           <span
             className="hidden min-w-0 truncate text-[12px] text-ink-muted shimmer-text sm:inline"

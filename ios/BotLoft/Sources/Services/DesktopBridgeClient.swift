@@ -29,7 +29,7 @@ public actor DesktopBridgeClient {
     /// (their closed PlatformId enum would fail snapshot decoding).
     /// `room-create-v1`: this build can create collaboration rooms on a desktop
     /// that echoes the same capability back in `/pair`, `/snapshot`, and WS snapshots.
-    static let syncCapabilities = "orca-platform-v1,room-create-v1"
+    static let syncCapabilities = "orca-platform-v1,gemini-web-platform-v1,room-create-v1"
     public static let roomCreateCapability = "room-create-v1"
 
     private let session: URLSession

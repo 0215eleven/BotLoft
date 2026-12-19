@@ -17,6 +17,7 @@ struct BotListView: View {
     @State private var glowBreath = false
     @State private var openSwipeBotId: String? = nil
     @State private var pendingDeleteBot: SyncedBot? = nil
+    @State private var pendingDirectLoginPlatform: PlatformId? = nil
     @State private var scrollViewportRect: CGRect = .zero
     @State private var rowsStackRect: CGRect = .zero
 
@@ -91,6 +92,20 @@ struct BotListView: View {
             }
         } message: {
             Text(String(localized: "Removes this standalone bot and its cookies from this device only. The desktop app is unaffected."))
+        }
+        .sheet(item: $pendingDirectLoginPlatform) { platform in
+            switch platform {
+            case .hark:
+                HarkDirectLoginSheet(store: store) {
+                    pendingDirectLoginPlatform = nil
+                }
+            case .geminiWeb:
+                GeminiWebDirectLoginSheet(store: store) {
+                    pendingDirectLoginPlatform = nil
+                }
+            default:
+                EmptyView()
+            }
         }
     }
 
@@ -403,6 +418,44 @@ struct BotListView: View {
                             }
                         ) {
                             flatBotRow(bot)
+                                .contextMenu {
+                                    if isWeb && bot.platformId.supportsNativeMobileDirect {
+                                        Button {
+                                            if let result = store.convertWebBotToNativeDirect(botId: bot.id) {
+                                                onSelectBot(result.bot.id)
+                                                if result.needsLogin {
+                                                    pendingDirectLoginPlatform = result.bot.platformId
+                                                }
+                                            }
+                                        } label: {
+                                            Label(
+                                                String(localized: "BotList.Context.SwitchToNativeDirect", defaultValue: "Switch to Native Direct"),
+                                                systemImage: "bolt.horizontal.fill"
+                                            )
+                                        }
+                                    }
+                                    if isWeb {
+                                        Button(role: .destructive) {
+                                            pendingDeleteBot = bot
+                                        } label: {
+                                            Label(
+                                                String(localized: "BotList.Swipe.Delete", defaultValue: "Delete"),
+                                                systemImage: "trash"
+                                            )
+                                        }
+                                    } else {
+                                        Button {
+                                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                                store.hideBot(botId: bot.id)
+                                            }
+                                        } label: {
+                                            Label(
+                                                String(localized: "BotList.Swipe.Hide", defaultValue: "Hide"),
+                                                systemImage: "eye.slash"
+                                            )
+                                        }
+                                    }
+                                }
                         }
                         .padding(.vertical, 1)
                     }

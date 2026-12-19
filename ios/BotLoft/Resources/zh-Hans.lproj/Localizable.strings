@@ -293,3 +293,35 @@
 "Hark.Segment.Projects" = "项目";
 "Hark.Projects.Empty" = "还没有项目";
 "Hark.Projects.EmptyHint" = "新建项目，把不同任务和上下文分开管理。";
+
+/* Gemini Web Direct & Shared Native Direct UI */
+"BotList.Context.SwitchToNativeDirect" = "切换为原生直连";
+"Chat.Image.ShareOrSave" = "保存或分享图片";
+"GeminiWeb.Direct.Subtitle" = "Google Gemini 网页版";
+"GeminiWeb.Direct.TransportSummary" = "手机直连 · Gemini Web";
+"GeminiWeb.Direct.SettingsSection" = "Gemini Web 手机直连";
+"GeminiWeb.Direct.CardTitle" = "Gemini Web 原生直连";
+"GeminiWeb.Direct.SignIn" = "登录 Gemini Web";
+"GeminiWeb.Direct.LoginTitle" = "登录 Gemini Web";
+"GeminiWeb.Direct.CheckSignIn" = "检查登录";
+"GeminiWeb.Direct.LoginIncomplete" = "尚未检测到登录完成，请在 gemini.google.com 完成登录后重试。";
+"GeminiWeb.Direct.NotSignedIn" = "登录 Gemini Web 后，电脑离线时也能在手机上直接对话。";
+"GeminiWeb.Direct.SessionExpired" = "Gemini Web 登录已过期，请重新登录。";
+"GeminiWeb.Direct.MissingCookies" = "缺少 Google 登录 Cookie（SAPISID），请重新登录。";
+"GeminiWeb.Direct.RateLimited" = "Gemini Web 请求过于频繁（HTTP 429），请稍后再试。";
+"GeminiWeb.Direct.Cancelled" = "已取消生成。";
+"GeminiWeb.Direct.SignInBannerTitle" = "开启 Gemini Web 手机直连";
+"GeminiWeb.Direct.SignInBannerSubtitle" = "在本机登录 Google 账号后，电脑离线时也能在原生聊天页直连 Gemini Web。";
+"GeminiWeb.Direct.ExpiredBannerTitle" = "Gemini Web 直连登录已过期";
+"GeminiWeb.Direct.ExpiredBannerSubtitle" = "请重新登录以继续在手机上直连对话。";
+"GeminiWeb.Direct.OAuthBlockedTitle" = "Google 拦截了内置登录页";
+"GeminiWeb.Direct.OAuthBlockedSubtitle" = "切换兼容 UA 模式后重试登录。";
+"GeminiWeb.Direct.TryCompatUA" = "切换兼容模式";
+"GeminiWeb.Direct.TrySafariUA" = "切回 Safari";
+"GeminiWeb.Direct.ToggleCompatUA" = "切换浏览器兼容模式";
+"GeminiWeb.Direct.ModelAuto" = "自动模型";
+"GeminiWeb.Direct.ModelAutoServer" = "自动（服务端默认）";
+"GeminiWeb.Direct.ModelsSection" = "可用模型";
+"GeminiWeb.Direct.RefreshModels" = "刷新模型列表";
+"GeminiWeb.Direct.History" = "历史会话";
+"GeminiWeb.Direct.ConversationsSection" = "最近会话";

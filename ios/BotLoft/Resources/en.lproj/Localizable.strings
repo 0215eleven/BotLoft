@@ -293,3 +293,35 @@
 "Hark.Segment.Projects" = "Projects";
 "Hark.Projects.Empty" = "No projects yet";
 "Hark.Projects.EmptyHint" = "Create a project to keep separate tasks and context organized.";
+
+/* Gemini Web Direct & Shared Native Direct UI */
+"BotList.Context.SwitchToNativeDirect" = "Switch to Native Direct";
+"Chat.Image.ShareOrSave" = "Save or Share Image";
+"GeminiWeb.Direct.Subtitle" = "Google Gemini Web";
+"GeminiWeb.Direct.TransportSummary" = "Direct from this iPhone · Gemini Web";
+"GeminiWeb.Direct.SettingsSection" = "Gemini Web Direct (On-Device)";
+"GeminiWeb.Direct.CardTitle" = "Gemini Web Direct Chat";
+"GeminiWeb.Direct.SignIn" = "Sign In to Gemini Web";
+"GeminiWeb.Direct.LoginTitle" = "Sign in to Gemini Web";
+"GeminiWeb.Direct.CheckSignIn" = "Verify";
+"GeminiWeb.Direct.LoginIncomplete" = "Sign-in is not complete yet. Finish signing in on gemini.google.com first.";
+"GeminiWeb.Direct.NotSignedIn" = "Sign in to Gemini Web to chat directly from this iPhone.";
+"GeminiWeb.Direct.SessionExpired" = "Your Gemini Web sign-in expired. Please sign in again.";
+"GeminiWeb.Direct.MissingCookies" = "Missing Google sign-in cookies (SAPISID). Please sign in again.";
+"GeminiWeb.Direct.RateLimited" = "Gemini Web rate limit reached (HTTP 429). Please try again shortly.";
+"GeminiWeb.Direct.Cancelled" = "Generation cancelled.";
+"GeminiWeb.Direct.SignInBannerTitle" = "Chat Directly with Gemini Web";
+"GeminiWeb.Direct.SignInBannerSubtitle" = "Sign in on this iPhone to chat with Gemini Web even when your computer is offline.";
+"GeminiWeb.Direct.ExpiredBannerTitle" = "Gemini Web Sign-In Expired";
+"GeminiWeb.Direct.ExpiredBannerSubtitle" = "Sign in again to keep chatting while your computer is offline.";
+"GeminiWeb.Direct.OAuthBlockedTitle" = "Google blocked embedded sign-in";
+"GeminiWeb.Direct.OAuthBlockedSubtitle" = "Switch browser compatibility mode and retry sign-in.";
+"GeminiWeb.Direct.TryCompatUA" = "Compat UA";
+"GeminiWeb.Direct.TrySafariUA" = "Safari UA";
+"GeminiWeb.Direct.ToggleCompatUA" = "Toggle Compatibility Mode";
+"GeminiWeb.Direct.ModelAuto" = "Auto";
+"GeminiWeb.Direct.ModelAutoServer" = "Auto (Server Default)";
+"GeminiWeb.Direct.ModelsSection" = "Available Models";
+"GeminiWeb.Direct.RefreshModels" = "Refresh Models";
+"GeminiWeb.Direct.History" = "History";
+"GeminiWeb.Direct.ConversationsSection" = "Recent Conversations";

@@ -133,9 +133,10 @@ describe('Gemini Web registration & Gemini API Key coexistence', () => {
     expect(useBotStore.getState().messages.bot_multi).toEqual([])
   })
 
-  it('gates gemini-web as desktop-only for v1 mobile closed-enum companions while keeping room membership', () => {
+  it('includes gemini-web in mobile snapshots and strips it cleanly for legacy v1 closed-enum companions', async () => {
+    const { stripPlatformsFromMobileSnapshot } = await import('@shared/mobileSync')
     expect(isDesktopOnlyMobilePlatform('gemini')).toBe(true)
-    expect(isDesktopOnlyMobilePlatform('gemini-web')).toBe(true)
+    expect(isDesktopOnlyMobilePlatform('gemini-web')).toBe(false)
     expect(isDesktopOnlyMobilePlatform('antigravity')).toBe(false)
 
     useBotStore.setState({
@@ -167,9 +168,13 @@ describe('Gemini Web registration & Gemini API Key coexistence', () => {
 
     const buildSnapshot = createMobileSnapshotBuilder()
     const snap = buildSnapshot()
-    expect(Object.keys(snap.accounts)).toEqual(['acc_ag'])
-    expect(snap.bots.map((b) => b.id)).toEqual(['bot_ag'])
-    expect(snap.rooms?.[0]?.members).toEqual([
+    expect(Object.keys(snap.accounts)).toEqual(['acc_gw', 'acc_ag'])
+    expect(snap.bots.map((b) => b.id)).toEqual(['bot_gw', 'bot_ag'])
+
+    const legacy = stripPlatformsFromMobileSnapshot(snap, new Set(['gemini-web']))
+    expect(Object.keys(legacy.accounts)).toEqual(['acc_ag'])
+    expect(legacy.bots.map((b) => b.id)).toEqual(['bot_ag'])
+    expect(legacy.rooms?.[0]?.members).toEqual([
       { botId: 'bot_gw', name: 'Gemini Web', role: 'member', state: 'idle' },
       { botId: 'bot_ag', name: 'Antigravity', platformId: 'antigravity', role: 'member', state: 'idle' }
     ])

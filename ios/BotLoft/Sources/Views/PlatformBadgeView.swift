@@ -240,6 +240,7 @@ extension PlatformId {
         case .antigravity: return UIColor(red: 0.25, green: 0.52, blue: 0.96, alpha: 1)
         case .cue: return UIColor(red: 0.26, green: 0.62, blue: 0.98, alpha: 1)
         case .orca: return UIColor(red: 0.13, green: 0.13, blue: 0.14, alpha: 1)
+        case .geminiWeb: return UIColor(red: 0.26, green: 0.52, blue: 0.96, alpha: 1)
         }
     }
     var brandColor: Color {
@@ -252,6 +253,7 @@ extension PlatformId {
         case .antigravity: return Color(red: 0.25, green: 0.52, blue: 0.96)
         case .cue: return Color(red: 0.26, green: 0.62, blue: 0.98)
         case .orca: return Color(red: 0.13, green: 0.13, blue: 0.14)
+        case .geminiWeb: return Color(red: 0.26, green: 0.52, blue: 0.96)
         }
     }
 }
@@ -313,6 +315,7 @@ extension PlatformId {
         case .antigravity: return "MarkAntigravity"
         case .cue: return "MarkCue"
         case .orca: return "MarkOrca"
+        case .geminiWeb: return "MarkGeminiWeb"
         }
     }
 
@@ -380,7 +383,7 @@ struct PlatformIconView: View {
 
     var body: some View {
         Group {
-            if let platform {
+            if let platform, UIImage(named: platform.markImageName) != nil {
                 Image(platform.markImageName)
                     .renderingMode(.template)
                     .resizable()

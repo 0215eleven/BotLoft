@@ -27,8 +27,10 @@ import {
   buildDeleteConversationPayload,
   buildGeminiWebBatchexecuteUrl,
   buildGeminiWebForm,
+  buildGeminiWebModelHeaders,
   buildGeminiWebSapisidHeader,
   buildGeminiWebStreamUrl,
+  buildGeminiWebUserStatusHeaders,
   buildGetConversationPayload,
   buildListConversationsPayload,
   buildRenameConversationPayload,
@@ -45,9 +47,11 @@ import {
   mergeGeminiWebCookies,
   parseGeminiWebConversation,
   parseGeminiWebConversations,
+  parseGeminiWebModels,
   type GeminiWebBootstrap,
   type GeminiWebConversationSummary,
   type GeminiWebConversationTranscript,
+  type GeminiWebModelOption,
   type GeminiWebTranscriptMessage,
   type GeminiWebTurnCursor,
   type GeminiWebTurnEvent,
@@ -57,6 +61,7 @@ import {
 export interface GeminiWebAccountPrefs {
   gemId?: string
   gemName?: string
+  modelId?: string
 }
 
 interface ActiveRun {
@@ -69,11 +74,13 @@ const RPC_TIMEOUT_MS = 25_000
 const STREAM_IDLE_TIMEOUT_MS = 45_000
 const TURN_TIMEOUT_MS = 300_000
 const BOOTSTRAP_TTL_MS = 5 * 60_000
+const MODELS_TTL_MS = 10 * 60_000
 
 const accountPrefs = new Map<string, GeminiWebAccountPrefs>()
 const activeRuns = new Map<string, ActiveRun>()
 const knownAccounts = new Set<string>()
 const bootstrapCache = new Map<string, { bootstrap: GeminiWebBootstrap; fetchedAt: number }>()
+const modelsCache = new Map<string, { models: GeminiWebModelOption[]; fetchedAt: number }>()
 const sessionCursors = new Map<string, GeminiWebTurnCursor>()
 let reqIdCounter = Math.floor(100000 + Math.random() * 800000)
 
@@ -126,7 +133,8 @@ export function setGeminiWebAccountPrefs(accountId: string, patch: Partial<Gemin
   const next: GeminiWebAccountPrefs = {
     ...getGeminiWebAccountPrefs(accountId),
     ...patch,
-    ...(patch.gemId !== undefined && !patch.gemId ? { gemId: undefined, gemName: undefined } : {})
+    ...(patch.gemId !== undefined && !patch.gemId ? { gemId: undefined, gemName: undefined } : {}),
+    ...(patch.modelId !== undefined && !patch.modelId ? { modelId: undefined } : {})
   }
   accountPrefs.set(accountId, next)
   return next
@@ -140,6 +148,7 @@ export function clearGeminiWebAccountState(accountId: string): void {
   cancelGeminiWebRun(accountId)
   accountPrefs.delete(accountId)
   knownAccounts.delete(accountId)
+  modelsCache.delete(accountId)
   for (const key of [...bootstrapCache.keys()]) {
     if (key.startsWith(`${accountId}:`)) bootstrapCache.delete(key)
   }
@@ -309,6 +318,7 @@ async function callGeminiWebRpc(
     payload: unknown
     sourcePath?: string
     gemId?: string
+    extraHeaders?: Record<string, string>
     signal?: AbortSignal
     retryOnAuth?: boolean
   }
@@ -338,6 +348,7 @@ async function callGeminiWebRpc(
       redirect: 'error',
       headers: {
         ...prepared.headers,
+        ...opts.extraHeaders,
         'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'
       },
       body: buildBatchexecuteBody([{ rpcId: opts.rpcId, payload: opts.payload }], bootstrap.atToken),
@@ -444,6 +455,47 @@ export async function probeGeminiWebSession(
 export async function fetchGeminiWebProfile(accountId: string): Promise<GeminiWebUserProfile | null> {
   const { bootstrap } = await fetchGeminiWebBootstrap(accountId)
   return bootstrap.profile
+}
+
+/**
+ * Fetches the account's live selectable Gemini Web models via `otAQ7b` (`GetUserStatus`).
+ * Cached briefly per account so model dropdowns and sends share the latest metadata.
+ */
+export async function fetchGeminiWebModels(
+  accountId: string,
+  opts?: { forceRefresh?: boolean; signal?: AbortSignal }
+): Promise<GeminiWebModelOption[]> {
+  const cached = modelsCache.get(accountId)
+  if (!opts?.forceRefresh && cached && Date.now() - cached.fetchedAt < MODELS_TTL_MS) {
+    return cached.models
+  }
+  const raw = await callGeminiWebRpc(accountId, {
+    rpcId: GEMINI_WEB_RPC_IDS.GET_USER_STATUS,
+    payload: [],
+    extraHeaders: buildGeminiWebUserStatusHeaders(),
+    signal: opts?.signal
+  })
+  const models = parseGeminiWebModels(raw)
+  modelsCache.set(accountId, { models, fetchedAt: Date.now() })
+  return models
+}
+
+async function resolveSelectedGeminiWebModel(
+  accountId: string,
+  requestedModelId?: string,
+  signal?: AbortSignal
+): Promise<GeminiWebModelOption | undefined> {
+  const id = (requestedModelId ?? getGeminiWebAccountPrefs(accountId).modelId)?.trim()
+  if (!id) return undefined
+  const cached = modelsCache.get(accountId)?.models
+  const fromCache = cached?.find((m) => m.id === id)
+  if (fromCache) return fromCache
+  try {
+    const fresh = await fetchGeminiWebModels(accountId, { signal })
+    return fresh.find((m) => m.id === id)
+  } catch {
+    return undefined
+  }
 }
 
 export async function fetchGeminiWebConversations(
@@ -649,6 +701,7 @@ export interface SendGeminiWebMessageParams {
   text: string
   clientMessageId?: string
   gemId?: string
+  modelId?: string
   onEvent: (event: GeminiWebTurnEvent) => void
 }
 
@@ -700,6 +753,9 @@ export async function sendAndStreamGeminiWebMessage(
     controller.signal.throwIfAborted()
     const prepared = await buildRequestHeaders(accountId, authUser)
     if (!prepared) throw new GeminiWebRpcError(401, 'Not signed in to Gemini Web', 'CREDENTIALS_MISSING')
+    const selectedModel = await resolveSelectedGeminiWebModel(accountId, params.modelId, controller.signal)
+    controller.signal.throwIfAborted()
+    const modelHeaders = buildGeminiWebModelHeaders(selectedModel)
 
     const url = buildGeminiWebStreamUrl({
       bootstrap,
@@ -732,6 +788,7 @@ export async function sendAndStreamGeminiWebMessage(
         redirect: 'error',
         headers: {
           ...prepared.headers,
+          ...modelHeaders,
           'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
           Accept: 'text/plain, */*'
         },
