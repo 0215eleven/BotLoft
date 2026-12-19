@@ -188,6 +188,7 @@ struct RootTabView: View {
             .gesture(edgeSwipeBackGesture(onClose: onClose))
             .ignoresSafeArea()
             .accessibilityHidden(true)
+    }
 
     @available(iOS 26.0, *)
     private var nativeLiquidGlassTabView: some View {
