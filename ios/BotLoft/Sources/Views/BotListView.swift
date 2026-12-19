@@ -103,6 +103,10 @@ struct BotListView: View {
                 GeminiWebDirectLoginSheet(store: store) {
                     pendingDirectLoginPlatform = nil
                 }
+            case .dot:
+                DotDirectLoginSheet(store: store) {
+                    pendingDirectLoginPlatform = nil
+                }
             default:
                 EmptyView()
             }

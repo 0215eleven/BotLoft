@@ -56,7 +56,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 
     public var supportsQuickNewSession: Bool {
-        self == .metaMuse || self == .grok || self == .antigravity || self == .geminiWeb
+        self == .metaMuse || self == .grok || self == .antigravity || self == .geminiWeb || self == .dot
     }
 
     public var supportsCollabRooms: Bool {
@@ -64,7 +64,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 
     public var supportsNativeMobileDirect: Bool {
-        self == .hark || self == .geminiWeb
+        self == .hark || self == .geminiWeb || self == .dot
     }
 
     public var defaultHomeUrl: String {

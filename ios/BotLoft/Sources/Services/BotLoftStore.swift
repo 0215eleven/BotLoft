@@ -77,6 +77,29 @@ public final class BotLoftStore {
     public var geminiWebConversations: [GeminiWebConversationSummary] = []
     public var geminiWebConversationsLoading = false
 
+    // MARK: - Direct ChatGPT Dot State (Mobile Direct Mode)
+    public var dotDirectCredentials: DotDirectCredentials?
+    public var preferDirectDot: Bool {
+        didSet {
+            UserDefaults.standard.set(preferDirectDot, forKey: DotDirectAuth.preferDirectDefaultsKey)
+        }
+    }
+    public var dotDirectAuthExpired = false
+    public var dotDirectStatusError: String?
+    public var dotDirectHistoryLoadingBotId: String?
+    public var dotProfiles: [DotDirectProfile] = []
+    public var dotProfilesLoading = false
+    public var dotModels: [DotDirectModelOption] = []
+    public var dotModelsLoading = false
+    /// Empty string = Dot Room mode (Calpico); non-empty = Codex App-Server native model id (e.g. `gpt-6-astra`).
+    public var selectedDotModelId: String {
+        didSet {
+            UserDefaults.standard.set(selectedDotModelId, forKey: DotDirectAuth.selectedModelIdDefaultsKey)
+        }
+    }
+    /// Active native threadId per bot when using Codex App-Server model mode.
+    public var dotNativeThreadByBotId: [String: String] = [:]
+
     // MARK: - Locally Hidden Bots (Desktop-synced & Native Direct only)
     public static let hiddenBotIdsDefaultsKey = "botloft.hiddenBotIds"
     public private(set) var hiddenBotIds: Set<String> = []
@@ -94,6 +117,9 @@ public final class BotLoftStore {
     private var pendingDirectHarkProjects: [String: [HarkPendingProject]] = [:]
     private var geminiWebDirectTasks: [String: Task<Void, Never>] = [:]
     private var geminiWebDirectGeneration: [String: UInt64] = [:]
+    private var dotDirectTasks: [String: Task<Void, Never>] = [:]
+    private var dotDirectGeneration: [String: UInt64] = [:]
+    private var dotDirectActiveDotIdByBotId: [String: String] = [:]
 
     private static var cacheUrl: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -109,6 +135,9 @@ public final class BotLoftStore {
         self.geminiWebDirectCredentials = KeychainStore.loadGeminiWebDirectCredentials()
         self.preferDirectGeminiWeb = UserDefaults.standard.bool(forKey: GeminiWebDirectAuth.preferDirectDefaultsKey)
         self.selectedGeminiWebModelId = UserDefaults.standard.string(forKey: GeminiWebDirectAuth.selectedModelIdDefaultsKey) ?? ""
+        self.dotDirectCredentials = KeychainStore.loadDotDirectCredentials()
+        self.preferDirectDot = UserDefaults.standard.bool(forKey: DotDirectAuth.preferDirectDefaultsKey)
+        self.selectedDotModelId = UserDefaults.standard.string(forKey: DotDirectAuth.selectedModelIdDefaultsKey) ?? ""
         let savedHidden = UserDefaults.standard.stringArray(forKey: Self.hiddenBotIdsDefaultsKey) ?? []
         self.hiddenBotIds = Set(savedHidden)
         loadCacheFromDisk()
@@ -198,6 +227,21 @@ public final class BotLoftStore {
         return geminiWebModels.first { $0.id == selectedGeminiWebModelId }
     }
 
+    public var isDotDirectSignedIn: Bool {
+        guard let creds = dotDirectCredentials, creds.hasAccessToken else { return false }
+        return !dotDirectAuthExpired && !creds.isAccessTokenExpired()
+    }
+
+    public func isDotDirectActive(for bot: SyncedBot) -> Bool {
+        guard bot.platformId == .dot, !bot.isStandaloneWeb else { return false }
+        return preferDirectDot || !connectionState.isBridgeConnected
+    }
+
+    public var selectedDotModel: DotDirectModelOption? {
+        guard !selectedDotModelId.isEmpty else { return nil }
+        return dotModels.first { $0.id == selectedDotModelId }
+    }
+
     public func status(for bot: SyncedBot) -> ConnectionStatus {
         if bot.isStandaloneWeb { return .online }
         if isHarkDirectActive(for: bot) {
@@ -205,6 +249,9 @@ public final class BotLoftStore {
         }
         if isGeminiWebDirectActive(for: bot) {
             return isGeminiWebDirectSignedIn ? .online : .offline
+        }
+        if isDotDirectActive(for: bot) {
+            return isDotDirectSignedIn ? .online : .offline
         }
         // The snapshot's account status is the desktop's last report; while the bridge to that
         // computer is down it is stale, so don't show a green "online" dot next to "Offline".
@@ -216,13 +263,14 @@ public final class BotLoftStore {
     }
 
     public var hasStandaloneBots: Bool {
-        snapshot.bots.contains(where: \.isStandaloneWeb) || isHarkDirectSignedIn || isGeminiWebDirectSignedIn
+        snapshot.bots.contains(where: \.isStandaloneWeb) || isHarkDirectSignedIn || isGeminiWebDirectSignedIn || isDotDirectSignedIn
     }
 
     public func canSend(to bot: SyncedBot) -> Bool {
         if bot.isStandaloneWeb { return true }
         if isHarkDirectActive(for: bot) { return isHarkDirectSignedIn }
         if isGeminiWebDirectActive(for: bot) { return isGeminiWebDirectSignedIn }
+        if isDotDirectActive(for: bot) { return isDotDirectSignedIn }
         return connectionState.isBridgeConnected
     }
 
@@ -247,6 +295,15 @@ public final class BotLoftStore {
                 return String(localized: "GeminiWeb.Direct.SessionExpired", defaultValue: "Your Gemini Web sign-in expired. Please sign in again.")
             }
             return String(localized: "GeminiWeb.Direct.NotSignedIn", defaultValue: "Sign in to Gemini Web to chat directly from this iPhone.")
+        }
+        if isDotDirectActive(for: bot) {
+            if isDotDirectSignedIn {
+                return String(localized: "Dot.Direct.TransportSummary", defaultValue: "Direct from this iPhone · ChatGPT Dot")
+            }
+            if dotDirectAuthExpired {
+                return String(localized: "Dot.Direct.SessionExpired", defaultValue: "Your ChatGPT Dot sign-in expired. Please sign in again.")
+            }
+            return String(localized: "Dot.Direct.NotSignedIn", defaultValue: "Sign in to ChatGPT Dot to chat directly from this iPhone.")
         }
         if case .connected(let hostName, _) = connectionState {
             if pairedDesktop?.isRelayActive == true {
@@ -358,6 +415,7 @@ public final class BotLoftStore {
         unpairDesktop()
         signOutHarkDirect()
         signOutGeminiWebDirect()
+        signOutDotDirect()
         KeychainStore.clearLegacyDirectHermesCredentials()
         cacheSaveTask?.cancel()
         cacheSaveTask = nil
@@ -543,6 +601,7 @@ public final class BotLoftStore {
             let needsLogin: Bool = switch targetPlatform {
             case .hark: !isHarkDirectSignedIn
             case .geminiWeb: !isGeminiWebDirectSignedIn
+            case .dot: !isDotDirectSignedIn
             default: false
             }
             return (existingNative, needsLogin)
@@ -558,6 +617,9 @@ public final class BotLoftStore {
             case .geminiWeb:
                 acc.handle = geminiWebDirectCredentials?.email ?? "gemini.google.com"
                 acc.status = isGeminiWebDirectSignedIn ? .online : .offline
+            case .dot:
+                acc.handle = dotDirectCredentials?.email ?? "chatgpt.com/dots"
+                acc.status = isDotDirectSignedIn ? .online : .offline
             default:
                 break
             }
@@ -568,6 +630,7 @@ public final class BotLoftStore {
         let needsLogin: Bool = switch targetPlatform {
         case .hark: !isHarkDirectSignedIn
         case .geminiWeb: !isGeminiWebDirectSignedIn
+        case .dot: !isDotDirectSignedIn
         default: false
         }
         return (converted, needsLogin)
@@ -614,6 +677,10 @@ public final class BotLoftStore {
         }
         if isGeminiWebDirectActive(for: bot) {
             await sendDirectGeminiWebMessage(to: bot, text: trimmed, attachments: attachments, optimisticUserMsg: userMsg)
+            return
+        }
+        if isDotDirectActive(for: bot) {
+            await sendDirectDotMessage(to: bot, text: trimmed, attachments: attachments, optimisticUserMsg: userMsg)
             return
         }
         if let desktop = pairedDesktop, connectionState.isBridgeConnected {
@@ -663,6 +730,13 @@ public final class BotLoftStore {
         return next
     }
 
+    @discardableResult
+    private func bumpDotDirectGeneration(for botId: String) -> UInt64 {
+        let next = (dotDirectGeneration[botId] ?? 0) &+ 1
+        dotDirectGeneration[botId] = next
+        return next
+    }
+
     public func stopGeneration(for bot: SyncedBot) {
         bumpHarkDirectGeneration(for: bot.id)
         harkDirectWatchTokens.removeValue(forKey: bot.id)
@@ -673,9 +747,18 @@ public final class BotLoftStore {
         if let gwTask = geminiWebDirectTasks.removeValue(forKey: bot.id) {
             gwTask.cancel()
         }
+        bumpDotDirectGeneration(for: bot.id)
+        if let dotTask = dotDirectTasks.removeValue(forKey: bot.id) {
+            dotTask.cancel()
+            if selectedDotModelId.isEmpty,
+               let creds = dotDirectCredentials,
+               let dotId = dotDirectActiveDotIdByBotId[bot.id] ?? dotProfiles.first(where: { $0.messagingRoomId == bot.activeSessionId })?.id {
+                Task { await DotDirectClient.shared.cancelRoomTurn(credentials: creds, dotId: dotId) }
+            }
+        }
         pendingDeltas.removeValue(forKey: bot.id)
         typingByBotId[bot.id] = false
-        if !isHarkDirectActive(for: bot) && !isGeminiWebDirectActive(for: bot),
+        if !isHarkDirectActive(for: bot) && !isGeminiWebDirectActive(for: bot) && !isDotDirectActive(for: bot),
            let desktop = pairedDesktop, connectionState.isBridgeConnected {
             Task { await bridge.stopGeneration(desktop: desktop, botId: bot.id) }
         }
@@ -684,6 +767,10 @@ public final class BotLoftStore {
     public func startNewSession(for bot: SyncedBot) {
         if isGeminiWebDirectActive(for: bot) {
             startNewGeminiWebConversation(for: bot)
+            return
+        }
+        if isDotDirectActive(for: bot) {
+            Task { await startNewDotConversation(for: bot) }
             return
         }
         if !isHarkDirectActive(for: bot), let desktop = pairedDesktop, connectionState.isBridgeConnected {
@@ -1576,6 +1663,504 @@ public final class BotLoftStore {
         geminiWebDirectTasks[botId] = task
     }
 
+    // MARK: - Direct ChatGPT Dot (Mobile Direct Native Chat)
+
+    public static let localDirectDotBotId = "bot_ios_dot_direct"
+
+    public func completeDotDirectLogin(_ credentials: DotDirectCredentials) {
+        dotDirectCredentials = credentials
+        dotDirectAuthExpired = false
+        dotDirectStatusError = nil
+        KeychainStore.saveDotDirectCredentials(credentials)
+        ensureNativeDotBotIfNeeded(credentials: credentials)
+        Task {
+            await refreshDotProfiles()
+            await refreshDotModels(force: true)
+        }
+    }
+
+    public func signOutDotDirect() {
+        for (_, task) in dotDirectTasks {
+            task.cancel()
+        }
+        let allBotIds = Set(snapshot.bots.map(\.id)).union(dotDirectGeneration.keys)
+        for botId in allBotIds {
+            bumpDotDirectGeneration(for: botId)
+        }
+        dotDirectTasks.removeAll()
+        dotDirectActiveDotIdByBotId.removeAll()
+        dotNativeThreadByBotId.removeAll()
+        dotDirectCredentials = nil
+        dotDirectAuthExpired = false
+        dotDirectStatusError = nil
+        dotProfiles = []
+        dotModels = []
+        KeychainStore.clearDotDirectCredentials()
+        Task { await DotDirectClient.shared.clearCaches() }
+        for bot in snapshot.bots where bot.platformId == .dot && !bot.isStandaloneWeb {
+            typingByBotId[bot.id] = false
+        }
+    }
+
+    private func ensureNativeDotBotIfNeeded(credentials: DotDirectCredentials) {
+        if let existingIdx = snapshot.bots.firstIndex(where: { $0.platformId == .dot && !$0.isStandaloneWeb }) {
+            let accId = snapshot.bots[existingIdx].activeAccountId
+            if var acc = snapshot.accounts[accId] {
+                acc.displayName = credentials.displayName ?? acc.displayName
+                acc.handle = credentials.email ?? acc.handle
+                acc.status = .online
+                snapshot.accounts[accId] = acc
+            }
+            unhideBot(botId: snapshot.bots[existingIdx].id)
+            saveCacheToDisk()
+            return
+        }
+        let accountId = "acc_ios_dot_direct"
+        let groupId: String
+        if let firstGroup = snapshot.groups.first {
+            groupId = firstGroup.id
+        } else {
+            groupId = SyncedGroup.standaloneDefault.id
+            snapshot.groups.append(.standaloneDefault)
+        }
+        snapshot.accounts[accountId] = SyncedAccount(
+            id: accountId,
+            platformId: .dot,
+            displayName: credentials.displayName ?? "ChatGPT Dot",
+            handle: credentials.email ?? "chatgpt.com/dots",
+            status: .online
+        )
+        let bot = SyncedBot(
+            id: Self.localDirectDotBotId,
+            platformId: .dot,
+            name: "ChatGPT Dot",
+            groupId: groupId,
+            activeAccountId: accountId
+        )
+        snapshot.bots.insert(bot, at: 0)
+        if snapshot.messages[bot.id] == nil {
+            snapshot.messages[bot.id] = []
+        }
+        saveCacheToDisk()
+    }
+
+    public func refreshDotModels(force: Bool = false) async {
+        guard let credentials = dotDirectCredentials, isDotDirectSignedIn else { return }
+        if dotModelsLoading && !force { return }
+        dotModelsLoading = true
+        defer { dotModelsLoading = false }
+        do {
+            let fetched = try await DotDirectClient.shared.listModels(credentials: credentials, forceRefresh: force)
+            dotModels = fetched
+            if !selectedDotModelId.isEmpty && !fetched.isEmpty && !fetched.contains(where: { $0.id == selectedDotModelId }) {
+                selectedDotModelId = ""
+            }
+        } catch let err as DotDirectError where err.isAuthFailure {
+            dotDirectAuthExpired = true
+            dotDirectStatusError = err.localizedDescription
+        } catch is CancellationError {
+            return
+        } catch {
+            // Keep cached models on transient WS errors.
+        }
+    }
+
+    public func selectDotModel(id: String) {
+        selectedDotModelId = id
+    }
+
+    public func refreshDotProfiles() async {
+        guard let credentials = dotDirectCredentials, isDotDirectSignedIn else { return }
+        dotProfilesLoading = true
+        defer { dotProfilesLoading = false }
+        do {
+            let list = try await DotDirectClient.shared.listProfiles(credentials: credentials)
+            dotProfiles = list
+            dotDirectStatusError = nil
+            if let primary = list.first(where: \.isPrimary) ?? list.first {
+                for idx in snapshot.bots.indices where snapshot.bots[idx].platformId == .dot && !snapshot.bots[idx].isStandaloneWeb {
+                    if snapshot.bots[idx].activeSessionId == nil || snapshot.bots[idx].activeSessionId?.isEmpty == true {
+                        snapshot.bots[idx].activeSessionId = primary.messagingRoomId
+                    }
+                    if dotDirectActiveDotIdByBotId[snapshot.bots[idx].id] == nil {
+                        dotDirectActiveDotIdByBotId[snapshot.bots[idx].id] = primary.id
+                    }
+                }
+            }
+        } catch let err as DotDirectError where err.isAuthFailure {
+            dotDirectAuthExpired = true
+            dotDirectStatusError = err.localizedDescription
+        } catch is CancellationError {
+            return
+        } catch {
+            dotDirectStatusError = error.localizedDescription
+        }
+    }
+
+    public func switchDotProfile(for bot: SyncedBot, profile: DotDirectProfile) {
+        guard isDotDirectActive(for: bot) else { return }
+        bumpDotDirectGeneration(for: bot.id)
+        dotDirectTasks.removeValue(forKey: bot.id)?.cancel()
+        typingByBotId[bot.id] = false
+        dotDirectActiveDotIdByBotId[bot.id] = profile.id
+        dotNativeThreadByBotId[bot.id] = profile.activeRootThreadId.isEmpty ? nil : profile.activeRootThreadId
+        if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
+            snapshot.bots[idx].activeSessionId = profile.messagingRoomId
+        }
+        snapshot.messages[bot.id] = []
+        scheduleCacheSave()
+        let updatedBot = snapshot.bots.first(where: { $0.id == bot.id }) ?? bot
+        Task {
+            await refreshDotDirectHistory(for: updatedBot, force: true)
+        }
+    }
+
+    public func startNewDotConversation(for bot: SyncedBot) async {
+        guard isDotDirectActive(for: bot) else { return }
+        bumpDotDirectGeneration(for: bot.id)
+        dotDirectTasks.removeValue(forKey: bot.id)?.cancel()
+        typingByBotId[bot.id] = false
+
+        if !selectedDotModelId.isEmpty {
+            dotNativeThreadByBotId.removeValue(forKey: bot.id)
+            snapshot.messages[bot.id] = []
+            scheduleCacheSave()
+            return
+        }
+
+        guard let credentials = dotDirectCredentials, isDotDirectSignedIn else { return }
+        do {
+            let created = try await DotDirectClient.shared.createProfile(
+                credentials: credentials,
+                displayName: "Dot",
+                hasExisting: !dotProfiles.isEmpty
+            )
+            dotProfiles.insert(created, at: 0)
+            dotDirectActiveDotIdByBotId[bot.id] = created.id
+            if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
+                snapshot.bots[idx].activeSessionId = created.messagingRoomId
+            }
+            snapshot.messages[bot.id] = []
+            dotDirectStatusError = nil
+            scheduleCacheSave()
+        } catch let err as DotDirectError where err.isAuthFailure {
+            dotDirectAuthExpired = true
+            dotDirectStatusError = err.localizedDescription
+        } catch {
+            dotDirectStatusError = error.localizedDescription
+        }
+    }
+
+    public func refreshDotDirectHistory(for bot: SyncedBot, force: Bool = false) async {
+        guard isDotDirectActive(for: bot),
+              let credentials = dotDirectCredentials,
+              isDotDirectSignedIn else { return }
+        if !force && dotDirectTasks[bot.id] != nil { return }
+
+        let gen = dotDirectGeneration[bot.id] ?? 0
+        dotDirectHistoryLoadingBotId = bot.id
+        defer {
+            if dotDirectHistoryLoadingBotId == bot.id {
+                dotDirectHistoryLoadingBotId = nil
+            }
+        }
+
+        do {
+            if !selectedDotModelId.isEmpty,
+               let threadId = dotNativeThreadByBotId[bot.id], !threadId.isEmpty {
+                let nativeMsgs = try await DotDirectClient.shared.readNativeThread(
+                    credentials: credentials,
+                    threadId: threadId,
+                    botId: bot.id,
+                    accountId: bot.activeAccountId
+                )
+                guard (dotDirectGeneration[bot.id] ?? 0) == gen else { return }
+                if !nativeMsgs.isEmpty {
+                    snapshot.messages[bot.id] = nativeMsgs
+                    scheduleCacheSave()
+                }
+                dotDirectStatusError = nil
+                return
+            }
+
+            var roomId = snapshot.bots.first(where: { $0.id == bot.id })?.activeSessionId ?? bot.activeSessionId ?? ""
+            if roomId.isEmpty {
+                let profiles = try await DotDirectClient.shared.listProfiles(credentials: credentials)
+                guard (dotDirectGeneration[bot.id] ?? 0) == gen else { return }
+                dotProfiles = profiles
+                if let primary = profiles.first(where: \.isPrimary) ?? profiles.first {
+                    roomId = primary.messagingRoomId
+                    dotDirectActiveDotIdByBotId[bot.id] = primary.id
+                    if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
+                        snapshot.bots[idx].activeSessionId = roomId
+                    }
+                }
+            }
+            guard !roomId.isEmpty else { return }
+
+            let roomMessages = try await DotDirectClient.shared.listRoomMessages(
+                credentials: credentials,
+                roomId: roomId,
+                limit: 32
+            )
+            guard (dotDirectGeneration[bot.id] ?? 0) == gen else { return }
+            var mapped = DotDirectProtocol.toSyncedMessages(
+                roomMessages: roomMessages,
+                botId: bot.id,
+                accountId: bot.activeAccountId
+            )
+            for idx in mapped.indices {
+                if let media = mapped[idx].media, !media.isEmpty {
+                    let resolved = await DotDirectClient.shared.resolveMediaParts(
+                        credentials: credentials,
+                        parts: media
+                    )
+                    mapped[idx].media = resolved
+                }
+            }
+            guard (dotDirectGeneration[bot.id] ?? 0) == gen else { return }
+            if !mapped.isEmpty {
+                snapshot.messages[bot.id] = mapped
+                if let lastTs = mapped.last?.createdAt,
+                   let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
+                    snapshot.bots[idx].lastActivityAt = max(snapshot.bots[idx].lastActivityAt, lastTs)
+                }
+                scheduleCacheSave()
+            }
+            dotDirectStatusError = nil
+        } catch let err as DotDirectError where err.isAuthFailure {
+            dotDirectAuthExpired = true
+            dotDirectStatusError = err.localizedDescription
+        } catch is CancellationError {
+            return
+        } catch {
+            dotDirectStatusError = error.localizedDescription
+        }
+    }
+
+    private func sendDirectDotMessage(
+        to bot: SyncedBot,
+        text: String,
+        attachments: [MobileOutboundAttachment],
+        optimisticUserMsg: SyncedMessage
+    ) async {
+        guard let credentials = dotDirectCredentials, isDotDirectSignedIn else {
+            appendOrUpdateMessage(botId: bot.id, message: optimisticUserMsg)
+            markMessageDelivery(
+                botId: bot.id,
+                messageId: optimisticUserMsg.id,
+                delivery: "failed",
+                error: String(localized: "Dot.Direct.NotSignedIn", defaultValue: "Sign in to ChatGPT Dot to chat directly from this iPhone.")
+            )
+            return
+        }
+
+        let generation = bumpDotDirectGeneration(for: bot.id)
+        dotDirectTasks.removeValue(forKey: bot.id)?.cancel()
+
+        var sentUserMsg = optimisticUserMsg
+        sentUserMsg.delivery = "accepted"
+        appendOrUpdateMessage(botId: bot.id, message: sentUserMsg)
+
+        let replyId = "dot_reply_\(UUID().uuidString.prefix(12))"
+        let placeholderReply = SyncedMessage(
+            id: replyId,
+            botId: bot.id,
+            accountId: bot.activeAccountId,
+            role: "bot",
+            text: "",
+            createdAt: Date().timeIntervalSince1970 * 1000,
+            tools: [
+                SyncedToolCall(id: "\(replyId)_thinking", name: "Thinking", status: "running", summary: nil)
+            ]
+        )
+        appendOrUpdateMessage(botId: bot.id, message: placeholderReply)
+        typingByBotId[bot.id] = true
+        dotDirectStatusError = nil
+
+        let chosenModelId = selectedDotModelId
+        let botId = bot.id
+        let accountId = bot.activeAccountId
+
+        let task = Task { [weak self] in
+            guard let self else { return }
+            do {
+                if !chosenModelId.isEmpty {
+                    // Codex App-Server WS Native Model streaming mode
+                    let existingThread = self.dotNativeThreadByBotId[botId]
+                    let finalUpdate = try await DotDirectClient.shared.streamNativeTurn(
+                        credentials: credentials,
+                        text: text,
+                        threadId: existingThread,
+                        model: chosenModelId,
+                        effort: "medium"
+                    ) { [weak self] partial in
+                        await MainActor.run {
+                            guard let self, (self.dotDirectGeneration[botId] ?? 0) == generation else { return }
+                            let msg = SyncedMessage(
+                                id: replyId,
+                                botId: botId,
+                                accountId: accountId,
+                                role: "bot",
+                                text: partial.text,
+                                createdAt: placeholderReply.createdAt,
+                                tools: partial.tools.isEmpty ? nil : partial.tools
+                            )
+                            self.appendOrUpdateMessage(botId: botId, message: msg)
+                        }
+                    }
+
+                    guard (self.dotDirectGeneration[botId] ?? 0) == generation else { return }
+                    self.dotNativeThreadByBotId[botId] = finalUpdate.threadId
+                    self.markMessageDelivery(botId: botId, messageId: optimisticUserMsg.id, delivery: "sent", error: nil)
+                    let finalMsg = SyncedMessage(
+                        id: finalUpdate.messageId.isEmpty ? replyId : finalUpdate.messageId,
+                        botId: botId,
+                        accountId: accountId,
+                        role: "bot",
+                        text: finalUpdate.text,
+                        createdAt: Date().timeIntervalSince1970 * 1000,
+                        tools: finalUpdate.tools.isEmpty ? nil : finalUpdate.tools
+                    )
+                    if finalMsg.id != replyId {
+                        self.snapshot.messages[botId]?.removeAll { $0.id == replyId }
+                    }
+                    self.appendOrUpdateMessage(botId: botId, message: finalMsg)
+                    if let idx = self.snapshot.bots.firstIndex(where: { $0.id == botId }) {
+                        self.snapshot.bots[idx].lastActivityAt = Date().timeIntervalSince1970 * 1000
+                    }
+                    self.typingByBotId[botId] = false
+                    self.dotDirectTasks.removeValue(forKey: botId)
+                    self.scheduleCacheSave()
+                    return
+                }
+
+                // Calpico Dot Room mode (Orbit profile + SSE + poll reconcile)
+                var targetRoomId = self.snapshot.bots.first(where: { $0.id == botId })?.activeSessionId ?? ""
+                var targetDotId = self.dotDirectActiveDotIdByBotId[botId] ?? ""
+                if targetRoomId.isEmpty || targetDotId.isEmpty {
+                    let profiles = try await DotDirectClient.shared.listProfiles(credentials: credentials)
+                    guard (self.dotDirectGeneration[botId] ?? 0) == generation else { return }
+                    self.dotProfiles = profiles
+                    let chosen: DotDirectProfile
+                    if let matched = profiles.first(where: { $0.messagingRoomId == targetRoomId })
+                        ?? profiles.first(where: \.isPrimary)
+                        ?? profiles.first {
+                        chosen = matched
+                    } else {
+                        chosen = try await DotDirectClient.shared.createProfile(
+                            credentials: credentials,
+                            displayName: "Dot",
+                            hasExisting: false
+                        )
+                        self.dotProfiles = [chosen]
+                    }
+                    targetRoomId = chosen.messagingRoomId
+                    targetDotId = chosen.id
+                    self.dotDirectActiveDotIdByBotId[botId] = chosen.id
+                    if let idx = self.snapshot.bots.firstIndex(where: { $0.id == botId }) {
+                        self.snapshot.bots[idx].activeSessionId = chosen.messagingRoomId
+                    }
+                }
+
+                let finalReplies = try await DotDirectClient.shared.sendAndWatchRoomReply(
+                    credentials: credentials,
+                    dotId: targetDotId,
+                    roomId: targetRoomId,
+                    text: text,
+                    attachments: attachments,
+                    onReply: { [weak self] replies in
+                        await MainActor.run {
+                            guard let self, (self.dotDirectGeneration[botId] ?? 0) == generation else { return }
+                            self.snapshot.messages[botId]?.removeAll { $0.id == replyId }
+                            let mapped = DotDirectProtocol.toSyncedMessages(
+                                roomMessages: replies,
+                                botId: botId,
+                                accountId: accountId
+                            )
+                            for m in mapped {
+                                self.appendOrUpdateMessage(botId: botId, message: m)
+                            }
+                        }
+                    },
+                    onActivity: { [weak self] label in
+                        await MainActor.run {
+                            guard let self, (self.dotDirectGeneration[botId] ?? 0) == generation else { return }
+                            if let label, !label.isEmpty,
+                               let idx = self.snapshot.messages[botId]?.firstIndex(where: { $0.id == replyId }) {
+                                self.snapshot.messages[botId]?[idx].tools = [
+                                    SyncedToolCall(id: "\(replyId)_thinking", name: "Thinking", status: "running", summary: label)
+                                ]
+                            }
+                        }
+                    }
+                )
+
+                guard (self.dotDirectGeneration[botId] ?? 0) == generation else { return }
+                self.markMessageDelivery(botId: botId, messageId: optimisticUserMsg.id, delivery: "sent", error: nil)
+                self.snapshot.messages[botId]?.removeAll { $0.id == replyId }
+                var mappedFinal = DotDirectProtocol.toSyncedMessages(
+                    roomMessages: finalReplies,
+                    botId: botId,
+                    accountId: accountId
+                )
+                for idx in mappedFinal.indices {
+                    if let media = mappedFinal[idx].media, !media.isEmpty {
+                        mappedFinal[idx].media = await DotDirectClient.shared.resolveMediaParts(
+                            credentials: credentials,
+                            parts: media
+                        )
+                    }
+                }
+                guard (self.dotDirectGeneration[botId] ?? 0) == generation else { return }
+                for m in mappedFinal {
+                    self.appendOrUpdateMessage(botId: botId, message: m)
+                }
+                if let idx = self.snapshot.bots.firstIndex(where: { $0.id == botId }) {
+                    self.snapshot.bots[idx].lastActivityAt = Date().timeIntervalSince1970 * 1000
+                }
+                self.typingByBotId[botId] = false
+                self.dotDirectTasks.removeValue(forKey: botId)
+                self.scheduleCacheSave()
+                if let currentBot = self.snapshot.bots.first(where: { $0.id == botId }) {
+                    await self.refreshDotDirectHistory(for: currentBot, force: true)
+                }
+            } catch let err as DotDirectError where err.isAuthFailure {
+                guard (self.dotDirectGeneration[botId] ?? 0) == generation else { return }
+                self.dotDirectAuthExpired = true
+                self.dotDirectStatusError = err.localizedDescription
+                self.typingByBotId[botId] = false
+                self.dotDirectTasks.removeValue(forKey: botId)
+                self.snapshot.messages[botId]?.removeAll { $0.id == replyId && $0.text.isEmpty }
+                self.markMessageDelivery(botId: botId, messageId: optimisticUserMsg.id, delivery: "failed", error: err.localizedDescription)
+            } catch is CancellationError {
+                self.typingByBotId[botId] = false
+                self.dotDirectTasks.removeValue(forKey: botId)
+            } catch let err as DotDirectError {
+                guard (self.dotDirectGeneration[botId] ?? 0) == generation else { return }
+                self.typingByBotId[botId] = false
+                self.dotDirectTasks.removeValue(forKey: botId)
+                if case .cancelled = err {
+                    return
+                }
+                self.dotDirectStatusError = err.localizedDescription
+                self.snapshot.messages[botId]?.removeAll { $0.id == replyId && $0.text.isEmpty }
+                self.markMessageDelivery(botId: botId, messageId: optimisticUserMsg.id, delivery: "failed", error: err.localizedDescription)
+                if let currentBot = self.snapshot.bots.first(where: { $0.id == botId }) {
+                    await self.refreshDotDirectHistory(for: currentBot, force: true)
+                }
+            } catch {
+                guard (self.dotDirectGeneration[botId] ?? 0) == generation else { return }
+                self.dotDirectStatusError = error.localizedDescription
+                self.typingByBotId[botId] = false
+                self.dotDirectTasks.removeValue(forKey: botId)
+                self.snapshot.messages[botId]?.removeAll { $0.id == replyId && $0.text.isEmpty }
+                self.markMessageDelivery(botId: botId, messageId: optimisticUserMsg.id, delivery: "failed", error: error.localizedDescription)
+            }
+        }
+        dotDirectTasks[botId] = task
+    }
+
     public var canSendToRooms: Bool {
         connectionState.isBridgeConnected
     }
@@ -1910,11 +2495,15 @@ public final class BotLoftStore {
     private func applySnapshot(_ incoming: WorkspaceSnapshot) {
         let incomingHasDesktopHark = incoming.bots.contains { $0.platformId == .hark && !$0.isStandaloneWeb }
         let incomingHasDesktopGeminiWeb = incoming.bots.contains { $0.platformId == .geminiWeb && !$0.isStandaloneWeb }
+        let incomingHasDesktopDot = incoming.bots.contains { $0.platformId == .dot && !$0.isStandaloneWeb }
         let localOnlyBots = snapshot.bots.filter { bot in
             if bot.id == Self.localDirectHarkBotId && incomingHasDesktopHark {
                 return false
             }
             if bot.id == Self.localDirectGeminiWebBotId && incomingHasDesktopGeminiWeb {
+                return false
+            }
+            if bot.id == Self.localDirectDotBotId && incomingHasDesktopDot {
                 return false
             }
             return (bot.isStandaloneWeb || bot.id.hasPrefix("bot_ios_")) &&
@@ -1933,6 +2522,13 @@ public final class BotLoftStore {
         if preferDirectGeminiWeb {
             for bot in merged.bots where bot.platformId == .geminiWeb && !bot.isStandaloneWeb {
                 if geminiWebDirectTasks[bot.id] != nil, let localMsgs = snapshot.messages[bot.id] {
+                    merged.messages[bot.id] = localMsgs
+                }
+            }
+        }
+        if preferDirectDot {
+            for bot in merged.bots where bot.platformId == .dot && !bot.isStandaloneWeb {
+                if dotDirectTasks[bot.id] != nil, let localMsgs = snapshot.messages[bot.id] {
                     merged.messages[bot.id] = localMsgs
                 }
             }
