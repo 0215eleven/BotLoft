@@ -131,55 +131,48 @@ enum ArkTheme {
 /// A neutral canvas with three large, very soft radial glows in the current color theme,
 /// fading out toward the bottom so long reading surfaces stay calm and high-contrast.
 struct ArkBackdrop: View {
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let palette = ThemeStore.shared.palette
         let dark = colorScheme == .dark
-        Group {
-            if contrast == .increased {
-                ArkTheme.canvas
-            } else {
-                GeometryReader { geo in
+        GeometryReader { geo in
                     let w = max(geo.size.width, 1)
                     let h = max(geo.size.height, 1)
                     ZStack {
                         ArkTheme.canvas
                         RadialGradient(
-                            colors: [palette.glow(0, dark: dark).opacity(dark ? 0.95 : 1), palette.glow(0, dark: dark).opacity(0)],
+                            colors: [palette.glow(0, dark: dark).opacity(dark ? 1.0 : 1), palette.glow(0, dark: dark).opacity(0)],
                             center: UnitPoint(x: 0.08, y: 0.0),
                             startRadius: 0,
                             endRadius: w * 0.95
                         )
                         RadialGradient(
-                            colors: [palette.glow(1, dark: dark).opacity(dark ? 0.85 : 0.95), palette.glow(1, dark: dark).opacity(0)],
+                            colors: [palette.glow(1, dark: dark).opacity(dark ? 0.95 : 0.98), palette.glow(1, dark: dark).opacity(0)],
                             center: UnitPoint(x: 0.98, y: 0.10),
                             startRadius: 0,
                             endRadius: w * 0.85
                         )
                         RadialGradient(
-                            colors: [palette.glow(2, dark: dark).opacity(dark ? 0.55 : 0.75), palette.glow(2, dark: dark).opacity(0)],
+                            colors: [palette.glow(2, dark: dark).opacity(dark ? 0.72 : 0.80), palette.glow(2, dark: dark).opacity(0)],
                             center: UnitPoint(x: 0.30, y: 0.62),
                             startRadius: 0,
                             endRadius: max(w, h) * 0.55
                         )
-                        // Calm the lower reading area back toward the neutral canvas.
+                        // Keep the theme visible through the reading area.
                         LinearGradient(
                             stops: [
                                 .init(color: ArkTheme.canvas.opacity(0), location: 0.0),
                                 .init(color: ArkTheme.canvas.opacity(0), location: 0.45),
-                                .init(color: ArkTheme.canvas.opacity(dark ? 0.70 : 0.55), location: 1.0)
+                                .init(color: ArkTheme.canvas.opacity(dark ? 0.30 : 0.35), location: 1.0)
                             ],
                             startPoint: .top,
                             endPoint: .bottom
                         )
                     }
                     .frame(width: w, height: h)
-                }
-                .drawingGroup()
-            }
         }
+        .drawingGroup()
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
