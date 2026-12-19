@@ -35,7 +35,7 @@ import { applyAllStoredProxies } from './muse/accountProxy'
 import { closeAllLocalProxyBridges } from './localProxyBridge'
 import { hardenVaultFilePermissions, registerVaultIpc } from './securityVault'
 import { getAppWindowIcon } from './appIcon'
-import { resolveUserDataDir } from './portableDataDir'
+import { resolveCompatibleProfilePath, resolveUserDataDir } from './portableDataDir'
 
 try {
   app.commandLine?.appendSwitch?.('disable-blink-features', 'AutomationControlled')
@@ -116,12 +116,13 @@ const userDataResolution = resolveUserDataDir({
   execPath: process.execPath,
   exePath: app.getPath('exe'),
   appDataPath: app.getPath('appData'),
-  defaultUserDataPath: app.getPath('userData')
+  defaultUserDataPath: resolveCompatibleProfilePath(app.getPath('appData'), app.isPackaged)
 })
 if (userDataResolution.warning) {
   console.warn(userDataResolution.warning)
 }
 app.setPath('userData', userDataResolution.dir)
+app.setName('BoxLoft')
 
 // Two instances share userData and race on every JSON store and on
 // Chromium's profile; hand the second launch over to the first.
@@ -165,7 +166,7 @@ function createMainWindow(): BrowserWindow {
     minWidth: 1080,
     minHeight: 620,
     show: false,
-    title: 'BotArk',
+    title: 'BoxLoft',
     backgroundColor: '#f7f7f8',
     autoHideMenuBar: true,
     ...(windowIcon ? { icon: windowIcon } : {}),

@@ -1,8 +1,10 @@
 <div align="center">
 
-<img src="../assets/logo.png" alt="BotArk" width="108" />
+<img src="../assets/logo.png" alt="BoxLoft" width="108" />
 
-# BotArk
+# BoxLoft
+
+基于 MIT 许可的开源项目 [BotArk](https://github.com/qybaihe/botark)。
 
 **把你常用的所有 Personal Agent，收进同一个深度定制的原生桌面工作台。**
 
@@ -10,23 +12,22 @@
 在一个丝滑、克制的 macOS / Windows 原生窗口里并排使用 **Grok Bot**、**Google Antigravity**、**ChatGPT Dot**、**Meta Muse**、**Hark** 与开源 **Hermes**，或将它们拉进**跨平台多 Agent 协作室**接力共创。
 
 <p>
-  <a href="https://github.com/qybaihe/botark/releases/latest"><img src="https://img.shields.io/github/v/release/qybaihe/botark?style=flat-square&label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=2563eb" alt="最新版本" /></a>
-  <a href="https://github.com/qybaihe/botark/releases/latest"><img src="https://img.shields.io/badge/macOS-%E8%8B%B9%E6%9E%9C%E7%AD%BE%E5%90%8D%E4%B8%8E%E5%85%AC%E8%AF%81-16a34a?style=flat-square&logo=apple&logoColor=white" alt="苹果签名与公证" /></a>
-  <a href="https://github.com/qybaihe/botark/releases/latest"><img src="https://img.shields.io/badge/Windows-10%2F11_x64-0078d4?style=flat-square&logo=windows&logoColor=white" alt="Windows 10/11" /></a>
-  <a href="https://github.com/qybaihe/botark/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/qybaihe/botark/ci.yml?branch=main&style=flat-square&label=CI" alt="CI 状态" /></a>
+  <a href="https://github.com/0215eleven/botark/releases/latest"><img src="https://img.shields.io/github/v/release/qybaihe/botark?style=flat-square&label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=2563eb" alt="最新版本" /></a>
+  <a href="https://github.com/0215eleven/botark/releases/latest"><img src="https://img.shields.io/badge/macOS-%E8%8B%B9%E6%9E%9C%E7%AD%BE%E5%90%8D%E4%B8%8E%E5%85%AC%E8%AF%81-16a34a?style=flat-square&logo=apple&logoColor=white" alt="苹果签名与公证" /></a>
+  <a href="https://github.com/0215eleven/botark/releases/latest"><img src="https://img.shields.io/badge/Windows-10%2F11_x64-0078d4?style=flat-square&logo=windows&logoColor=white" alt="Windows 10/11" /></a>
+  <a href="https://github.com/0215eleven/botark/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/0215eleven/botark/ci.yml?branch=main&style=flat-square&label=CI" alt="CI 状态" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-MIT-0ea5e9?style=flat-square" alt="MIT 许可证" /></a>
 </p>
 
 <h4>
-  <a href="https://qybaihe.github.io/botark/">🌐 官方网站</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/qybaihe/botark/releases/latest">🍎 下载 macOS 版 (Apple 芯片)</a>
+  <a href="https://github.com/0215eleven/botark/releases/latest">🍎 下载 macOS 版 (Apple 芯片)</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/qybaihe/botark/releases/latest">💻 下载 macOS 版 (Intel)</a>
+  <a href="https://github.com/0215eleven/botark/releases/latest">💻 下载 macOS 版 (Intel)</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/qybaihe/botark/releases/latest">🪟 下载 Windows 版</a>
+  <a href="https://github.com/0215eleven/botark/releases/latest">🪟 下载 Windows 版</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/qybaihe/botark/discussions">💬 社区讨论</a>
+  <a href="https://github.com/0215eleven/botark/discussions">💬 社区讨论</a>
 </h4>
 
 <sub>
@@ -55,7 +56,7 @@
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../assets/botark-dark.webp" />
-    <img src="../assets/botark-light.webp" alt="BotArk 深度定制三栏原生桌面工作台" width="100%" />
+    <img src="../assets/botark-light.webp" alt="BoxLoft 深度定制三栏原生桌面工作台" width="100%" />
   </picture>
 </div>
 
@@ -63,7 +64,7 @@
 
 ## ✨ 对标 Grok Bot 的深度定制桌面体验
 
-BotArk 摒弃了通用呆板的网页套壳与冗余文字堆砌，围绕温润克制的 **Sand** 设计语言进行了全量原生定制——从手绘双色调 `ArkGlyphs` 矢量图标、灵动跟随光标的 3D 角色形象，到弹簧物理滑块与悬浮胶囊交互，处处轻盈顺手：
+BoxLoft 摒弃了通用呆板的网页套壳与冗余文字堆砌，围绕温润克制的 **Sand** 设计语言进行了全量原生定制——从手绘双色调 `ArkGlyphs` 矢量图标、灵动跟随光标的 3D 角色形象，到弹簧物理滑块与悬浮胶囊交互，处处轻盈顺手：
 
 <table>
   <tr>
@@ -79,7 +80,7 @@ BotArk 摒弃了通用呆板的网页套壳与冗余文字堆砌，围绕温润�
     <td width="54%" valign="middle">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="../assets/feature-platforms-dark.webp" />
-        <img src="../assets/feature-platforms-light.webp" alt="BotArk 六大平台统一接入导览" width="100%" />
+        <img src="../assets/feature-platforms-light.webp" alt="BoxLoft 六大平台统一接入导览" width="100%" />
       </picture>
     </td>
   </tr>
@@ -87,7 +88,7 @@ BotArk 摒弃了通用呆板的网页套壳与冗余文字堆砌，围绕温润�
     <td width="54%" valign="middle">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="../assets/feature-accounts-dark.webp" />
-        <img src="../assets/feature-accounts-light.webp" alt="BotArk 六大平台管理控制台与单号多 Bot 自动展开" width="100%" />
+        <img src="../assets/feature-accounts-light.webp" alt="BoxLoft 六大平台管理控制台与单号多 Bot 自动展开" width="100%" />
       </picture>
     </td>
     <td width="46%" valign="middle">
@@ -107,7 +108,7 @@ BotArk 摒弃了通用呆板的网页套壳与冗余文字堆砌，围绕温润�
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../assets/feature-rooms-dark.webp" />
-    <img src="../assets/feature-rooms-light.webp" alt="BotArk 跨平台多 Agent 协作室、MCP 工具调用与共识定稿徽章" width="100%" />
+    <img src="../assets/feature-rooms-light.webp" alt="BoxLoft 跨平台多 Agent 协作室、MCP 工具调用与共识定稿徽章" width="100%" />
   </picture>
 </div>
 
@@ -161,7 +162,7 @@ BotArk 摒弃了通用呆板的网页套壳与冗余文字堆砌，围绕温润�
 
 ## 🤖 六大原生平台能力一览
 
-BotArk 直接对接各平台原生通信协议，右侧操作台（`⌘I`）会随当前选中的 Bot 自动切换专属控制能力：
+BoxLoft 直接对接各平台原生通信协议，右侧操作台（`⌘I`）会随当前选中的 Bot 自动切换专属控制能力：
 
 | 平台 | 支持的登录与导入方式 | 账号与侧边栏关系 | 右侧专属操作台（`⌘I`） |
 | :--- | :--- | :--- | :--- |
@@ -184,19 +185,19 @@ BotArk 直接对接各平台原生通信协议，右侧操作台（`⌘I`）会�
   <table>
     <tr>
       <td align="center" width="25%">
-        <img src="../assets/ios-onboarding.png" alt="BotArk iOS 独立使用与扫码配对" width="100%" /><br />
+        <img src="../assets/ios-onboarding.png" alt="BoxLoft iOS 独立使用与扫码配对" width="100%" /><br />
         <sub><b>iOS · 独立使用或扫码配对</b><br />无需云端中转账号</sub>
       </td>
       <td align="center" width="25%">
-        <img src="../assets/ios-synced.png" alt="BotArk iOS 多平台实时同步" width="100%" /><br />
+        <img src="../assets/ios-synced.png" alt="BoxLoft iOS 多平台实时同步" width="100%" /><br />
         <sub><b>iOS · 全平台实时同步</b><br />局域网 / Tailscale 加密直连</sub>
       </td>
       <td align="center" width="25%">
-        <img src="../assets/android-chat.png" alt="BotArk Android 流式对话与审批" width="100%" /><br />
+        <img src="../assets/android-chat.png" alt="BoxLoft Android 流式对话与审批" width="100%" /><br />
         <sub><b>Android · 对话与远程审批</b><br />工具调用进度 + 一键放行</sub>
       </td>
       <td align="center" width="25%">
-        <img src="../assets/android-sync-settings.png" alt="BotArk Android 离线包与 Keystore" width="100%" /><br />
+        <img src="../assets/android-sync-settings.png" alt="BoxLoft Android 离线包与 Keystore" width="100%" /><br />
         <sub><b>Android · 离线包 &amp; Keystore</b><br />加密导入 + Hermes 脱机直连</sub>
       </td>
     </tr>
@@ -207,7 +208,7 @@ BotArk 直接对接各平台原生通信协议，右侧操作台（`⌘I`）会�
 - **局域网 / 热点 / Tailscale 扫码实时同步**：点击桌面端左下角无线同步图标生成一次性配对码，用原生 SwiftUI iOS 端（`ios/BotArk`）或 Jetpack Compose 安卓端（`android/BotArk`，内置离线扫码，**免 GMS 谷歌框架**）扫一扫即可端到端 AES-256-GCM 同步全部会话与远程审批。
 - **离线加密同步包（`.botark-sync`）与 Hermes 脱机直连**：不在同一 Wi-Fi 时可通过 AirDrop / 互传导入加密同步包；开启凭据同步后，即使电脑休眠关机，手机依然可直连远程 Hermes 实例。
 
-👉 **iOS 源码编译**：[**`ios/BotArk/README.md`**](../../ios/BotArk/README.md) · **Android 源码与签名 APK 下载**：[**`android/BotArk/README.md`**](../../android/BotArk/README.md) & [**GitHub Releases**](https://github.com/qybaihe/botark/releases/latest)
+👉 **iOS 源码编译**：[**`ios/BotArk/README.md`**](../../ios/BotArk/README.md) · **Android 源码与签名 APK 下载**：[**`android/BotArk/README.md`**](../../android/BotArk/README.md) & [**GitHub Releases**](https://github.com/0215eleven/botark/releases/latest)
 
 ---
 
@@ -215,23 +216,23 @@ BotArk 直接对接各平台原生通信协议，右侧操作台（`⌘I`）会�
 
 ### 1. 下载安装
 
-前往 [**GitHub Releases 最新版本**](https://github.com/qybaihe/botark/releases/latest) 下载对应系统的安装包：
+前往 [**GitHub Releases 最新版本**](https://github.com/0215eleven/botark/releases/latest) 下载对应系统的安装包：
 
 | 系统平台 | 安装包 | 说明 |
 | :--- | :--- | :--- |
-| **macOS（Apple 芯片 M1–M4）** | `BotArk-<版本号>-arm64.dmg` | ✅ **Apple Developer ID 签名与官方公证**，拖入「应用程序」双击直开，无拦截提示 |
-| **macOS（Intel 芯片）** | `BotArk-<版本号>-x64.dmg` | ✅ **Apple Developer ID 签名与官方公证**，安装即用 |
-| **Windows 10 / 11（64 位）** | `BotArk-Setup-<版本号>-x64.exe` | NSIS 一键安装向导（版本升级自动保留本地账号数据） |
-| **Windows 10 / 11 便携版（64 位）** | `BotArk-Portable-<版本号>-x64.exe` | 免安装，账号、会话与设置全部保存在同目录的 `BotArkData` 文件夹 |
-| **Android 8.0+** | `BotArk-<版本号>-android.apk` | 官方签名安装包，支持独立直连与桌面端扫码同步 |
+| **macOS（Apple 芯片 M1–M4）** | `BoxLoft-<版本号>-arm64.dmg` | ✅ **Apple Developer ID 签名与官方公证**，拖入「应用程序」双击直开，无拦截提示 |
+| **macOS（Intel 芯片）** | `BoxLoft-<版本号>-x64.dmg` | ✅ **Apple Developer ID 签名与官方公证**，安装即用 |
+| **Windows 10 / 11（64 位）** | `BoxLoft-Setup-<版本号>-x64.exe` | NSIS 一键安装向导（版本升级自动保留本地账号数据） |
+| **Windows 10 / 11 便携版（64 位）** | `BoxLoft-Portable-<版本号>-x64.exe` | 免安装，账号、会话与设置全部保存在同目录的 `BotArkData` 文件夹 |
+| **Android 8.0+** | `BoxLoft-<版本号>-android.apk` | 官方签名安装包，支持独立直连与桌面端扫码同步 |
 
 #### 便携模式
 
-- 在 **Windows** 上，将 `BotArk-Portable-<版本号>-x64.exe` 放到任意可写文件夹或 U 盘直接运行。程序会在 `.exe` 同目录自动创建 `BotArkData`，所有账号、会话与设置都保存在其中。
-- 在 **macOS** 上，将 `BotArk-<版本号>-arm64.zip` 或 `BotArk-<版本号>-x64.zip` 解压到可写文件夹或 U 盘，在 `BotArk.app` 同级目录新建空的 `BotArkData` 文件夹（或空的 `.botark-portable` 文件），再打开 `BotArk.app`。
+- 在 **Windows** 上，将 `BoxLoft-Portable-<版本号>-x64.exe` 放到任意可写文件夹或 U 盘直接运行。程序会在 `.exe` 同目录自动创建 `BotArkData`，所有账号、会话与设置都保存在其中。
+- 在 **macOS** 上，将 `BoxLoft-<版本号>-arm64.zip` 或 `BoxLoft-<版本号>-x64.zip` 解压到可写文件夹或 U 盘，在 `BoxLoft.app` 同级目录新建空的 `BotArkData` 文件夹（或空的 `.botark-portable` 文件），再打开 `BoxLoft.app`。
 - 如需手动指定数据目录，可在启动时添加 `--user-data-dir=<路径>` 参数，该参数的优先级高于便携模式与旧版 `BotHub` 数据迁移。
 
-若便携目录为只读（例如只读镜像），BotArk 会输出警告并回退到默认 `userData` 目录，不会在启动时崩溃。
+若便携目录为只读（例如只读镜像），BoxLoft 会输出警告并回退到默认 `userData` 目录，不会在启动时崩溃。
 
 ### 2. 添加首个账号或组建协作室
 
@@ -260,7 +261,7 @@ BotArk 直接对接各平台原生通信协议，右侧操作台（`⌘I`）会�
 环境要求：**Node.js 22.19+**（推荐 Node 24，详见 [`.nvmrc`](../../.nvmrc)）。
 
 ```bash
-git clone https://github.com/qybaihe/botark.git
+git clone https://github.com/0215eleven/botark.git
 cd botark
 npm ci
 npm run dev
@@ -294,9 +295,9 @@ npm run dev
 ## ❓ 常见问题
 
 <details>
-<summary><b>BotArk 是这些平台的官方客户端吗？</b></summary>
+<summary><b>BoxLoft 是这些平台的官方客户端吗？</b></summary>
 
-不是。BotArk 是基于 MIT 协议开源的独立原生客户端，与 xAI、Google、OpenAI、Meta、Hark、Nous Research 官方无关。你使用自己的账号登录，所有网络请求由你的设备直接发往对应平台（或你自建的 Hermes 服务）。
+不是。BoxLoft 是基于 MIT 协议开源的独立原生客户端，与 xAI、Google、OpenAI、Meta、Hark、Nous Research 官方无关。你使用自己的账号登录，所有网络请求由你的设备直接发往对应平台（或你自建的 Hermes 服务）。
 
 </details>
 
@@ -319,7 +320,7 @@ npm run dev
 ## 🤝 社区与致谢
 
 - 感谢 [**LINUX DO**](https://linux.do/) 社区与各位佬友的交流、反馈与支持 —— 真诚、友善、团结、专业，共建你我引以为荣之社区。
-- 欢迎在 [**GitHub Discussions**](https://github.com/qybaihe/botark/discussions) 分享你的多 Agent 协作流或提议下一个想接入的平台。
+- 欢迎在 [**GitHub Discussions**](https://github.com/0215eleven/botark/discussions) 分享你的多 Agent 协作流或提议下一个想接入的平台。
 
 ---
 
@@ -338,5 +339,5 @@ npm run dev
 
 <div align="center">
   基于 <a href="../../LICENSE"><b>MIT 许可证</b></a> 开源。<br />
-  <sub>如果 <b>BotArk</b> 让你的多 Agent 日常清爽了不少，欢迎点亮右上角的 <b>⭐ Star</b> 支持我们！</sub>
+  <sub>如果 <b>BoxLoft</b> 让你的多 Agent 日常清爽了不少，欢迎点亮右上角的 <b>⭐ Star</b> 支持我们！</sub>
 </div>

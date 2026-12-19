@@ -126,7 +126,7 @@ export function LandingApp() {
     return clearStageTimers
   }, [playConvergenceIntro, clearStageTimers])
 
-  // Interactive Hero BotArk Workspace state
+  // Interactive Hero BoxLoft Workspace state
   const [selectedBotId, setSelectedBotId] = useState<string>(DEMO_BOTS[0]!.id)
   const [workbenchOpen, setWorkbenchOpen] = useState(true)
   const [heroPoke, setHeroPoke] = useState(0)
@@ -242,7 +242,7 @@ export function LandingApp() {
   // Copy git clone snippet
   const [copiedClone, setCopiedClone] = useState(false)
   const copyCloneCmd = () => {
-    void navigator.clipboard?.writeText('git clone https://github.com/qybaihe/botark.git')
+    void navigator.clipboard?.writeText('git clone https://github.com/0215eleven/botark.git')
     setCopiedClone(true)
     window.setTimeout(() => setCopiedClone(false), 2000)
   }
@@ -264,8 +264,8 @@ export function LandingApp() {
       <header className="sticky top-0 z-50 px-4 pt-4 sm:px-6">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between rounded-2xl border border-white/10 bg-[#070a12]/78 px-4 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.65)] backdrop-blur-xl">
           <a href="#" className="flex items-center gap-2.5 text-white no-underline">
-            <img src="./logo.png" alt="BotArk" className="size-8 rounded-lg object-contain" />
-            <span className="text-[16px] font-bold tracking-tight">BotArk</span>
+            <img src="./logo.png" alt="BoxLoft" className="size-8 rounded-lg object-contain" />
+            <span className="text-[16px] font-bold tracking-tight">BoxLoft</span>
             <span className="hidden rounded-full border border-blue-400/30 bg-blue-500/15 px-2 py-0.5 font-mono text-[11px] font-medium text-blue-300 sm:inline-block">
               v0.9.0
             </span>
@@ -417,7 +417,7 @@ export function LandingApp() {
         </section>
 
         {/* ===================================================================
-         * Interactive Stage Controls + Hop-In -> Live 3-Column BotArk Window
+         * Interactive Stage Controls + Hop-In -> Live 3-Column BoxLoft Window
          * ================================================================= */}
         <section id="stage" className="mx-auto max-w-6xl px-4 pt-2 pb-20 sm:px-6">
           {/* Stage Mode Switcher Bar */}
@@ -453,7 +453,7 @@ export function LandingApp() {
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                {L('✨ 用 BotArk：一舱统合', '✨ With BotArk: Unified')}
+                {L('✨ 用 BoxLoft：一舱统合', '✨ With BoxLoft: Unified')}
               </button>
             </div>
 
@@ -484,14 +484,14 @@ export function LandingApp() {
               >
                 <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(59,130,246,0.18),transparent_62%)]" />
 
-                {/* Central BotArk Core Target */}
+                {/* Central BoxLoft Core Target */}
                 <div className="relative z-10 flex flex-col items-center">
                   <div
                     className={`relative grid size-24 place-items-center rounded-[26px] border border-white/20 bg-[#0d1322]/90 shadow-[0_0_60px_rgba(59,130,246,0.45)] transition-transform duration-500 ${
                       stageMode === 'converging' ? 'scale-110' : 'scale-95'
                     }`}
                   >
-                    <img src="./logo.png" alt="BotArk Core" className="size-20 object-contain" />
+                    <img src="./logo.png" alt="BoxLoft Core" className="size-20 object-contain" />
                     {stageMode === 'converging' && (
                       <span className="ark-shockwave pointer-events-none absolute left-1/2 top-1/2 size-32 rounded-full border-2 border-cyan-300/70 shadow-[0_0_45px_rgba(139,92,246,0.8)]" />
                     )}
@@ -631,7 +631,7 @@ export function LandingApp() {
                     className="mt-5 inline-flex cursor-pointer items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-500 via-indigo-500 to-violet-500 px-6 py-3 text-[14px] font-semibold text-white shadow-lg transition hover:scale-[1.03] active:scale-[0.98]"
                   >
                     <Sparkles className="size-4" />
-                    <span>{L('⚡ 一键跃入 BotArk 方舟', '⚡ Hop Into BotArk Now')}</span>
+                    <span>{L('⚡ 一键跃入 BoxLoft', '⚡ Hop Into BoxLoft Now')}</span>
                   </button>
                 </div>
               </div>
@@ -647,7 +647,7 @@ export function LandingApp() {
                     <span className="size-3 rounded-full bg-[#febc2e]" />
                     <span className="size-3 rounded-full bg-[#28c840]" />
                     <span className="ml-3 hidden font-mono text-[11.5px] text-slate-400 sm:inline">
-                      BotArk — {L('可点击体验的实时交互预览', 'Interactive Live Workspace Demo')}
+                      BoxLoft — {L('可点击体验的实时交互预览', 'Interactive Live Workspace Demo')}
                     </span>
                   </div>
 
@@ -998,8 +998,8 @@ export function LandingApp() {
                 </h3>
                 <p className="mt-2 text-[14px] leading-relaxed text-slate-300">
                   {L(
-                    'Grok Bot 一个账号下往往养着好几个不同职责的助手与多智能体群聊房间。BotArk 登录一次就会自动拉取完整名单平铺到左侧，还能直接在已有账号下秒建新 Bot。',
-                    'One Grok account owns many specialized agents and multi-bot rooms. BotArk syncs your entire roster into individual sidebar entries automatically, and lets you spin up new bots in place.'
+                    'Grok Bot 一个账号下往往养着好几个不同职责的助手与多智能体群聊房间。BoxLoft 登录一次就会自动拉取完整名单平铺到左侧，还能直接在已有账号下秒建新 Bot。',
+                    'One Grok account owns many specialized agents and multi-bot rooms. BoxLoft syncs your entire roster into individual sidebar entries automatically, and lets you spin up new bots in place.'
                   )}
                 </p>
               </div>
@@ -1104,7 +1104,7 @@ export function LandingApp() {
                       1. {L('点击「默认浏览器授权」', 'Click "Authorize in Default Browser"')}
                     </p>
                     <p className="text-slate-200">
-                      2. {L('网页点一下确认 → BotArk 自动接管全部 Bot', 'Confirm once → BotArk syncs automatically')}
+                      2. {L('网页点一下确认 → BoxLoft 自动接管全部 Bot', 'Confirm once → BoxLoft syncs automatically')}
                     </p>
                   </div>
                 )}
@@ -1159,8 +1159,8 @@ export function LandingApp() {
                   </h3>
                   <p className="mt-2 text-[14px] leading-relaxed text-slate-300">
                     {L(
-                      '批量粘贴 SOCKS5 / SOCKS5H / HTTP 代理池，一键为每个账号一对一分配独立 IP。一旦某个代理节点异常，BotArk 立即熔断该账号发包，绝不偷偷回退本机直连。',
-                      'Bind a dedicated SOCKS5 or HTTP proxy to each account. If a proxy node drops, BotArk immediately blocks traffic for that account rather than falling back to your real IP.'
+                      '批量粘贴 SOCKS5 / SOCKS5H / HTTP 代理池，一键为每个账号一对一分配独立 IP。一旦某个代理节点异常，BoxLoft 立即熔断该账号发包，绝不偷偷回退本机直连。',
+                      'Bind a dedicated SOCKS5 or HTTP proxy to each account. If a proxy node drops, BoxLoft immediately blocks traffic for that account rather than falling back to your real IP.'
                     )}
                   </p>
                   <button
@@ -1425,7 +1425,7 @@ export function LandingApp() {
             <div className="relative z-10 flex flex-col items-center">
               <img
                 src="./logo.png"
-                alt="BotArk"
+                alt="BoxLoft"
                 className="ark-float size-20 rounded-2xl object-contain drop-shadow-[0_18px_35px_rgba(59,130,246,0.4)]"
               />
               <h2 className="mt-5 text-[30px] font-extrabold tracking-tight text-white sm:text-[42px]">
@@ -1433,8 +1433,8 @@ export function LandingApp() {
               </h2>
               <p className="mt-2 max-w-xl text-[15px] text-slate-300">
                 {L(
-                  '立即下载 BotArk v0.9.0（支持 macOS / Windows 桌面端 + 原生 iOS & Android 零服务器扫码同步）。',
-                  'Download BotArk v0.9.0 for macOS, Windows & Android APK + native SwiftUI iOS — zero-server QR sync, MIT-licensed.'
+                  '查看 BoxLoft 版本（支持 macOS / Windows 桌面端 + 原生 iOS & Android 零服务器扫码同步）。',
+                  'Browse BoxLoft releases for macOS, Windows & Android APK + native SwiftUI iOS — zero-server QR sync, MIT-licensed.'
                 )}
               </p>
 
@@ -1448,7 +1448,7 @@ export function LandingApp() {
                     <span>macOS (M 芯片)</span>
                   </div>
                   <span className="font-mono text-[10.5px] text-blue-200">
-                    BotArk-0.9.0-arm64.dmg
+                    Apple Silicon · DMG
                   </span>
                 </a>
 
@@ -1461,7 +1461,7 @@ export function LandingApp() {
                     <span>macOS (Intel)</span>
                   </div>
                   <span className="font-mono text-[10.5px] text-slate-400">
-                    BotArk-0.9.0-x64.dmg
+                    Intel · DMG
                   </span>
                 </a>
 
@@ -1474,7 +1474,7 @@ export function LandingApp() {
                     <span>Windows</span>
                   </div>
                   <span className="font-mono text-[10.5px] text-slate-400">
-                    BotArk-Setup-0.9.0.exe
+                    x64 · Installer
                   </span>
                 </a>
 
@@ -1487,7 +1487,7 @@ export function LandingApp() {
                     <span>{L('Android APK', 'Android APK')}</span>
                   </div>
                   <span className="font-mono text-[10.5px] text-emerald-200">
-                    BotArk-0.9.0-android.apk
+                    Android · APK
                   </span>
                 </a>
 
@@ -1502,7 +1502,7 @@ export function LandingApp() {
                     <span>{L('iOS (SwiftUI)', 'iOS (SwiftUI)')}</span>
                   </div>
                   <span className="font-mono text-[10.5px] text-slate-400">
-                    ios/BotArk · Xcode
+                    SwiftUI · Xcode
                   </span>
                 </a>
               </div>
@@ -1511,7 +1511,7 @@ export function LandingApp() {
               <div className="mt-6 flex w-full max-w-lg items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#05070c]/90 px-4 py-2.5 font-mono text-[12px] text-slate-300">
                 <span className="flex items-center gap-2 truncate">
                   <Terminal className="size-3.5 shrink-0 text-emerald-400" />
-                  <span className="truncate">git clone https://github.com/qybaihe/botark.git</span>
+                  <span className="truncate">git clone https://github.com/0215eleven/botark.git</span>
                 </span>
                 <button
                   type="button"
@@ -1540,8 +1540,8 @@ export function LandingApp() {
       <footer className="relative z-10 border-t border-white/8 py-8 text-center text-[12.5px] text-slate-400">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 sm:flex-row sm:px-6">
           <div className="flex items-center gap-2">
-            <img src="./logo.png" alt="BotArk" className="size-5 rounded object-contain" />
-            <span className="font-semibold text-slate-200">BotArk</span>
+            <img src="./logo.png" alt="BoxLoft" className="size-5 rounded object-contain" />
+            <span className="font-semibold text-slate-200">BoxLoft</span>
             <span>· MIT License · Independent Open-Source Client</span>
           </div>
           <div className="flex items-center gap-5">

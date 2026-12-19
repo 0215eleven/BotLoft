@@ -98,7 +98,7 @@ export class DsBotRelayClient {
   }) {
     this.host = options.host
     this.identity = options.identity
-    this.clientName = (options.clientName || 'BotArk Desktop').slice(0, 64)
+    this.clientName = (options.clientName || 'BoxLoft Desktop').slice(0, 64)
     this.pairingCode = options.pairingCode
     this.agent = options.agent
   }

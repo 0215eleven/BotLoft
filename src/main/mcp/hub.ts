@@ -579,7 +579,7 @@ async function startExternal(
     }, CONNECT_TIMEOUT_MS)
 
     const stderrRing = new StderrRingBuffer()
-    let client = new Client({ name: 'BotArk', version: '1' })
+    let client = new Client({ name: 'BoxLoft', version: '1' })
     let transport: ClientTransport | undefined
     let usedTransport: McpTransportType = 'stdio'
     let transportClosed = false
@@ -645,7 +645,7 @@ async function startExternal(
             }
             await safeCloseClient(client, transport)
             assertStarting()
-            client = new Client({ name: 'BotArk', version: '1' })
+            client = new Client({ name: 'BoxLoft', version: '1' })
             transportClosed = false
             watchClose(client)
             usedTransport = 'sse'

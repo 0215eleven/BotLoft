@@ -159,7 +159,8 @@ describe('summarizeRoomStrip', () => {
 describe('formatTaskAssignedBy', () => {
   it('formats human authors without @ and bot authors with a single @', () => {
     expect(formatTaskAssignedBy('User')).toBe('from User')
-    expect(formatTaskAssignedBy('BotArk')).toBe('from BotArk')
+    expect(formatTaskAssignedBy('BotArk')).toBe('from BoxLoft')
+    expect(formatTaskAssignedBy('BoxLoft')).toBe('from BoxLoft')
     expect(formatTaskAssignedBy('Muse')).toBe('from @Muse')
     expect(formatTaskAssignedBy('@Muse')).toBe('from @Muse')
     expect(formatTaskAssignedBy('Slack #launch')).toBe('from Slack #launch')

@@ -779,7 +779,7 @@ public struct PairingPayload: Equatable, Sendable {
             return nil
         }
         let version = Int(map["v"] ?? "1") ?? 1
-        let name = (map["name"]?.isEmpty == false ? map["name"]! : "BotArk Desktop")
+        let name = (map["name"]?.isEmpty == false ? map["name"]! : "BoxLoft Desktop")
         let fp = map["fp"] ?? ""
         return PairingPayload(
             version: version,

@@ -672,7 +672,7 @@ export function createMobileSnapshotBuilder(): (
     return {
       version: 1,
       updatedAtMs: Date.now(),
-      hostName: 'BotArk Desktop',
+      hostName: 'BoxLoft Desktop',
       selectedBotId: s.selectedBotId && desktopOnlyBots.has(s.selectedBotId) ? null : s.selectedBotId,
       groups: groupsOut,
       bots: botsOut,

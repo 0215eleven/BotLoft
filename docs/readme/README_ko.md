@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="../assets/logo.png" alt="BotArk" width="108" />
+<img src="../assets/logo.png" alt="BoxLoft" width="108" />
 
-# BotArk
+# BoxLoft
 
 ### **흩어진 개인 에이전트를 한데 모아, 하나의 클라이언트에서 Grok Bot처럼 사용하세요**
 
@@ -30,7 +30,7 @@
 <div align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/botark-dark.webp">
-  <img src="../assets/botark-light.webp" alt="BotArk: 사이드바에 그룹별로 정리된 Muse, Dot, Hark, Grok Bot 봇과 대화 화면, 봇 상세 패널(샘플 데이터)" width="100%">
+  <img src="../assets/botark-light.webp" alt="BoxLoft: 사이드바에 그룹별로 정리된 Muse, Dot, Hark, Grok Bot 봇과 대화 화면, 봇 상세 패널(샘플 데이터)" width="100%">
 </picture>
 <sub>가상의 샘플 데이터로 찍은 스크린샷입니다.</sub>
 </div>
@@ -68,9 +68,9 @@ Muse, Grok Bot, Hark, Dot 봇이 사이드바에 그룹별로 나란히 놓이�
 
 | 운영체제 | 파일 |
 | :--- | :--- |
-| macOS, Apple 실리콘 | `BotArk-<버전>-arm64.dmg` |
-| macOS, Intel | `BotArk-<버전>-x64.dmg` |
-| Windows 10/11 (x64) | `BotArk-Setup-<버전>-x64.exe` |
+| macOS, Apple 실리콘 | `BoxLoft-<버전>-arm64.dmg` |
+| macOS, Intel | `BoxLoft-<버전>-x64.dmg` |
+| Windows 10/11 (x64) | `BoxLoft-Setup-<버전>-x64.exe` |
 
 > [!TIP]
 > **macOS 빌드는 Apple Developer ID 서명 및 공증(Notarized)이 완료되어 있습니다.** `BotArk.app`을 `Applications` 폴더로 드래그해 바로 실행하세요.

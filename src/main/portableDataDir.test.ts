@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, wri
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { resolveUserDataDir, type UserDataDirContext } from './portableDataDir'
+import { resolveCompatibleProfilePath, resolveUserDataDir, type UserDataDirContext } from './portableDataDir'
 
 let root = ''
 const readOnlyDirs: string[] = []
@@ -291,5 +291,27 @@ describe('resolveUserDataDir', () => {
     resolveUserDataDir(makeContext({ env: { PORTABLE_EXECUTABLE_DIR: portableExeDir } }))
 
     expect(readdirSync(join(portableExeDir, 'BotArkData'))).toEqual([])
+  })
+})
+
+describe('BoxLoft profile continuity', () => {
+  it('keeps the old packaged profile when the displayed product name changes', () => {
+    const appData = join(root, 'appData')
+    const previous = join(appData, 'BotArk')
+    mkdirSync(previous, { recursive: true })
+    expect(resolveCompatibleProfilePath(appData, true)).toBe(previous)
+  })
+
+  it('recognizes prior lowercase profiles on case-sensitive filesystems', () => {
+    const appData = join(root, 'appData')
+    const previous = join(appData, 'botark')
+    mkdirSync(previous, { recursive: true })
+    expect(resolveCompatibleProfilePath(appData, true).toLowerCase()).toBe(previous.toLowerCase())
+  })
+
+  it('keeps development and fresh packaged profiles on the established paths', () => {
+    const appData = join(root, 'appData')
+    expect(resolveCompatibleProfilePath(appData, false)).toBe(join(appData, 'botark'))
+    expect(resolveCompatibleProfilePath(appData, true)).toBe(join(appData, 'BotArk'))
   })
 })

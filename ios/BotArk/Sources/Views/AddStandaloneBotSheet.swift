@@ -39,7 +39,7 @@ struct AddBotPickerSheet: View {
                             .background(ArkTheme.ink, in: Capsule())
                         }
                         .buttonStyle(.plain)
-                        Text(String(localized: "Scan the desktop QR code to use supported bots in BotArk’s native chat."))
+                        Text(String(localized: "Scan the desktop QR code to use supported bots in BoxLoft’s native chat."))
                             .font(ArkFont.regular(12.5))
                             .foregroundStyle(.secondary)
 

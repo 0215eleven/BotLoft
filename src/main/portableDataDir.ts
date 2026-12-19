@@ -115,7 +115,7 @@ function ensureWritableDir(dir: string): void {
 
 function resolveLegacyUserDataDir(appDataPath: string): string | null {
   try {
-    const newUserData = join(appDataPath, 'botark')
+    const newUserData = resolveCompatibleProfilePath(appDataPath, true)
     const legacyUserData = join(appDataPath, 'bothub')
     const legacyHasData =
       existsSync(join(legacyUserData, 'Partitions')) ||
@@ -131,6 +131,15 @@ function resolveLegacyUserDataDir(appDataPath: string): string | null {
     /* ignore */
   }
   return null
+}
+
+/** Branding must not reset where Electron reads an already paired profile. */
+export function resolveCompatibleProfilePath(appDataPath: string, isPackaged: boolean): string {
+  const devPath = join(appDataPath, 'botark')
+  if (!isPackaged) return devPath
+  const installedPath = join(appDataPath, 'BotArk')
+  if (isDirectory(installedPath)) return installedPath
+  return isDirectory(devPath) ? devPath : installedPath
 }
 
 export function resolveUserDataDir(context: UserDataDirContext): UserDataDirResolution {

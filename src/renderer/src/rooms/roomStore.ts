@@ -1106,7 +1106,7 @@ export async function submitBrief(
           : ''
         setError(id, `@${member.name}：${delivered && detail !== NO_REPLY_ERROR ? `已送达，但没有回复（${detail}）` : detail}${skipped}`)
         const notice: RoomMessage = {
-          id: createId('post'), author: 'BotArk', notice: true,
+          id: createId('post'), author: 'BoxLoft', notice: true,
           text: roomFailureNotice(member.name, delivered), createdAt: Date.now()
         }
         useRooms.setState((s) => ({

@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="../assets/logo.png" alt="BotArk" width="108" />
+<img src="../assets/logo.png" alt="BoxLoft" width="108" />
 
-# BotArk
+# BoxLoft
 
 **把你常用的所有 Personal Agent，收進同一個深度客製的原生桌面工作台。**
 
@@ -55,7 +55,7 @@
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../assets/botark-dark.webp" />
-    <img src="../assets/botark-light.webp" alt="BotArk 深度客製三欄原生桌面工作台" width="100%" />
+    <img src="../assets/botark-light.webp" alt="BoxLoft 深度客製三欄原生桌面工作台" width="100%" />
   </picture>
 </div>
 
@@ -76,7 +76,7 @@
     <td width="54%" valign="middle">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="../assets/feature-platforms-dark.webp" />
-        <img src="../assets/feature-platforms-light.webp" alt="BotArk 六大平台統一接入導覽" width="100%" />
+        <img src="../assets/feature-platforms-light.webp" alt="BoxLoft 六大平台統一接入導覽" width="100%" />
       </picture>
     </td>
   </tr>
@@ -84,7 +84,7 @@
     <td width="54%" valign="middle">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="../assets/feature-accounts-dark.webp" />
-        <img src="../assets/feature-accounts-light.webp" alt="BotArk 六大平台管理控制台" width="100%" />
+        <img src="../assets/feature-accounts-light.webp" alt="BoxLoft 六大平台管理控制台" width="100%" />
       </picture>
     </td>
     <td width="46%" valign="middle">
@@ -97,7 +97,7 @@
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../assets/feature-rooms-dark.webp" />
-    <img src="../assets/feature-rooms-light.webp" alt="BotArk 跨平台多 Agent 協作室與共識定稿" width="100%" />
+    <img src="../assets/feature-rooms-light.webp" alt="BoxLoft 跨平台多 Agent 協作室與共識定稿" width="100%" />
   </picture>
 </div>
 
@@ -124,9 +124,9 @@
 
 前往 [**GitHub Releases 最新版本**](https://github.com/qybaihe/botark/releases/latest) 下載安裝包：
 
-- **macOS（Apple 晶片 / Intel）**：`BotArk-<版本號>-arm64.dmg` / `x64.dmg`（✅ **Apple Developer ID 官方簽章與公證**，拖入「應用程式」即可直接開啟）
-- **Windows 10 / 11（64 位元）**：`BotArk-Setup-<版本號>-x64.exe`
-- **Android 8.0+ / iOS**：`BotArk-<版本號>-android.apk` / 詳見 [`ios/BotArk/README.md`](../../ios/BotArk/README.md)
+- **macOS（Apple 晶片 / Intel）**：`BoxLoft-<版本號>-arm64.dmg` / `x64.dmg`（✅ **Apple Developer ID 官方簽章與公證**，拖入「應用程式」即可直接開啟）
+- **Windows 10 / 11（64 位元）**：`BoxLoft-Setup-<版本號>-x64.exe`
+- **Android 8.0+ / iOS**：`BoxLoft-<版本號>-android.apk` / 詳見 [`ios/BotArk/README.md`](../../ios/BotArk/README.md)
 
 ---
 
@@ -162,5 +162,5 @@
 
 <div align="center">
   基於 <a href="../../LICENSE"><b>MIT 授權條款</b></a> 開源。<br />
-  <sub>如果 <b>BotArk</b> 讓你的多 Agent 日常清爽了不少，歡迎點亮右上角的 <b>⭐ Star</b> 支持我們！</sub>
+  <sub>如果 <b>BoxLoft</b> 讓你的多 Agent 日常清爽了不少，歡迎點亮右上角的 <b>⭐ Star</b> 支持我們！</sub>
 </div>

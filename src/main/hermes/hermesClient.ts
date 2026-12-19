@@ -362,7 +362,7 @@ export function mapHermesChoicesToDecisions(
 
 /**
  * Extract inline markdown/HTML media (`data:image/...`, `data:video/...`, `data:audio/...`,
- * plus `<video src="...">` / `<audio src="...">` tags) into BotArk `MuseMediaPartView[]`
+ * plus `<video src="...">` / `<audio src="...">` tags) into BoxLoft `MuseMediaPartView[]`
  * while leaving clean prose.
  */
 export function extractInlineDataUrlImages(markdown: string): {
@@ -1597,7 +1597,7 @@ export async function sendHermesMessage(args: {
 
   const sessionKey = `botark:${args.sessionKey || args.botId || args.accountId}`
   const model = args.model?.trim() || acc.model
-  const sessionOptions = { title: args.text.trim().slice(0, 60) || 'BotArk Chat', model, signal }
+  const sessionOptions = { title: args.text.trim().slice(0, 60) || 'BoxLoft Chat', model, signal }
 
   try {
     args.callbacks.onApprovals?.([], run.sessionId)

@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>BotArk</string>
+	<string>BoxLoft</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -41,9 +41,9 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Scan a QR code from BotArk on your computer to pair this device.</string>
+	<string>Scan a QR code from BoxLoft on your computer to pair this device.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>BotArk uses your local network to connect to your paired computer.</string>
+	<string>BoxLoft uses your local network to connect to your paired computer.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>PlusJakartaSans-Regular.ttf</string>

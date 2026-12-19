@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="../assets/logo.png" alt="BotArk" width="108" />
+<img src="../assets/logo.png" alt="BoxLoft" width="108" />
 
-# BotArk
+# BoxLoft
 
 ### **Tập hợp mọi agent cá nhân của bạn và dùng chúng trong một ứng dụng duy nhất, giống như Grok Bot**
 
@@ -25,12 +25,12 @@
 ---
 
 > [!NOTE]
-> BotArk là ứng dụng độc lập, không liên kết với Meta, xAI, Hark hay OpenAI. Bạn đăng nhập bằng tài khoản của chính mình và thông tin đăng nhập chỉ lưu trên máy tính của bạn.
+> BoxLoft là ứng dụng độc lập, không liên kết với Meta, xAI, Hark hay OpenAI. Bạn đăng nhập bằng tài khoản của chính mình và thông tin đăng nhập chỉ lưu trên máy tính của bạn.
 
 <div align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/botark-dark.webp">
-  <img src="../assets/botark-light.webp" alt="BotArk: các bot Muse, Dot, Hark và Grok Bot được nhóm ở thanh bên, một cuộc trò chuyện và bảng chi tiết bot (dữ liệu mẫu)" width="100%">
+  <img src="../assets/botark-light.webp" alt="BoxLoft: các bot Muse, Dot, Hark và Grok Bot được nhóm ở thanh bên, một cuộc trò chuyện và bảng chi tiết bot (dữ liệu mẫu)" width="100%">
 </picture>
 <sub>Ảnh chụp màn hình với dữ liệu mẫu hư cấu.</sub>
 </div>
@@ -68,16 +68,16 @@ Tải tệp phù hợp với hệ điều hành của bạn từ [phiên bản m
 
 | Hệ điều hành | Tệp |
 | :--- | :--- |
-| macOS, Apple silicon | `BotArk-<phiên bản>-arm64.dmg` |
-| macOS, Intel | `BotArk-<phiên bản>-x64.dmg` |
-| Windows 10/11 (x64) | `BotArk-Setup-<phiên bản>-x64.exe` |
+| macOS, Apple silicon | `BoxLoft-<phiên bản>-arm64.dmg` |
+| macOS, Intel | `BoxLoft-<phiên bản>-x64.dmg` |
+| Windows 10/11 (x64) | `BoxLoft-Setup-<phiên bản>-x64.exe` |
 
 > [!TIP]
 > **Bản macOS đã được ký số và công chứng (Notarized) bởi Apple Developer ID.** Chỉ cần kéo `BotArk.app` vào `Applications` và mở trực tiếp.
 
 Sau đó bấm **+** ở thanh bên, chọn nền tảng và đăng nhập. Mỗi bot giữ tài khoản riêng của mình.
 
-**Cập nhật**: trên Windows, BotArk tải phiên bản mới ở chế độ nền và cài đặt chỉ với một cú nhấp. Trên macOS, ứng dụng báo khi có phiên bản mới và mở trang tải xuống.
+**Cập nhật**: trên Windows, BoxLoft tải phiên bản mới ở chế độ nền và cài đặt chỉ với một cú nhấp. Trên macOS, ứng dụng báo khi có phiên bản mới và mở trang tải xuống.
 
 ## 🤖 Nền tảng được hỗ trợ
 
@@ -161,14 +161,14 @@ Giao thức và ghi chú API của từng nền tảng nằm trong [`docs/`](../
 <details>
 <summary><b>Tin nhắn hiện "đã gửi tới · đang trả lời" rất lâu. Thử lại có gửi hai lần không?</b></summary>
 
-Không. Khi nền tảng đã nhận tin nhắn, BotArk không bao giờ coi nó là chưa gửi. Nếu không có phản hồi, ứng dụng hiển thị *không có phản hồi* kèm nút **Gửi lại**, nói rõ rằng sẽ gửi thêm một bản nữa.
+Không. Khi nền tảng đã nhận tin nhắn, BoxLoft không bao giờ coi nó là chưa gửi. Nếu không có phản hồi, ứng dụng hiển thị *không có phản hồi* kèm nút **Gửi lại**, nói rõ rằng sẽ gửi thêm một bản nữa.
 
 </details>
 
 <details>
 <summary><b>Mỗi tài khoản có thể dùng proxy riêng không?</b></summary>
 
-Có, với tài khoản Muse và Dot (HTTP hoặc SOCKS5). Nếu không áp dụng được proxy, BotArk sẽ chặn lưu lượng của tài khoản đó thay vì chuyển sang kết nối trực tiếp.
+Có, với tài khoản Muse và Dot (HTTP hoặc SOCKS5). Nếu không áp dụng được proxy, BoxLoft sẽ chặn lưu lượng của tài khoản đó thay vì chuyển sang kết nối trực tiếp.
 
 </details>
 

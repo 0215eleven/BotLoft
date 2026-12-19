@@ -2,7 +2,7 @@
   "name": "botark",
   "version": "0.22.0",
   "private": false,
-  "description": "BotArk — all your personal AI agents in one native desktop workspace",
+  "description": "BoxLoft — all your personal AI agents in one native desktop workspace",
   "main": "./out/main/index.js",
   "author": "qybaihe",
   "license": "MIT",
@@ -67,10 +67,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/qybaihe/botark.git"
+    "url": "https://github.com/0215eleven/botark.git"
   },
-  "homepage": "https://github.com/qybaihe/botark",
+  "homepage": "https://github.com/0215eleven/botark",
   "bugs": {
-    "url": "https://github.com/qybaihe/botark/issues"
+    "url": "https://github.com/0215eleven/botark/issues"
   }
 }

@@ -114,7 +114,7 @@ describe('MobileSyncServer zero-server LAN bridge', () => {
         const response = await fetch(`${base}${path}`)
         const html = await response.text()
         expect(response.headers.get('cache-control')).toBe('no-store')
-        expect(html).toContain('BotArk Desktop settings')
+        expect(html).toContain('BoxLoft Desktop settings')
         expect(html).not.toContain('botark://pair')
         expect(html).not.toContain(parsedUri.token)
         expect(html).not.toContain(parsedUri.key)

@@ -144,7 +144,7 @@ struct RoomsView: View {
             Text(String(localized: "Continue Desktop Rooms Here"))
                 .font(ArkFont.bold(18))
 
-            Text(String(localized: "Create a collaboration room or turn on Administrator Dispatch in BotArk on your computer. Pair over Mobile Sync to see members, tasks and replies here."))
+            Text(String(localized: "Create a collaboration room or turn on Administrator Dispatch in BoxLoft on your computer. Pair over Mobile Sync to see members, tasks and replies here."))
                 .font(ArkFont.regular(13))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -1158,7 +1158,7 @@ struct CreateRoomSheet: View {
                             }
 
                             if eligibleBots.isEmpty {
-                                Text(String(localized: "No connected room-eligible desktop bots found. Connect at least two bots in BotArk Desktop (Orca bots are 1-1 only)."))
+                                Text(String(localized: "No connected room-eligible desktop bots found. Connect at least two bots in BoxLoft Desktop (Orca bots are 1-1 only)."))
                                     .font(ArkFont.regular(12.5))
                                     .foregroundStyle(.secondary)
                                     .padding(14)
