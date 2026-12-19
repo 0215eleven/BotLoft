@@ -1,4 +1,4 @@
-package com.qybaihe.botloft
+package com.eleven0215.botloft
 
 import android.content.Intent
 import android.graphics.Color as AndroidColor
@@ -52,25 +52,25 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.qybaihe.botloft.model.PairingPayload
-import com.qybaihe.botloft.model.PlatformId
-import com.qybaihe.botloft.ui.screens.AddBotPickerSheet
-import com.qybaihe.botloft.ui.screens.AddHermesDialog
-import com.qybaihe.botloft.ui.screens.AddStandaloneWebBotSheet
-import com.qybaihe.botloft.ui.screens.ApprovalsScreen
-import com.qybaihe.botloft.ui.screens.BotListScreen
-import com.qybaihe.botloft.ui.screens.ChatScreen
-import com.qybaihe.botloft.ui.screens.CreateRoomSheet
-import com.qybaihe.botloft.ui.screens.QRScannerSheet
-import com.qybaihe.botloft.ui.screens.RoomChatScreen
-import com.qybaihe.botloft.ui.screens.RoomsScreen
-import com.qybaihe.botloft.ui.screens.StandaloneWebScreen
-import com.qybaihe.botloft.ui.screens.SyncSettingsScreen
-import com.qybaihe.botloft.ui.theme.ArkColors
-import com.qybaihe.botloft.ui.theme.ArkMonoFamily
-import com.qybaihe.botloft.ui.theme.ArkSansFamily
-import com.qybaihe.botloft.ui.theme.BotLoftTheme
-import com.qybaihe.botloft.viewmodel.BotLoftViewModel
+import com.eleven0215.botloft.model.PairingPayload
+import com.eleven0215.botloft.model.PlatformId
+import com.eleven0215.botloft.ui.screens.AddBotPickerSheet
+import com.eleven0215.botloft.ui.screens.AddHermesDialog
+import com.eleven0215.botloft.ui.screens.AddStandaloneWebBotSheet
+import com.eleven0215.botloft.ui.screens.ApprovalsScreen
+import com.eleven0215.botloft.ui.screens.BotListScreen
+import com.eleven0215.botloft.ui.screens.ChatScreen
+import com.eleven0215.botloft.ui.screens.CreateRoomSheet
+import com.eleven0215.botloft.ui.screens.QRScannerSheet
+import com.eleven0215.botloft.ui.screens.RoomChatScreen
+import com.eleven0215.botloft.ui.screens.RoomsScreen
+import com.eleven0215.botloft.ui.screens.StandaloneWebScreen
+import com.eleven0215.botloft.ui.screens.SyncSettingsScreen
+import com.eleven0215.botloft.ui.theme.ArkColors
+import com.eleven0215.botloft.ui.theme.ArkMonoFamily
+import com.eleven0215.botloft.ui.theme.ArkSansFamily
+import com.eleven0215.botloft.ui.theme.BotLoftTheme
+import com.eleven0215.botloft.viewmodel.BotLoftViewModel
 
 enum class MainTab(val label: String, val icon: ImageVector) {
     CHATS("对话", Icons.Rounded.ChatBubble),

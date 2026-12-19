@@ -1,8 +1,8 @@
-package com.qybaihe.botloft.service
+package com.eleven0215.botloft.service
 
-import com.qybaihe.botloft.model.DirectHermesCredential
-import com.qybaihe.botloft.model.SyncedApproval
-import com.qybaihe.botloft.model.SyncedToolCall
+import com.eleven0215.botloft.model.DirectHermesCredential
+import com.eleven0215.botloft.model.SyncedApproval
+import com.eleven0215.botloft.model.SyncedToolCall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json

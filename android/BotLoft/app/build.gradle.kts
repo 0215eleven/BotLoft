@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.qybaihe.botloft"
+    namespace = "com.eleven0215.botloft"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.qybaihe.botark"
+        applicationId = "com.eleven0215.botloft"
         minSdk = 26
         targetSdk = 35
         versionCode = 23

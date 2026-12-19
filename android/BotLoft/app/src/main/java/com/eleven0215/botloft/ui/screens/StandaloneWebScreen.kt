@@ -1,4 +1,4 @@
-package com.qybaihe.botloft.ui.screens
+package com.eleven0215.botloft.ui.screens
 
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -59,12 +59,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.qybaihe.botloft.ui.components.PlatformIcon
-import com.qybaihe.botloft.ui.theme.ArkColors
-import com.qybaihe.botloft.ui.theme.ArkMonoFamily
-import com.qybaihe.botloft.ui.theme.ArkSansFamily
-import com.qybaihe.botloft.ui.theme.brandColor
-import com.qybaihe.botloft.viewmodel.BotLoftUiState
+import com.eleven0215.botloft.ui.components.PlatformIcon
+import com.eleven0215.botloft.ui.theme.ArkColors
+import com.eleven0215.botloft.ui.theme.ArkMonoFamily
+import com.eleven0215.botloft.ui.theme.ArkSansFamily
+import com.eleven0215.botloft.ui.theme.brandColor
+import com.eleven0215.botloft.viewmodel.BotLoftUiState
 import java.net.URI
 
 /**

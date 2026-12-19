@@ -1,4 +1,4 @@
-package com.qybaihe.botloft.ui.screens
+package com.eleven0215.botloft.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -61,11 +61,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
-import com.qybaihe.botloft.model.PairingPayload
+import com.eleven0215.botloft.model.PairingPayload
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
-import com.qybaihe.botloft.ui.theme.ArkColors
+import com.eleven0215.botloft.ui.theme.ArkColors
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 

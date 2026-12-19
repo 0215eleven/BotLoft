@@ -320,6 +320,26 @@ describe('BotLoft profile continuity', () => {
     expect(resolveCompatibleProfilePath(appData, true)).toBe(previous)
   })
 
+  it('reuses existing BoxLoft packaged and portable profiles', () => {
+    const appData = join(root, 'appData')
+    const boxLoft = join(appData, 'BoxLoft')
+    mkdirSync(boxLoft, { recursive: true })
+    expect(resolveCompatibleProfilePath(appData, true)).toBe(boxLoft)
+
+    const dir = join(root, 'bin')
+    const boxLoftPortable = join(dir, 'BoxLoftData')
+    mkdirSync(boxLoftPortable, { recursive: true })
+    expect(resolveUserDataDir(makeContext())).toEqual({ source: 'portable', dir: boxLoftPortable })
+  })
+
+  it('uses the [botloft] prefix in portable fallback warnings', () => {
+    const portableExeFile = join(root, 'NotADirectory')
+    writeFileSync(portableExeFile, 'file')
+    const result = resolveUserDataDir(makeContext({ env: { PORTABLE_EXECUTABLE_DIR: portableExeFile } }))
+    expect(result.source).toBe('fallback')
+    expect(result.warning).toMatch(/^\[botloft\]/)
+  })
+
   it('recognizes prior lowercase profiles on case-sensitive filesystems', () => {
     const appData = join(root, 'appData')
     const previous = join(appData, 'botark')

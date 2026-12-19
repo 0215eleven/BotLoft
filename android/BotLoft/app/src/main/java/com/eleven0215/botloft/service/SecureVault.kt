@@ -1,12 +1,12 @@
-package com.qybaihe.botloft.service
+package com.eleven0215.botloft.service
 
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
-import com.qybaihe.botloft.model.DirectHermesCredential
-import com.qybaihe.botloft.model.PairedDesktopInfo
-import com.qybaihe.botloft.model.WorkspaceSnapshot
+import com.eleven0215.botloft.model.DirectHermesCredential
+import com.eleven0215.botloft.model.PairedDesktopInfo
+import com.eleven0215.botloft.model.WorkspaceSnapshot
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File

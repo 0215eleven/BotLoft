@@ -3,7 +3,9 @@ import Security
 
 /// Hardware-backed iOS Keychain storage for paired desktop tokens & direct-connect Hermes API keys.
 public enum KeychainStore {
-    private static let service = "com.qybaihe.botark.ios"
+    private static let service = "com.eleven0215.botloft.ios"
+    /// Legacy Keychain service retained strictly for read-fallback and cleanup migration.
+    private static let legacyService = "com.qybaihe.botark.ios"
     private static let pairedDesktopKey = "paired_desktop_info_v1"
     private static let directHermesKey = "direct_hermes_credentials_v1"
 
@@ -35,18 +37,29 @@ public enum KeychainStore {
         #endif
     }
 
-    public static func load<T: Decodable>(_ type: T.Type, forKey account: String) -> T? {
+    private static func loadData(forKey account: String, service serviceName: String) -> (OSStatus, Data?) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
+            kSecAttrService as String: serviceName,
             kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecSuccess, let data = result as? Data {
+        return (status, status == errSecSuccess ? result as? Data : nil)
+    }
+
+    public static func load<T: Decodable>(_ type: T.Type, forKey account: String) -> T? {
+        let (status, primaryData) = loadData(forKey: account, service: service)
+        if let data = primaryData {
             return try? JSONDecoder().decode(type, from: data)
+        }
+        if status == errSecItemNotFound {
+            let (_, legacyData) = loadData(forKey: account, service: legacyService)
+            if let data = legacyData {
+                return try? JSONDecoder().decode(type, from: data)
+            }
         }
         #if targetEnvironment(simulator)
         if status == errSecMissingEntitlement,
@@ -58,12 +71,14 @@ public enum KeychainStore {
     }
 
     public static func delete(forKey account: String) {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account
-        ]
-        SecItemDelete(query as CFDictionary)
+        for serviceName in [service, legacyService] {
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: serviceName,
+                kSecAttrAccount as String: account
+            ]
+            SecItemDelete(query as CFDictionary)
+        }
         #if targetEnvironment(simulator)
         try? FileManager.default.removeItem(at: simulatorFallbackUrl(forKey: account))
         #endif

@@ -28,7 +28,7 @@ const macArchs = cliArgs.has('--arm64')
 
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
-  appId: 'com.qybaihe.botark',
+  appId: 'com.eleven0215.botloft',
   productName: 'BotLoft',
   copyright: 'Copyright © 2026 BotLoft contributors',
   directories: {

@@ -1,4 +1,4 @@
-package com.qybaihe.botloft.model
+package com.eleven0215.botloft.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable

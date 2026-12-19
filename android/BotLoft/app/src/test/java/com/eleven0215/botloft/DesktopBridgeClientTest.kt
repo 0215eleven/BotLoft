@@ -1,11 +1,11 @@
-package com.qybaihe.botloft
+package com.eleven0215.botloft
 
-import com.qybaihe.botloft.model.CreateRoomRequest
-import com.qybaihe.botloft.model.MobileOutboundAttachment
-import com.qybaihe.botloft.model.PairedDesktopInfo
-import com.qybaihe.botloft.model.PlatformId
-import com.qybaihe.botloft.service.DesktopBridgeClient
-import com.qybaihe.botloft.service.DesktopBridgeException
+import com.eleven0215.botloft.model.CreateRoomRequest
+import com.eleven0215.botloft.model.MobileOutboundAttachment
+import com.eleven0215.botloft.model.PairedDesktopInfo
+import com.eleven0215.botloft.model.PlatformId
+import com.eleven0215.botloft.service.DesktopBridgeClient
+import com.eleven0215.botloft.service.DesktopBridgeException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray

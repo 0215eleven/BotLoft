@@ -1,4 +1,4 @@
-package com.qybaihe.botloft.service
+package com.eleven0215.botloft.service
 
 import java.security.MessageDigest
 import java.security.SecureRandom

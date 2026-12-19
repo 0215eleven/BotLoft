@@ -1,4 +1,4 @@
-package com.qybaihe.botloft.ui.screens
+package com.eleven0215.botloft.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -51,13 +51,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.qybaihe.botloft.model.PlatformId
-import com.qybaihe.botloft.ui.components.PlatformIcon
-import com.qybaihe.botloft.ui.theme.ArkColors
-import com.qybaihe.botloft.ui.theme.ArkMonoFamily
-import com.qybaihe.botloft.ui.theme.ArkSansFamily
-import com.qybaihe.botloft.ui.theme.LivingPulseDot
-import com.qybaihe.botloft.viewmodel.BotLoftUiState
+import com.eleven0215.botloft.model.PlatformId
+import com.eleven0215.botloft.ui.components.PlatformIcon
+import com.eleven0215.botloft.ui.theme.ArkColors
+import com.eleven0215.botloft.ui.theme.ArkMonoFamily
+import com.eleven0215.botloft.ui.theme.ArkSansFamily
+import com.eleven0215.botloft.ui.theme.LivingPulseDot
+import com.eleven0215.botloft.viewmodel.BotLoftUiState
 
 @Composable
 fun SyncSettingsScreen(

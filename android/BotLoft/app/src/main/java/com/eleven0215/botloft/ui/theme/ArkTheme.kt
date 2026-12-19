@@ -1,4 +1,4 @@
-package com.qybaihe.botloft.ui.theme
+package com.eleven0215.botloft.ui.theme
 
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -28,9 +28,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.qybaihe.botloft.R
-import com.qybaihe.botloft.model.ConnectionStatus
-import com.qybaihe.botloft.model.PlatformId
+import com.eleven0215.botloft.R
+import com.eleven0215.botloft.model.ConnectionStatus
+import com.eleven0215.botloft.model.PlatformId
 
 /**
  * Custom bundled Plus Jakarta Sans + JetBrains Mono font families.

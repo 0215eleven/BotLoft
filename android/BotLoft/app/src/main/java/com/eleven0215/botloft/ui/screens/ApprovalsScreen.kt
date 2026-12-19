@@ -1,4 +1,4 @@
-package com.qybaihe.botloft.ui.screens
+package com.eleven0215.botloft.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,13 +29,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.qybaihe.botloft.model.PendingApprovalItem
-import com.qybaihe.botloft.ui.components.PlatformBadgePill
-import com.qybaihe.botloft.ui.components.PlatformIcon
-import com.qybaihe.botloft.ui.theme.ArkColors
-import com.qybaihe.botloft.ui.theme.ArkMonoFamily
-import com.qybaihe.botloft.ui.theme.ArkSansFamily
-import com.qybaihe.botloft.viewmodel.BotLoftUiState
+import com.eleven0215.botloft.model.PendingApprovalItem
+import com.eleven0215.botloft.ui.components.PlatformBadgePill
+import com.eleven0215.botloft.ui.components.PlatformIcon
+import com.eleven0215.botloft.ui.theme.ArkColors
+import com.eleven0215.botloft.ui.theme.ArkMonoFamily
+import com.eleven0215.botloft.ui.theme.ArkSansFamily
+import com.eleven0215.botloft.viewmodel.BotLoftUiState
 
 @Composable
 fun ApprovalsScreen(

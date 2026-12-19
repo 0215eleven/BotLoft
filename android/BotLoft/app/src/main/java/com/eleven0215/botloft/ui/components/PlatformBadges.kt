@@ -1,4 +1,4 @@
-package com.qybaihe.botloft.ui.components
+package com.eleven0215.botloft.ui.components
 
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -26,14 +26,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.qybaihe.botloft.R
-import com.qybaihe.botloft.model.ConnectionStatus
-import com.qybaihe.botloft.model.PlatformId
-import com.qybaihe.botloft.model.SyncedBot
-import com.qybaihe.botloft.ui.theme.ArkColors
-import com.qybaihe.botloft.ui.theme.ArkSansFamily
-import com.qybaihe.botloft.ui.theme.brandColor
-import com.qybaihe.botloft.ui.theme.dotColor
+import com.eleven0215.botloft.R
+import com.eleven0215.botloft.model.ConnectionStatus
+import com.eleven0215.botloft.model.PlatformId
+import com.eleven0215.botloft.model.SyncedBot
+import com.eleven0215.botloft.ui.theme.ArkColors
+import com.eleven0215.botloft.ui.theme.ArkSansFamily
+import com.eleven0215.botloft.ui.theme.brandColor
+import com.eleven0215.botloft.ui.theme.dotColor
 
 fun PlatformId.drawableRes(): Int = when (this) {
     PlatformId.META_MUSE -> R.drawable.ic_platform_muse
