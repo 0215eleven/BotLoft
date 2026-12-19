@@ -19,6 +19,7 @@ struct SyncSettingsView: View {
     @State private var relayError: String?
     @State private var showHarkDirectLogin = false
     @State private var showGeminiWebDirectLogin = false
+    @State private var showDotDirectLogin = false
     @State private var headerBottomY: CGFloat = 0
     private let theme = ThemeStore.shared
 
@@ -40,6 +41,7 @@ struct SyncSettingsView: View {
                 obsidianBridgeHeroCard
                 harkDirectCard
                 geminiWebDirectCard
+                dotDirectCard
                 if store.pairedDesktop != nil {
                     relaySettingsCard
                 }
@@ -108,6 +110,11 @@ struct SyncSettingsView: View {
         .sheet(isPresented: $showGeminiWebDirectLogin) {
             GeminiWebDirectLoginSheet(store: store) {
                 showGeminiWebDirectLogin = false
+            }
+        }
+        .sheet(isPresented: $showDotDirectLogin) {
+            DotDirectLoginSheet(store: store) {
+                showDotDirectLogin = false
             }
         }
     }
@@ -606,6 +613,114 @@ struct SyncSettingsView: View {
                     if store.geminiWebDirectCredentials != nil {
                         Button {
                             store.signOutGeminiWebDirect()
+                        } label: {
+                            Text(String(localized: "Hark.Direct.SignOut", defaultValue: "Sign Out"))
+                                .font(ArkFont.semibold(12.5))
+                                .foregroundStyle(ArkTheme.rose)
+                                .padding(.horizontal, 14)
+                                .frame(height: 36)
+                                .background(ArkTheme.rose.opacity(0.12), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(14)
+            .liquidGlassCard(cornerRadius: 20)
+        }
+    }
+
+    private var dotDirectCard: some View {
+        let signedIn = store.isDotDirectSignedIn
+        let expired = store.dotDirectAuthExpired
+        let accountLabel: String = {
+            let base = store.dotDirectCredentials?.email
+                ?? store.dotDirectCredentials?.displayName
+                ?? "chatgpt.com/dots"
+            if let plan = store.dotDirectCredentials?.planType, !plan.isEmpty {
+                return "\(base) · \(plan.uppercased())"
+            }
+            return base
+        }()
+
+        return VStack(alignment: .leading, spacing: 7) {
+            sectionLabel(String(localized: "Dot.Direct.SettingsSection", defaultValue: "ChatGPT Dot Direct (On-Device)"))
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    PlatformIconView(platform: .dot, size: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(String(localized: "Dot.Direct.CardTitle", defaultValue: "ChatGPT Dot Direct Chat"))
+                                .font(ArkFont.semibold(14))
+                                .foregroundStyle(.primary)
+                            if signedIn {
+                                Text(String(localized: "Hark.Direct.Badge", defaultValue: "Direct"))
+                                    .font(ArkFont.mono(9.5))
+                                    .foregroundStyle(ArkTheme.emerald)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(ArkTheme.emerald.opacity(0.14), in: Capsule())
+                            } else if expired {
+                                Text(String(localized: "Hark.Direct.ExpiredTag", defaultValue: "Expired"))
+                                    .font(ArkFont.mono(9.5))
+                                    .foregroundStyle(ArkTheme.amber)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(ArkTheme.amber.opacity(0.14), in: Capsule())
+                            }
+                        }
+                        Text(
+                            signedIn
+                                ? accountLabel
+                                : (expired
+                                    ? String(localized: "Dot.Direct.SessionExpired", defaultValue: "Your ChatGPT Dot sign-in expired. Please sign in again.")
+                                    : String(localized: "Dot.Direct.NotSignedIn", defaultValue: "Sign in to ChatGPT Dot to chat directly from this iPhone."))
+                        )
+                        .font(ArkFont.regular(11.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                    }
+                    Spacer(minLength: 4)
+                }
+
+                Toggle(isOn: $store.preferDirectDot) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(localized: "Hark.Direct.PreferToggle", defaultValue: "Always Use Mobile Direct"))
+                            .font(ArkFont.medium(13))
+                            .foregroundStyle(.primary)
+                        Text(String(localized: "Hark.Direct.PreferSubtitle", defaultValue: "Automatically used when your computer is offline. Enable to bypass the desktop bridge even when online."))
+                            .font(ArkFont.regular(11))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .tint(PlatformId.dot.brandColor)
+
+                HStack(spacing: 8) {
+                    Button {
+                        showDotDirectLogin = true
+                    } label: {
+                        Text(
+                            signedIn
+                                ? String(localized: "Hark.Direct.Reconnect", defaultValue: "Re-sign In")
+                                : (expired
+                                    ? String(localized: "Hark.Direct.SignInAgain", defaultValue: "Sign In Again")
+                                    : String(localized: "Dot.Direct.SignIn", defaultValue: "Sign In to ChatGPT Dot"))
+                        )
+                        .font(ArkFont.semibold(12.5))
+                        .foregroundStyle(signedIn ? .primary : ArkTheme.onInk)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .background(
+                            signedIn ? AnyShapeStyle(ArkTheme.subtleFill) : AnyShapeStyle(ArkTheme.ink),
+                            in: Capsule()
+                        )
+                    }
+                    .buttonStyle(.plain)
+
+                    if store.dotDirectCredentials != nil {
+                        Button {
+                            store.signOutDotDirect()
                         } label: {
                             Text(String(localized: "Hark.Direct.SignOut", defaultValue: "Sign Out"))
                                 .font(ArkFont.semibold(12.5))

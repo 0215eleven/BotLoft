@@ -34,6 +34,7 @@ struct ChatView: View {
     @State private var showHarkDirectLogin = false
     @State private var showHarkProjectsSheet = false
     @State private var showGeminiWebDirectLogin = false
+    @State private var showDotDirectLogin = false
     /// Global y of the header's bottom edge / composer's top edge, for the edge scrims.
     @State private var chromeHeaderBottomY: CGFloat = 0
     @State private var chromeComposerTopY: CGFloat = 0
@@ -129,15 +130,22 @@ struct ChatView: View {
                 showGeminiWebDirectLogin = false
             }
         }
+        .sheet(isPresented: $showDotDirectLogin) {
+            DotDirectLoginSheet(store: store) {
+                showDotDirectLogin = false
+            }
+        }
     }
 
     private func studioCanvas(for bot: SyncedBot) -> some View {
         let isTyping = store.typingByBotId[bot.id] == true
         let isDirectHark = store.isHarkDirectActive(for: bot)
         let isDirectGeminiWeb = store.isGeminiWebDirectActive(for: bot)
+        let isDirectDot = store.isDotDirectActive(for: bot)
         let canSend = store.canSend(to: bot)
-        let canAttach = (store.connectionState.isBridgeConnected && !isDirectHark && !isDirectGeminiWeb)
+        let canAttach = (store.connectionState.isBridgeConnected && !isDirectHark && !isDirectGeminiWeb && !isDirectDot)
             || (isDirectGeminiWeb && store.isGeminiWebDirectSignedIn)
+            || (isDirectDot && store.isDotDirectSignedIn && store.selectedDotModelId.isEmpty)
 
         let refreshHandler: (() async -> Void)? = {
             if isDirectHark && store.isHarkDirectSignedIn {
@@ -150,6 +158,12 @@ struct ChatView: View {
                 return {
                     await store.refreshGeminiWebDirectHistory(for: bot, force: true)
                     await store.refreshGeminiWebConversations()
+                }
+            }
+            if isDirectDot && store.isDotDirectSignedIn {
+                return {
+                    await store.refreshDotProfiles()
+                    await store.refreshDotDirectHistory(for: bot, force: true)
                 }
             }
             return nil
@@ -182,6 +196,12 @@ struct ChatView: View {
                     await store.refreshGeminiWebConversations()
                     await store.refreshGeminiWebDirectHistory(for: bot, force: false)
                 }
+            } else if isDirectDot && store.isDotDirectSignedIn {
+                Task {
+                    await store.refreshDotModels(force: false)
+                    await store.refreshDotProfiles()
+                    await store.refreshDotDirectHistory(for: bot, force: false)
+                }
             }
         }
         .onChange(of: scenePhase) { _, newPhase in
@@ -193,6 +213,11 @@ struct ChatView: View {
                 Task {
                     await store.refreshGeminiWebDirectHistory(for: bot, force: false)
                     await store.refreshGeminiWebConversations()
+                }
+            } else if isDirectDot && store.isDotDirectSignedIn {
+                Task {
+                    await store.refreshDotProfiles()
+                    await store.refreshDotDirectHistory(for: bot, force: false)
                 }
             }
         }
@@ -207,6 +232,12 @@ struct ChatView: View {
 
                 if isDirectGeminiWeb && store.isGeminiWebDirectSignedIn {
                     geminiWebDirectControlsBar(for: bot)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 6)
+                }
+
+                if isDirectDot && store.isDotDirectSignedIn {
+                    dotDirectControlsBar(for: bot)
                         .padding(.horizontal, 14)
                         .padding(.bottom, 6)
                 }
@@ -249,6 +280,20 @@ struct ChatView: View {
                     .padding(.bottom, 6)
                 }
 
+                if isDirectDot && !store.isDotDirectSignedIn {
+                    DotDirectAuthBanner(expired: store.dotDirectAuthExpired) {
+                        showDotDirectLogin = true
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
+                } else if isDirectDot, let err = store.dotDirectStatusError, !err.isEmpty {
+                    directStatusErrorPill(err) {
+                        store.dotDirectStatusError = nil
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
+                }
+
                 // Floating editorial approval card(s)
                 if !botApprovals.isEmpty {
                     VStack(spacing: 6) {
@@ -274,6 +319,13 @@ struct ChatView: View {
                     await store.refreshGeminiWebModels(force: false)
                     await store.refreshGeminiWebConversations()
                     await store.refreshGeminiWebDirectHistory(for: bot)
+                }
+            }
+            .task(id: "\(bot.id)-\(bot.activeSessionId ?? "")-\(isDirectDot)-\(store.isDotDirectSignedIn)-\(store.selectedDotModelId)") {
+                if isDirectDot && store.isDotDirectSignedIn {
+                    await store.refreshDotModels(force: false)
+                    await store.refreshDotProfiles()
+                    await store.refreshDotDirectHistory(for: bot)
                 }
             }
             .task(id: "\(bot.id)-\(isDirectHark)-\(store.isHarkDirectSignedIn)-\(store.canManageHarkProjects(for: bot))") {
@@ -825,6 +877,144 @@ struct ChatView: View {
         }
     }
 
+    /// Floating sub-header bar for ChatGPT Dot Direct: model selector (`model/list`) + Dot profile/session switcher.
+    private func dotDirectControlsBar(for bot: SyncedBot) -> some View {
+        let modelLabel: String = {
+            if let m = store.selectedDotModel { return m.displayName }
+            if !store.selectedDotModelId.isEmpty { return store.selectedDotModelId }
+            return String(localized: "Dot.Direct.ModeRoom", defaultValue: "Dot Room")
+        }()
+        let activeProfile = store.dotProfiles.first { $0.messagingRoomId == bot.activeSessionId }
+        let profileLabel = activeProfile?.displayName ?? String(localized: "GeminiWeb.Direct.History", defaultValue: "History")
+        let busy = store.dotDirectHistoryLoadingBotId == bot.id || store.dotModelsLoading || store.dotProfilesLoading
+
+        return HStack(spacing: 8) {
+            Menu {
+                Button {
+                    store.selectDotModel(id: "")
+                } label: {
+                    if store.selectedDotModelId.isEmpty {
+                        Label(String(localized: "Dot.Direct.ModeRoomDefault", defaultValue: "Dot Room (Default)"), systemImage: "checkmark")
+                    } else {
+                        Text(String(localized: "Dot.Direct.ModeRoomDefault", defaultValue: "Dot Room (Default)"))
+                    }
+                }
+
+                if !store.dotModels.isEmpty {
+                    Section(String(localized: "GeminiWeb.Direct.ModelsSection", defaultValue: "Available Models")) {
+                        ForEach(store.dotModels) { model in
+                            Button {
+                                store.selectDotModel(id: model.id)
+                            } label: {
+                                if model.id == store.selectedDotModelId {
+                                    Label(model.displayName, systemImage: "checkmark")
+                                } else {
+                                    Text(model.displayName)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Section(String(localized: "GeminiWeb.Direct.ModelsSection", defaultValue: "Available Models")) {
+                        Button {
+                            store.selectDotModel(id: DotDirectProtocol.defaultNativeModel)
+                        } label: {
+                            if store.selectedDotModelId == DotDirectProtocol.defaultNativeModel {
+                                Label(DotDirectProtocol.defaultNativeModel, systemImage: "checkmark")
+                            } else {
+                                Text(DotDirectProtocol.defaultNativeModel)
+                            }
+                        }
+                    }
+                }
+
+                Divider()
+                Button {
+                    Task { await store.refreshDotModels(force: true) }
+                } label: {
+                    Label(String(localized: "GeminiWeb.Direct.RefreshModels", defaultValue: "Refresh Models"), systemImage: "arrow.clockwise")
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "cpu")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(PlatformId.dot.brandColor)
+                    Text(modelLabel)
+                        .font(ArkFont.semibold(11.5))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .liquidGlassCapsule(interactive: true)
+            }
+            .buttonStyle(.plain)
+
+            Menu {
+                Button {
+                    Task { await store.startNewDotConversation(for: bot) }
+                } label: {
+                    Label(String(localized: "New Chat"), systemImage: "square.and.pencil")
+                }
+
+                if !store.dotProfiles.isEmpty {
+                    Section(String(localized: "Dot.Direct.ProfilesSection", defaultValue: "Dot Profiles")) {
+                        ForEach(store.dotProfiles) { profile in
+                            Button {
+                                store.switchDotProfile(for: bot, profile: profile)
+                            } label: {
+                                if profile.messagingRoomId == bot.activeSessionId {
+                                    Label(profile.displayName, systemImage: "checkmark")
+                                } else {
+                                    Text(profile.displayName)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Divider()
+                Button {
+                    Task {
+                        await store.refreshDotProfiles()
+                        await store.refreshDotDirectHistory(for: bot, force: true)
+                    }
+                } label: {
+                    Label(String(localized: "Hark.Projects.Refresh", defaultValue: "Refresh List"), systemImage: "arrow.clockwise")
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "bubble.left.and.bubble.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Text(profileLabel)
+                        .font(ArkFont.medium(11.5))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .frame(maxWidth: 180, alignment: .leading)
+                .liquidGlassCapsule(interactive: true)
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 0)
+
+            if busy {
+                ProgressView()
+                    .controlSize(.mini)
+                    .padding(.trailing, 4)
+            }
+        }
+    }
+
     private func shortTransportLabel(for bot: SyncedBot) -> String {
         if store.isHarkDirectActive(for: bot) {
             if store.isHarkDirectSignedIn {
@@ -840,6 +1030,15 @@ struct ChatView: View {
                 return String(localized: "Hark.Direct.Badge", defaultValue: "Direct")
             }
             if store.geminiWebDirectAuthExpired {
+                return String(localized: "Hark.Direct.ExpiredBadge", defaultValue: "Direct · Expired")
+            }
+            return String(localized: "Hark.Direct.SignInBadge", defaultValue: "Direct · Sign In")
+        }
+        if store.isDotDirectActive(for: bot) {
+            if store.isDotDirectSignedIn {
+                return String(localized: "Hark.Direct.Badge", defaultValue: "Direct")
+            }
+            if store.dotDirectAuthExpired {
                 return String(localized: "Hark.Direct.ExpiredBadge", defaultValue: "Direct · Expired")
             }
             return String(localized: "Hark.Direct.SignInBadge", defaultValue: "Direct · Sign In")
@@ -1450,5 +1649,59 @@ private struct GeminiWebDirectAuthBanner: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .liquidGlassCard(cornerRadius: 18, accentBorder: (expired ? ArkTheme.amber : PlatformId.geminiWeb.brandColor).opacity(0.35))
+    }
+}
+
+private struct DotDirectAuthBanner: View {
+    let expired: Bool
+    let onSignIn: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: expired ? "exclamationmark.triangle.fill" : "circle.hexagongrid.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(expired ? ArkTheme.amber : PlatformId.dot.brandColor)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(
+                    expired
+                        ? String(localized: "Dot.Direct.ExpiredBannerTitle", defaultValue: "ChatGPT Dot Sign-In Expired")
+                        : String(localized: "Dot.Direct.SignInBannerTitle", defaultValue: "Chat Directly with ChatGPT Dot")
+                )
+                .font(ArkFont.semibold(12.5))
+                .foregroundStyle(.primary)
+
+                Text(
+                    expired
+                        ? String(localized: "Dot.Direct.ExpiredBannerSubtitle", defaultValue: "Sign in again to keep chatting while your computer is offline.")
+                        : String(localized: "Dot.Direct.SignInBannerSubtitle", defaultValue: "Sign in on this iPhone to chat with ChatGPT Dot even when your computer is offline.")
+                )
+                .font(ArkFont.regular(11))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+            }
+
+            Spacer(minLength: 4)
+
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                onSignIn()
+            } label: {
+                Text(
+                    expired
+                        ? String(localized: "Hark.Direct.SignInAgain", defaultValue: "Sign In Again")
+                        : String(localized: "Hark.Direct.SignIn", defaultValue: "Sign In")
+                )
+                .font(ArkFont.semibold(12))
+                .foregroundStyle(ArkTheme.onInk)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(ArkTheme.ink, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .liquidGlassCard(cornerRadius: 18, accentBorder: (expired ? ArkTheme.amber : PlatformId.dot.brandColor).opacity(0.35))
     }
 }

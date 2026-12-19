@@ -325,3 +325,24 @@
 "GeminiWeb.Direct.RefreshModels" = "Refresh Models";
 "GeminiWeb.Direct.History" = "History";
 "GeminiWeb.Direct.ConversationsSection" = "Recent Conversations";
+
+/* ChatGPT Dot Direct */
+"Dot.Direct.TransportSummary" = "Direct from this iPhone · ChatGPT Dot";
+"Dot.Direct.SettingsSection" = "ChatGPT Dot Direct (On-Device)";
+"Dot.Direct.CardTitle" = "ChatGPT Dot Direct Chat";
+"Dot.Direct.SignIn" = "Sign In to ChatGPT Dot";
+"Dot.Direct.LoginTitle" = "Sign in to ChatGPT Dot";
+"Dot.Direct.NotSignedIn" = "Sign in to ChatGPT Dot to chat directly from this iPhone.";
+"Dot.Direct.SessionExpired" = "Your ChatGPT Dot sign-in expired. Please sign in again.";
+"Dot.Direct.MissingCookies" = "Sign in to chatgpt.com/dots first.";
+"Dot.Direct.SessionIncomplete" = "Sign-in is not complete yet. Finish signing in on chatgpt.com/dots first.";
+"Dot.Direct.RateLimited" = "ChatGPT Dot rate limit reached (HTTP 429). Please try again shortly.";
+"Dot.Direct.Cancelled" = "Generation cancelled.";
+"Dot.Direct.NotEnabled" = "Dot is not enabled on this ChatGPT plan.";
+"Dot.Direct.SignInBannerTitle" = "Chat Directly with ChatGPT Dot";
+"Dot.Direct.SignInBannerSubtitle" = "Sign in on this iPhone to chat with ChatGPT Dot even when your computer is offline.";
+"Dot.Direct.ExpiredBannerTitle" = "ChatGPT Dot Sign-In Expired";
+"Dot.Direct.ExpiredBannerSubtitle" = "Sign in again to keep chatting while your computer is offline.";
+"Dot.Direct.ModeRoom" = "Dot Room";
+"Dot.Direct.ModeRoomDefault" = "Dot Room (Default)";
+"Dot.Direct.ProfilesSection" = "Dot Profiles";
