@@ -178,6 +178,9 @@ public struct SyncedBot: Codable, Identifiable, Equatable, Sendable {
     public var activeSessionId: String?
     public var standaloneUrl: String?
     public var lastActivityAt: Double
+    /// Hark only: the account's projects as listed by the desktop (nil until it has fetched them,
+    /// or when the desktop predates project sync). `activeSessionId` is the selected project.
+    public var harkProjects: [SyncedHarkProject]?
 
     public var isStandaloneWeb: Bool {
         guard let url = standaloneUrl?.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
@@ -212,6 +215,23 @@ public struct SyncedBot: Codable, Identifiable, Equatable, Sendable {
         self.activeSessionId = activeSessionId
         self.standaloneUrl = standaloneUrl
         self.lastActivityAt = lastActivityAt
+    }
+}
+
+public struct SyncedHarkProject: Codable, Identifiable, Equatable, Sendable, Hashable {
+    public let id: String
+    public var title: String
+    public var main: Bool?
+    public var archived: Bool?
+
+    public var isMain: Bool { main == true }
+    public var isArchived: Bool { archived == true }
+
+    public init(id: String, title: String, main: Bool? = nil, archived: Bool? = nil) {
+        self.id = id
+        self.title = title
+        self.main = main
+        self.archived = archived
     }
 }
 

@@ -61,7 +61,24 @@ export interface MobileSyncedBot {
   activeAccountId: string
   activeSessionId?: string
   lastActivityAt: number
+  /**
+   * Hark only: the account's project list (Hark "conversations"), so the phone can show and
+   * switch the active project. `activeSessionId` is the selected project's id. Omitted until the
+   * desktop has fetched the list; older companions ignore it.
+   */
+  harkProjects?: MobileSyncedHarkProject[]
 }
+
+export interface MobileSyncedHarkProject {
+  id: string
+  title: string
+  /** The account's main conversation (Hark lists it without a title). */
+  main?: boolean
+  archived?: boolean
+}
+
+/** Longest project title accepted from a companion's create request. */
+export const MOBILE_HARK_PROJECT_TITLE_MAX = 120
 
 export interface MobileSyncedMessage {
   id: string
@@ -735,6 +752,22 @@ export type MobileRelayCommand =
   | {
       kind: 'stopRoom'
       roomId: string
+    }
+  | {
+      /** Hark: make `projectId` the bot's active project (history reloads, sends go there). */
+      kind: 'switchHarkProject'
+      botId: string
+      projectId: string
+    }
+  | {
+      /** Hark: create a project and switch to it; an empty title lets Hark name it. */
+      kind: 'createHarkProject'
+      botId: string
+      title?: string
+    }
+  | {
+      kind: 'refreshHarkProjects'
+      botId: string
     }
   | {
       kind: 'decideApproval'

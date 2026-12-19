@@ -17,6 +17,7 @@ import { WebSocketServer, WebSocket } from 'ws'
 import {
   applyMobileSnapshotPatch,
   buildPairingUri,
+  MOBILE_HARK_PROJECT_TITLE_MAX,
   MOBILE_SYNC_ORCA_PLATFORM_CAPABILITY,
   MOBILE_SYNC_ROOM_CREATE_CAPABILITY,
   MOBILE_SYNC_SNAPSHOT_PATCH_CAPABILITY,
@@ -1164,6 +1165,40 @@ export class MobileSyncServer {
           return
         }
         this.options.onCommand?.({ kind: 'stopRoom', roomId })
+        sendJson(res, 200, { ok: true })
+        return
+      }
+
+      // Hark projects: switch / create / refresh the bot's project list (relayed to the renderer,
+      // which talks to Hark through the desktop's signed-in session).
+      const harkProjectMatch = /^\/api\/mobile\/v1\/bots\/([^/]+)\/hark-project$/.exec(pathname)
+      if (method === 'POST' && harkProjectMatch) {
+        const botId = decodeURIComponent(harkProjectMatch[1]!)
+        const body = await readJsonBody(req)
+        const projectId = typeof body['projectId'] === 'string' ? body['projectId'].trim() : ''
+        if (!projectId || projectId.length > 200) {
+          sendJson(res, 400, { ok: false, message: 'projectId required' })
+          return
+        }
+        this.options.onCommand?.({ kind: 'switchHarkProject', botId, projectId })
+        sendJson(res, 200, { ok: true })
+        return
+      }
+
+      const harkProjectsRefreshMatch = /^\/api\/mobile\/v1\/bots\/([^/]+)\/hark-projects\/refresh$/.exec(pathname)
+      if (method === 'POST' && harkProjectsRefreshMatch) {
+        const botId = decodeURIComponent(harkProjectsRefreshMatch[1]!)
+        this.options.onCommand?.({ kind: 'refreshHarkProjects', botId })
+        sendJson(res, 200, { ok: true })
+        return
+      }
+
+      const harkProjectsMatch = /^\/api\/mobile\/v1\/bots\/([^/]+)\/hark-projects$/.exec(pathname)
+      if (method === 'POST' && harkProjectsMatch) {
+        const botId = decodeURIComponent(harkProjectsMatch[1]!)
+        const body = await readJsonBody(req)
+        const title = typeof body['title'] === 'string' ? body['title'].trim().slice(0, MOBILE_HARK_PROJECT_TITLE_MAX) : ''
+        this.options.onCommand?.({ kind: 'createHarkProject', botId, ...(title ? { title } : {}) })
         sendJson(res, 200, { ok: true })
         return
       }

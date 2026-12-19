@@ -262,6 +262,11 @@ describe('MobileSyncServer zero-server LAN bridge', () => {
       expect(sends[1]?.clientMessageId).toMatch(/^mobile_/)
       expect((await postCommand('bots/bot_1/stop')).status).toBe(200)
       expect((await postCommand('bots/bot_1/new-session')).status).toBe(200)
+      expect((await postCommand('bots/bot_1/hark-project', {})).status).toBe(400)
+      expect((await postCommand('bots/bot_1/hark-project', { projectId: ' conv_2 ' })).status).toBe(200)
+      expect((await postCommand('bots/bot_1/hark-projects', { title: '  官网改版 ' })).status).toBe(200)
+      expect((await postCommand('bots/bot_1/hark-projects', {})).status).toBe(200)
+      expect((await postCommand('bots/bot_1/hark-projects/refresh')).status).toBe(200)
       expect((await postCommand('approvals/acc_h1/request%2Fone', {
         platformId: 'hermes',
         decision: 'allow_once'
@@ -269,6 +274,10 @@ describe('MobileSyncServer zero-server LAN bridge', () => {
       expect(commands).toEqual([
         { kind: 'stopGeneration', botId: 'bot_1' },
         { kind: 'newSession', botId: 'bot_1' },
+        { kind: 'switchHarkProject', botId: 'bot_1', projectId: 'conv_2' },
+        { kind: 'createHarkProject', botId: 'bot_1', title: '官网改版' },
+        { kind: 'createHarkProject', botId: 'bot_1' },
+        { kind: 'refreshHarkProjects', botId: 'bot_1' },
         { kind: 'decideApproval', accountId: 'acc_h1', platformId: 'hermes', approvalId: 'request/one', decision: 'allow_once' }
       ])
 

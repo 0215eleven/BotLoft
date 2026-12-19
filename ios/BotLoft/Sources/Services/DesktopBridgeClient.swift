@@ -251,6 +251,45 @@ public actor DesktopBridgeClient {
         _ = try? await session.data(for: req)
     }
 
+    /// Hark: switch the bot's active project on the desktop (it reloads history and re-syncs).
+    public func switchHarkProject(desktop: PairedDesktopInfo, botId: String, projectId: String) async throws {
+        try await postBotJSON(desktop: desktop, botId: botId, path: "hark-project", body: ["projectId": projectId])
+    }
+
+    /// Hark: create a project (empty title lets Hark name it) and switch to it.
+    public func createHarkProject(desktop: PairedDesktopInfo, botId: String, title: String) async throws {
+        try await postBotJSON(desktop: desktop, botId: botId, path: "hark-projects", body: ["title": title])
+    }
+
+    /// Hark: ask the desktop to re-fetch the project list now.
+    public func refreshHarkProjects(desktop: PairedDesktopInfo, botId: String) async {
+        try? await postBotJSON(desktop: desktop, botId: botId, path: "hark-projects/refresh", body: [:])
+    }
+
+    private func postBotJSON(desktop: PairedDesktopInfo, botId: String, path: String, body: [String: String]) async throws {
+        let pathSegment = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/?#%"))
+        let encodedBot = botId.addingPercentEncoding(withAllowedCharacters: pathSegment) ?? botId
+        guard let url = URL(string: "\(Self.httpBaseUrl(endpoint: desktop.activeHost, port: desktop.port))/api/mobile/v1/bots/\(encodedBot)/\(path)") else {
+            throw DesktopBridgeError.invalidResponse("Invalid URL")
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(desktop.deviceToken)", forHTTPHeaderField: "Authorization")
+        req.httpBody = try JSONEncoder().encode(body)
+        let (data, resp) = try await session.data(for: req)
+        guard let http = resp as? HTTPURLResponse else { throw DesktopBridgeError.invalidResponse("No status") }
+        if http.statusCode == 401 { throw DesktopBridgeError.unauthorized }
+        guard http.statusCode == 200 else {
+            struct ErrorResponse: Decodable { let message: String? }
+            let payload = try? JSONDecoder().decode(ErrorResponse.self, from: data)
+            if http.statusCode == 404 {
+                throw DesktopBridgeError.serverError(String(localized: "Hark.Projects.UpdateDesktop", defaultValue: "Update BotLoft on your computer to switch Hark projects from the phone."))
+            }
+            throw DesktopBridgeError.serverError(payload?.message ?? "HTTP \(http.statusCode)")
+        }
+    }
+
     public func sendRoomMessage(
         desktop: PairedDesktopInfo,
         roomId: String,

@@ -1,4 +1,5 @@
 import { belongsToSelectedSession } from './sessionEvents'
+import { createMobileHarkProjects } from './mobileHarkProjects'
 import {
   clearFailedMediaForAccount,
   createMobileSnapshotBuilder,
@@ -26,6 +27,7 @@ import { getBridge } from '@/lib/bridge'
 import { isHumanRoomMessage, supportsCollabRooms } from '@/rooms/model'
 import { addRoom, isRoomRunning, stopRoom, submitBrief, useRooms } from '@/rooms/roomStore'
 import { useBotStore } from '@/store/botStore'
+import { HARK_PROJECTS_POLL_MS } from '@shared/harkProjects'
 
 const SNAPSHOT_DEBOUNCE_MS = 750
 const SNAPSHOT_MAX_WAIT_MS = 3_000
@@ -170,7 +172,34 @@ export function startMobileSyncBridge(): () => void {
   const mobileSync = getBridge()?.mobileSync
   if (!mobileSync) return () => undefined
 
-  const buildSnapshot = createMobileSnapshotBuilder()
+  const buildBaseSnapshot = createMobileSnapshotBuilder()
+  const harkProjects = createMobileHarkProjects({
+    rpc: (request) => getBridge()?.hark?.rpc(request),
+    onChange: () => scheduleSnapshotPush()
+  })
+  const buildSnapshot: typeof buildBaseSnapshot = (onMediaResolved, approvals) =>
+    harkProjects.decorate(buildBaseSnapshot(onMediaResolved, approvals))
+  const harkAccountIds = () => {
+    const state = useBotStore.getState()
+    const ids = new Set<string>()
+    for (const bot of state.bots) {
+      if (bot.platformId !== 'hark' || !bot.activeAccountId) continue
+      if (['online', 'busy'].includes(state.accounts[bot.activeAccountId]?.status ?? '')) ids.add(bot.activeAccountId)
+    }
+    return [...ids]
+  }
+  const refreshHarkProjects = (force = false) => {
+    if (!hasClients()) return
+    for (const accountId of harkAccountIds()) void harkProjects.refresh(accountId, force)
+  }
+  /** Only accounts with no list yet (cheap to call on every store change). */
+  const refreshMissingHarkProjects = () => {
+    if (!hasClients()) return
+    for (const accountId of harkAccountIds()) {
+      if (!harkProjects.projects[accountId]) void harkProjects.refresh(accountId)
+    }
+  }
+  const harkPoll = setInterval(() => refreshHarkProjects(), HARK_PROJECTS_POLL_MS)
   const syncEpoch = createId('msync')
   let syncRevision = 0
   let lastSyncedSnapshot: MobileWorkspaceSnapshot | undefined
@@ -243,6 +272,8 @@ export function startMobileSyncBridge(): () => void {
     ) {
       scheduleSnapshotPush()
     }
+    // A Hark account came online (or a Hark bot was added) while a phone is connected.
+    if (state.accounts !== prev.accounts || state.bots.length !== prev.bots.length) refreshMissingHarkProjects()
   })
 
   // Push when collaboration rooms, live speaker turns, streaming replies, or room errors change
@@ -356,6 +387,27 @@ export function startMobileSyncBridge(): () => void {
   // Execute the remaining commands sent from paired devices.
   const unsubCommands = mobileSync.onCommand((cmd) => {
     const store = useBotStore.getState()
+    if (cmd.kind === 'switchHarkProject' || cmd.kind === 'createHarkProject' || cmd.kind === 'refreshHarkProjects') {
+      const bot = store.bots.find((b) => b.id === cmd.botId)
+      if (!bot || bot.platformId !== 'hark') return
+      const accountId = bot.activeAccountId
+      if (cmd.kind === 'refreshHarkProjects') {
+        void harkProjects.refresh(accountId, true)
+      } else if (cmd.kind === 'switchHarkProject') {
+        void store.switchHarkSession(bot.id, cmd.projectId).catch(() => undefined)
+      } else {
+        const title = cmd.title?.trim() ?? ''
+        void store
+          .startNewHarkSession(bot.id, title)
+          .then((id) => {
+            if (id) harkProjects.addPending(accountId, { id, title: title || '新项目', createdAt: Date.now() })
+            // Hark's list can trail the create (and fills in an auto title); check again shortly.
+            setTimeout(() => void harkProjects.refresh(accountId, true), 3_000)
+          })
+          .catch(() => undefined)
+      }
+      return
+    }
     if (cmd.kind === 'stopGeneration') {
       void store.cancelGeneration(cmd.botId)
     } else if (cmd.kind === 'stopRoom') {
@@ -399,7 +451,10 @@ export function startMobileSyncBridge(): () => void {
 
   const unsubState = mobileSync.onStateChanged((st) => {
     const wasRunning = status?.running
+    const hadClients = hasClients()
     status = st
+    // A phone just connected: fetch Hark project lists so its project menu fills in.
+    if (!hadClients && hasClients()) refreshHarkProjects()
     if (wasRunning === false && st.running) lastSyncedSnapshot = undefined
     if (!hasClients()) cancelSnapshotPush()
     if (st.snapshotRequestId) {
@@ -415,11 +470,13 @@ export function startMobileSyncBridge(): () => void {
   void mobileSync.getState().then((st) => {
     if (disposed || status) return
     status = st
+    refreshHarkProjects()
     scheduleSnapshotPush()
   }).catch(() => undefined)
 
   return () => {
     disposed = true
+    clearInterval(harkPoll)
     cancelSnapshotPush()
     unsubStore()
     unsubRooms()
