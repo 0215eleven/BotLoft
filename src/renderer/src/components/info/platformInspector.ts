@@ -113,6 +113,14 @@ export const PLATFORM_INSPECTORS: Record<PlatformId, PlatformInspectorSpec> = {
       { id: 'computer', label: 'Computer' },
       { id: 'members', label: 'Agents' }
     ]
+  },
+  'link-harness': {
+    platformId: 'link-harness',
+    displayName: 'Link Harness',
+    protocolLabel: 'Link Harness /api/v2 + WSS · 本机 Agent 接管',
+    supportsWebSession: false,
+    supportsQuickNewConversation: true,
+    tabs: [{ id: 'overview', label: 'Overview' }]
   }
 }
 

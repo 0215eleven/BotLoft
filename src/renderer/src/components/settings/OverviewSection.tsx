@@ -32,7 +32,8 @@ const PLATFORMS = [
   { id: 'gemini', tab: 'gemini-accounts', desc: 'Gemini API Key' },
   { id: 'gemini-web', tab: 'gemini-web-accounts', desc: 'Gemini Web · Gems' },
   { id: 'antigravity', tab: 'antigravity-accounts', desc: 'Google Cloud' },
-  { id: 'cue', tab: 'cue-accounts', desc: 'Cue native / API' }
+  { id: 'cue', tab: 'cue-accounts', desc: 'Cue native / API' },
+  { id: 'link-harness', tab: 'link-harness-accounts', desc: 'Codex · Claude · 本机接管' }
 ] as const
 
 export function OverviewSection({

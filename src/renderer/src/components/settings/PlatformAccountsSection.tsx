@@ -52,7 +52,8 @@ export const PLATFORM_LABELS: Record<PlatformId, string> = {
   gemini: 'Google Gemini (API Key)',
   'gemini-web': 'Gemini Web',
   antigravity: 'Antigravity',
-  cue: 'Cue (Manus)'
+  cue: 'Cue (Manus)',
+  'link-harness': 'Link Harness'
 }
 
 export function errorMessage(error: unknown): string {

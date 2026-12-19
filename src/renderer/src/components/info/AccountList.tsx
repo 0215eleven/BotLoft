@@ -35,7 +35,8 @@ const LOGIN_CTA_LABEL: Record<PlatformId, string> = {
   gemini: 'Configure Gemini connection',
   'gemini-web': 'Sign in to Gemini Web',
   antigravity: 'Sign in with Antigravity',
-  cue: 'Sign in with Cue'
+  cue: 'Sign in with Cue',
+  'link-harness': 'Connect Link Harness'
 }
 
 /**
@@ -79,6 +80,9 @@ export function AccountList({ bot, accounts }: AccountListProps) {
         return void useBotStore.getState().openGeminiWebLogin(account.id)
       case 'cue':
         return void useBotStore.getState().openCueLogin(account.id)
+      case 'link-harness':
+        useBotStore.getState().setSettingsOpen(true, 'link-harness-accounts')
+        return
     }
   }
 

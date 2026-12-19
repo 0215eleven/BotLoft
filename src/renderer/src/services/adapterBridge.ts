@@ -334,6 +334,73 @@ export function startAdapterBridge(): () => void {
     )
   }
 
+  const lhBridge = electronBridge()?.linkHarness
+  if (lhBridge?.onEvent) {
+    unsubscribers.push(
+      lhBridge.onEvent((event) => {
+        const store = useBotStore.getState()
+        const matchingBots = store.bots.filter(
+          (b) => b.platformId === "link-harness" && b.activeAccountId === event.accountId
+        )
+        if (matchingBots.length === 0) return
+
+        if (event.type === "session_updated") {
+          useBotStore.setState((state) => {
+            let changed = false
+            const nextMap = { ...state.linkHarnessSessions }
+            for (const bot of matchingBots) {
+              const list = nextMap[bot.id] ?? []
+              const idx = list.findIndex((s) => s.id === event.session.id)
+              if (idx >= 0) {
+                const updated = [...list]
+                updated[idx] = event.session
+                nextMap[bot.id] = updated
+              } else {
+                nextMap[bot.id] = [event.session, ...list]
+              }
+              changed = true
+            }
+            return changed ? { linkHarnessSessions: nextMap } : state
+          })
+          return
+        }
+
+        if (event.type === "user_message") {
+          useBotStore.setState((state) => {
+            let changed = false
+            const nextMessages = { ...state.messages }
+            for (const bot of matchingBots) {
+              if (bot.activeSessionId && bot.activeSessionId !== event.sessionId) continue
+              const existing = nextMessages[bot.id] ?? []
+              const dup = existing.some(
+                (m) =>
+                  m.id === event.messageId ||
+                  (m.role === "user" &&
+                    m.text.trim() === event.text.trim() &&
+                    Math.abs(m.createdAt - event.createdAt) < 120_000)
+              )
+              if (dup) continue
+              nextMessages[bot.id] = [
+                ...existing,
+                {
+                  id: event.messageId,
+                  botId: bot.id,
+                  accountId: event.accountId,
+                  role: "user",
+                  text: event.text,
+                  createdAt: event.createdAt,
+                  delivery: "sent"
+                }
+              ]
+              changed = true
+            }
+            return changed ? { messages: nextMessages } : state
+          })
+        }
+      })
+    )
+  }
+
   const onWindowFocus = () => {
     if (isDocumentVisible()) refreshOpenBot("focus")
   }

@@ -1,6 +1,7 @@
 import { DISPLAY_LOCALE_CHANNEL, isDisplayLocale } from '@shared/displayLocale'
 import { DISPATCH_MCP_CHANNEL } from '@shared/dispatchMcp'
 import type { GeminiEvent } from '@shared/gemini'
+import type { LinkHarnessMainEvent } from '@shared/linkHarness'
 import { SETTINGS_MENU_CHANNEL } from '@shared/settingsMenu'
 import { WORKSPACE_CHANNEL } from '@shared/workspace'
 import { contextBridge, ipcRenderer } from 'electron'
@@ -13,6 +14,7 @@ import {
   GEMINI_WEB_CHANNELS,
   GROK_CHANNELS,
   HARK_CHANNELS,
+  LINK_HARNESS_CHANNELS,
   MUSE_CHANNELS,
   UPDATE_CHANNELS,
   VAULT_CHANNELS,
@@ -234,6 +236,31 @@ const bridge: BotHubBridge = {
       const handler = (_event: unknown, payload: GeminiEvent) => listener(payload)
       ipcRenderer.on(GEMINI_CHANNELS.event, handler)
       return () => ipcRenderer.removeListener(GEMINI_CHANNELS.event, handler)
+    }
+  },
+  linkHarness: {
+    login: (...args) => ipcRenderer.invoke(LINK_HARNESS_CHANNELS.login, ...args),
+    authStatus: (...args) => ipcRenderer.invoke(LINK_HARNESS_CHANNELS.authStatus, ...args),
+    listAccounts: () => ipcRenderer.invoke(LINK_HARNESS_CHANNELS.listAccounts),
+    updateConfig: (...args) => ipcRenderer.invoke(LINK_HARNESS_CHANNELS.updateConfig, ...args),
+    clearAuth: (...args) => ipcRenderer.invoke(LINK_HARNESS_CHANNELS.clearAuth, ...args),
+    listConnectors: (...args) => ipcRenderer.invoke(LINK_HARNESS_CHANNELS.listConnectors, ...args),
+    listRuntimes: (...args) => ipcRenderer.invoke(LINK_HARNESS_CHANNELS.listRuntimes, ...args),
+    listProjects: (...args) => ipcRenderer.invoke(LINK_HARNESS_CHANNELS.listProjects, ...args),
+    listSessions: (...args) => ipcRenderer.invoke(LINK_HARNESS_CHANNELS.listSessions, ...args),
+    getSnapshot: (...args) => ipcRenderer.invoke(LINK_HARNESS_CHANNELS.getSnapshot, ...args),
+    createSession: (...args) => ipcRenderer.invoke(LINK_HARNESS_CHANNELS.createSession, ...args),
+    sendMessage: (...args) => ipcRenderer.invoke(LINK_HARNESS_CHANNELS.sendMessage, ...args),
+    setTakeover: (...args) => ipcRenderer.invoke(LINK_HARNESS_CHANNELS.setTakeover, ...args),
+    interrupt: (...args) => ipcRenderer.invoke(LINK_HARNESS_CHANNELS.interrupt, ...args),
+    listApprovals: (...args) => ipcRenderer.invoke(LINK_HARNESS_CHANNELS.listApprovals, ...args),
+    respondNotice: (...args) => ipcRenderer.invoke(LINK_HARNESS_CHANNELS.respondNotice, ...args),
+    watchSession: (...args) => ipcRenderer.invoke(LINK_HARNESS_CHANNELS.watchSession, ...args),
+    unwatchSession: (...args) => ipcRenderer.invoke(LINK_HARNESS_CHANNELS.unwatchSession, ...args),
+    onEvent: (listener) => {
+      const handler = (_event: unknown, payload: LinkHarnessMainEvent) => listener(payload)
+      ipcRenderer.on(LINK_HARNESS_CHANNELS.event, handler)
+      return () => ipcRenderer.removeListener(LINK_HARNESS_CHANNELS.event, handler)
     }
   },
   workspace: {

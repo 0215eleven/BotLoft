@@ -385,6 +385,16 @@ public final class BotLoftStore {
         }
     }
 
+    public func switchSession(for bot: SyncedBot, sessionId: String, takeover: Bool? = nil) {
+        guard let desktop = pairedDesktop, connectionState.isBridgeConnected else { return }
+        Task { await bridge.switchSession(desktop: desktop, botId: bot.id, sessionId: sessionId, takeover: takeover) }
+    }
+
+    public func setTakeover(for bot: SyncedBot, enabled: Bool, sessionId: String? = nil) {
+        guard let desktop = pairedDesktop, connectionState.isBridgeConnected else { return }
+        Task { await bridge.setTakeover(desktop: desktop, botId: bot.id, sessionId: sessionId ?? bot.activeSessionId, enabled: enabled) }
+    }
+
     public var canSendToRooms: Bool {
         connectionState.isBridgeConnected
     }

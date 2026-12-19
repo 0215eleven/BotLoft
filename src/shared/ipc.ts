@@ -1232,7 +1232,7 @@ export interface SecurityStoreAudit {
 
 export interface SecurityAccountAudit {
   accountId: string
-  platformId?: 'meta-muse' | 'grok' | 'hark' | 'dot' | 'antigravity' | 'cue' | 'gemini' | 'gemini-web'
+  platformId?: 'meta-muse' | 'grok' | 'hark' | 'dot' | 'antigravity' | 'cue' | 'gemini' | 'gemini-web' | 'link-harness'
   partition: string
   transportProtocol: string
   credentialIsolation: string
@@ -1259,7 +1259,7 @@ export interface SecurityVaultStatus {
 
 export interface VaultStatusRequest {
   accountId?: string
-  platformId?: 'meta-muse' | 'grok' | 'hark' | 'dot' | 'antigravity' | 'cue' | 'gemini' | 'gemini-web'
+  platformId?: 'meta-muse' | 'grok' | 'hark' | 'dot' | 'antigravity' | 'cue' | 'gemini' | 'gemini-web' | 'link-harness'
 }
 
 export const CUE_CHANNELS = {
@@ -1691,3 +1691,25 @@ export type GeminiWebMainEvent =
       activityText?: string | null
       busy: boolean
     }
+
+export const LINK_HARNESS_CHANNELS = {
+  login: 'bothub:link-harness:login',
+  authStatus: 'bothub:link-harness:auth-status',
+  listAccounts: 'bothub:link-harness:list-accounts',
+  updateConfig: 'bothub:link-harness:update-config',
+  clearAuth: 'bothub:link-harness:clear-auth',
+  listConnectors: 'bothub:link-harness:list-connectors',
+  listRuntimes: 'bothub:link-harness:list-runtimes',
+  listProjects: 'bothub:link-harness:list-projects',
+  listSessions: 'bothub:link-harness:list-sessions',
+  getSnapshot: 'bothub:link-harness:get-snapshot',
+  createSession: 'bothub:link-harness:create-session',
+  sendMessage: 'bothub:link-harness:send-message',
+  setTakeover: 'bothub:link-harness:set-takeover',
+  interrupt: 'bothub:link-harness:interrupt',
+  listApprovals: 'bothub:link-harness:list-approvals',
+  respondNotice: 'bothub:link-harness:respond-notice',
+  watchSession: 'bothub:link-harness:watch-session',
+  unwatchSession: 'bothub:link-harness:unwatch-session',
+  event: 'bothub:link-harness:event'
+} as const

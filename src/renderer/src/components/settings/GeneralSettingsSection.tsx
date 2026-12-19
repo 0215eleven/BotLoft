@@ -74,7 +74,8 @@ async function purgeCredentials() {
     gemini: bridge?.gemini,
     'gemini-web': bridge?.geminiWeb,
     antigravity: bridge?.antigravity,
-    cue: bridge?.cue
+    cue: bridge?.cue,
+    'link-harness': bridge?.linkHarness
   }
   const grokSessionIds = listGrokAuthAccountIds()
   for (const id of grokSessionIds) {
@@ -118,7 +119,7 @@ async function purgeCredentials() {
       await bridge.webViews.clearPartition(id)
     })))
     // Include retained pool assignments and platform records outside the current Bot list.
-    await Promise.all((['dot', 'grok', 'cue', 'gemini', 'gemini-web'] as const).map(async (platform) => {
+    await Promise.all((['dot', 'grok', 'cue', 'gemini', 'gemini-web', 'link-harness'] as const).map(async (platform) => {
       const auth = authBridges[platform]
       if (!auth?.clearAuth) return
       await attempt(PLATFORM_LABELS[platform], async () => {

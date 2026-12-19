@@ -96,7 +96,7 @@ export function listHardenedVaultFileNames(): string[] {
 }
 
 const PLATFORM_SECURITY_SPECS: Record<
-  'meta-muse' | 'grok' | 'hark' | 'dot' | 'antigravity' | 'cue' | 'gemini' | 'gemini-web',
+  'meta-muse' | 'grok' | 'hark' | 'dot' | 'antigravity' | 'cue' | 'gemini' | 'gemini-web' | 'link-harness',
   { transportProtocol: string; credentialIsolation: string }
 > = {
   'meta-muse': {
@@ -130,6 +130,10 @@ const PLATFORM_SECURITY_SPECS: Record<
   cue: {
     transportProtocol: 'Manus Connect-RPC + REST v2（TLS 1.3 · 主进程代理转发）',
     credentialIsolation: '独立 persist 分区 + 系统钥匙串 SafeStorage 密文存储（渲染层零密钥暴露）'
+  },
+  'link-harness': {
+    transportProtocol: 'Link Harness REST /api/v2 + 单次票据 WSS（TLS 1.3 · 主进程直连）',
+    credentialIsolation: 'PBKDF2 密码校验 + 系统钥匙串 SafeStorage 加密令牌（渲染层零 Bearer 暴露）'
   }
 }
 

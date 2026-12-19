@@ -44,7 +44,8 @@ const PLATFORM_LOGIN_LABELS: Record<PlatformId, string> = {
   gemini: '配置 Gemini API Key 连接',
   'gemini-web': '登录 Gemini 网页版',
   antigravity: '使用 Antigravity 登录',
-  cue: '使用 Cue 登录'
+  cue: '使用 Cue 登录',
+  'link-harness': '连接 Link Harness'
 }
 
 function ConversationIntro({
@@ -199,6 +200,9 @@ export function ChatArea() {
         return useBotStore.getState().openGeminiWebLogin(activeAccount.id)
       case 'cue':
         return onCueLogin(activeAccount.id)
+      case 'link-harness':
+        useBotStore.getState().setSettingsOpen(true, 'link-harness-accounts')
+        return
     }
   }
 

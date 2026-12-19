@@ -260,6 +260,53 @@ export interface CueBridge {
   onEvent(listener: (event: CueMainEvent) => void): () => void
 }
 
+export interface LinkHarnessBridge {
+  login(accountId: string, draft: import('./linkHarness').LinkHarnessLoginDraft): Promise<import('./linkHarness').LinkHarnessAuthStatus>
+  authStatus(accountId: string, verifyRemote?: boolean): Promise<import('./linkHarness').LinkHarnessAuthStatus>
+  listAccounts(): Promise<string[]>
+  updateConfig(accountId: string, patch: Partial<import('./linkHarness').LinkHarnessConfig>): Promise<import('./linkHarness').LinkHarnessConfig>
+  clearAuth(accountId: string): Promise<{ signedIn: false }>
+  listConnectors(accountId: string): Promise<import('./linkHarness').LinkHarnessConnector[]>
+  listRuntimes(accountId: string, connectorId: string): Promise<import('./linkHarness').LinkHarnessRuntime[]>
+  listProjects(accountId: string): Promise<import('./linkHarness').LinkHarnessProject[]>
+  listSessions(accountId: string, options?: { all?: boolean; limit?: number }): Promise<import('./linkHarness').LinkHarnessSession[]>
+  getSnapshot(accountId: string, sessionId: string, limit?: number): Promise<import('./linkHarness').LinkHarnessSessionSnapshot>
+  createSession(
+    accountId: string,
+    params: {
+      text: string
+      connectorId?: string
+      projectId?: string
+      cwd?: string
+      runtimeType?: string
+      runtimeId?: string
+      title?: string
+      clientMessageId?: string
+    }
+  ): Promise<import('./linkHarness').LinkHarnessSession>
+  sendMessage(
+    accountId: string,
+    params: {
+      sessionId: string
+      text: string
+      clientMessageId?: string
+      autoTakeover?: boolean
+    }
+  ): Promise<{ ok: true; sessionId: string; takeoverEnabled: boolean }>
+  setTakeover(accountId: string, sessionId: string, enabled: boolean): Promise<import('./linkHarness').LinkHarnessSession>
+  interrupt(accountId: string, sessionId: string): Promise<{ ok: true }>
+  listApprovals(accountId: string, sessionId?: string): Promise<import('./museApprovals').MuseApproval[]>
+  respondNotice(
+    accountId: string,
+    sessionId: string,
+    noticeId: string,
+    decision: import('./museApprovals').ApprovalDecision
+  ): Promise<{ ok: true }>
+  watchSession(accountId: string, sessionId: string): Promise<{ ok: true; sessionId: string }>
+  unwatchSession(accountId: string, sessionId?: string): Promise<{ ok: true }>
+  onEvent(listener: (event: import('./linkHarness').LinkHarnessMainEvent) => void): () => void
+}
+
 export interface MobileSyncBridge {
   getState(): Promise<MobileSyncStateView>
   start(): Promise<MobileSyncStateView>
@@ -311,6 +358,7 @@ export interface BotHubBridge {
   readonly antigravity: AntigravityBridge
   readonly geminiWeb?: GeminiWebBridge
   readonly cue?: CueBridge
+  readonly linkHarness?: LinkHarnessBridge
   readonly mobileSync?: MobileSyncBridge
   readonly workspace?: WorkspaceBridge
   readonly dispatchMcp?: DispatchMcpBridge

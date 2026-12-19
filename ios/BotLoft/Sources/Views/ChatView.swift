@@ -27,6 +27,7 @@ struct ChatView: View {
     @State private var attachError: String?
     @State private var previewImageItem: PreviewableImageItem?
     @State private var previewVideoItem: PreviewableVideoItem?
+    @State private var showSessionsSheet = false
     @FocusState private var composerFocused: Bool
 
     private var bot: SyncedBot? {
@@ -93,6 +94,15 @@ struct ChatView: View {
                     }
             }
         }
+        .sheet(isPresented: $showSessionsSheet) {
+            if let bot {
+                LinkHarnessSessionsSheet(bot: bot, store: store) {
+                    showSessionsSheet = false
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
+        }
     }
 
     private func studioCanvas(for bot: SyncedBot) -> some View {
@@ -155,6 +165,31 @@ struct ChatView: View {
                         .liquidGlassCapsule(interactive: false)
 
                         Spacer(minLength: 4)
+
+                        if bot.platformId == .linkHarness {
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                showSessionsSheet = true
+                            } label: {
+                                ZStack(alignment: .topTrailing) {
+                                    Image(systemName: "desktopcomputer")
+                                        .font(.system(size: 14, weight: .medium))
+                                        .foregroundStyle(canSend ? .primary : .tertiary)
+                                        .frame(width: 38, height: 38)
+                                        .liquidGlassCircle(interactive: true)
+                                    if bot.takeover == true {
+                                        Circle()
+                                            .fill(ArkTheme.emerald)
+                                            .frame(width: 8, height: 8)
+                                            .overlay(Circle().stroke(ArkTheme.canvas, lineWidth: 1.5))
+                                            .offset(x: -2, y: 2)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!canSend)
+                            .accessibilityLabel(String(localized: "PC Agent Sessions & Takeover"))
+                        }
 
                         if bot.platformId.supportsQuickNewSession {
                             Button {
@@ -411,6 +446,10 @@ struct ChatView: View {
 
     private func shortTransportLabel(for bot: SyncedBot) -> String {
         if case .connected(let host, _) = store.connectionState {
+            if bot.platformId == .linkHarness {
+                let mode = bot.takeover == true ? String(localized: "Takeover") : String(localized: "Observe")
+                return "\(mode) · \(host)"
+            }
             if store.pairedDesktop?.isRelayActive == true {
                 return String.localizedStringWithFormat(String(localized: "%@ · HTTPS Relay"), host)
             }
@@ -522,5 +561,133 @@ struct InlineApprovalCard: View {
                 )
         }
         .buttonStyle(.plain)
+    }
+}
+
+private struct LinkHarnessSessionsSheet: View {
+    let bot: SyncedBot
+    @Bindable var store: BotLoftStore
+    let onDismiss: () -> Void
+
+    private var sessions: [SyncedBotSession] {
+        bot.sessions ?? []
+    }
+
+    private var isTakeoverActive: Bool {
+        bot.takeover == true
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(isTakeoverActive ? ArkTheme.emerald : Color.secondary.opacity(0.45))
+                                    .frame(width: 8, height: 8)
+                                Text(isTakeoverActive ? String(localized: "Takeover Active") : String(localized: "Observe Mode"))
+                                    .font(ArkFont.semibold(14))
+                            }
+                            Text(
+                                isTakeoverActive
+                                    ? String(localized: "Messages sent from BotLoft drive this PC agent directly.")
+                                    : String(localized: "Watching live output. Enable takeover or send a message to control it.")
+                            )
+                            .font(ArkFont.regular(12))
+                            .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        Button {
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            store.setTakeover(for: bot, enabled: !isTakeoverActive)
+                        } label: {
+                            Text(isTakeoverActive ? String(localized: "Release") : String(localized: "Take Over"))
+                                .font(ArkFont.semibold(12.5))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .foregroundStyle(isTakeoverActive ? ArkTheme.rose : ArkTheme.onInk)
+                                .background(
+                                    isTakeoverActive ? ArkTheme.rose.opacity(0.12) : ArkTheme.ink,
+                                    in: Capsule()
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.vertical, 4)
+                } header: {
+                    Text(String(localized: "Control Mode"))
+                }
+
+                Section {
+                    if sessions.isEmpty {
+                        Text(String(localized: "No active PC sessions synced yet. Start a new session below or open one on your PC."))
+                            .font(ArkFont.regular(13))
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 6)
+                    } else {
+                        ForEach(sessions) { session in
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                store.switchSession(for: bot, sessionId: session.id, takeover: true)
+                                onDismiss()
+                            } label: {
+                                HStack(spacing: 10) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(session.title)
+                                            .font(ArkFont.semibold(13.5))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                        HStack(spacing: 6) {
+                                            if let runtime = session.runtime, !runtime.isEmpty {
+                                                Text(runtime)
+                                                    .font(ArkFont.mono(10.5))
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                            if session.takeover == true {
+                                                Text(String(localized: "Taken Over"))
+                                                    .font(ArkFont.semibold(10))
+                                                    .foregroundStyle(ArkTheme.emerald)
+                                            }
+                                            if let status = session.status, !status.isEmpty {
+                                                Text(status)
+                                                    .font(ArkFont.regular(10.5))
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                        }
+                                    }
+                                    Spacer()
+                                    if session.active == true {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(ArkTheme.emerald)
+                                    }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                } header: {
+                    Text(String(localized: "PC Agent Sessions"))
+                }
+            }
+            .navigationTitle(bot.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        store.startNewSession(for: bot)
+                        onDismiss()
+                    } label: {
+                        Label(String(localized: "New Session"), systemImage: "square.and.pencil")
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(String(localized: "Done"), action: onDismiss)
+                }
+            }
+        }
     }
 }

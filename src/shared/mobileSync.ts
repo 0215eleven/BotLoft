@@ -10,6 +10,7 @@ export type MobilePlatformId =
   | 'cue'
   | 'ds-bot'
   | 'orca'
+  | 'link-harness'
 export type MobileConnectionStatus = 'online' | 'busy' | 'attention' | 'offline' | 'error'
 
 export const MOBILE_SYNC_CHANNELS = {
@@ -48,6 +49,16 @@ export interface MobileSyncedGroup {
   collapsed: boolean
 }
 
+export interface MobileBotSession {
+  id: string
+  title: string
+  subtitle?: string
+  runtime?: string
+  status?: string
+  takeover?: boolean
+  updatedAt?: number
+}
+
 export interface MobileSyncedBot {
   id: string
   platformId: MobilePlatformId
@@ -60,6 +71,8 @@ export interface MobileSyncedBot {
   pinned?: boolean
   activeAccountId: string
   activeSessionId?: string
+  takeover?: boolean
+  sessions?: MobileBotSession[]
   lastActivityAt: number
 }
 
@@ -731,6 +744,18 @@ export type MobileRelayCommand =
   | {
       kind: 'newSession'
       botId: string
+    }
+  | {
+      kind: 'switchSession'
+      botId: string
+      sessionId: string
+      takeover?: boolean
+    }
+  | {
+      kind: 'setTakeover'
+      botId: string
+      sessionId?: string
+      enabled: boolean
     }
   | {
       kind: 'stopRoom'

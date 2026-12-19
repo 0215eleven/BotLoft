@@ -51,6 +51,8 @@ export async function cancelPlatformTurn(bot: Bot): Promise<void> {
     await bridge.antigravity.cancelRun(bot.activeAccountId).catch(() => undefined)
   } else if (bot.platformId === 'gemini-web' && bridge?.geminiWeb?.cancelRun) {
     await bridge.geminiWeb.cancelRun(bot.activeAccountId).catch(() => undefined)
+  } else if (bot.platformId === 'link-harness' && bot.activeSessionId && bridge?.linkHarness?.interrupt) {
+    await bridge.linkHarness.interrupt(bot.activeAccountId, bot.activeSessionId).catch(() => undefined)
   } else if (bot.platformId === 'cue' && bridge?.cue?.rpc) {
     const res = await bridge.cue.rpc({
       accountId: bot.activeAccountId,

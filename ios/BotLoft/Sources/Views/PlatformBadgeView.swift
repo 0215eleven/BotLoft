@@ -202,6 +202,7 @@ extension PlatformId {
         case .antigravity: return UIColor(red: 0.25, green: 0.52, blue: 0.96, alpha: 1)
         case .cue: return UIColor(red: 0.26, green: 0.62, blue: 0.98, alpha: 1)
         case .orca: return UIColor(red: 0.13, green: 0.13, blue: 0.14, alpha: 1)
+        case .linkHarness: return UIColor(red: 0.36, green: 0.34, blue: 0.90, alpha: 1)
         }
     }
     var brandColor: Color {
@@ -214,6 +215,7 @@ extension PlatformId {
         case .antigravity: return Color(red: 0.25, green: 0.52, blue: 0.96)
         case .cue: return Color(red: 0.26, green: 0.62, blue: 0.98)
         case .orca: return Color(red: 0.13, green: 0.13, blue: 0.14)
+        case .linkHarness: return Color(red: 0.36, green: 0.34, blue: 0.90)
         }
     }
 }
@@ -261,11 +263,26 @@ struct PlatformIconView: View {
     var size: CGFloat = 18
 
     var body: some View {
-        Image(platform.assetImageName)
-            .resizable()
-            .scaledToFit()
+        if platform == .linkHarness {
+            ZStack {
+                LinearGradient(
+                    colors: [Color(red: 0.36, green: 0.34, blue: 0.92), Color(red: 0.18, green: 0.56, blue: 0.96)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                Image(systemName: "terminal.fill")
+                    .font(.system(size: max(9, size * 0.52), weight: .semibold))
+                    .foregroundStyle(.white)
+            }
             .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
+        } else {
+            Image(platform.assetImageName)
+                .resizable()
+                .scaledToFit()
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
+        }
     }
 }
 

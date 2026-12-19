@@ -1176,6 +1176,40 @@ export class MobileSyncServer {
         return
       }
 
+      const switchSessionMatch = /^\/api\/mobile\/v1\/bots\/([^/]+)\/switch-session$/.exec(pathname)
+      if (method === 'POST' && switchSessionMatch) {
+        const botId = decodeURIComponent(switchSessionMatch[1]!)
+        const body = await readJsonBody(req)
+        if (!this.devices.has(device.deviceId) || !this.server) {
+          sendJson(res, 401, { ok: false, message: '设备未授权或已被电脑端移除' })
+          return
+        }
+        const sessionId = typeof body['sessionId'] === 'string' ? body['sessionId'].trim() : ''
+        if (!sessionId) {
+          sendJson(res, 400, { ok: false, message: '缺少 sessionId' })
+          return
+        }
+        const takeover = typeof body['takeover'] === 'boolean' ? body['takeover'] : undefined
+        this.options.onCommand?.({ kind: 'switchSession', botId, sessionId, takeover })
+        sendJson(res, 200, { ok: true })
+        return
+      }
+
+      const takeoverMatch = /^\/api\/mobile\/v1\/bots\/([^/]+)\/takeover$/.exec(pathname)
+      if (method === 'POST' && takeoverMatch) {
+        const botId = decodeURIComponent(takeoverMatch[1]!)
+        const body = await readJsonBody(req)
+        if (!this.devices.has(device.deviceId) || !this.server) {
+          sendJson(res, 401, { ok: false, message: '设备未授权或已被电脑端移除' })
+          return
+        }
+        const sessionId = typeof body['sessionId'] === 'string' && body['sessionId'].trim() ? body['sessionId'].trim() : undefined
+        const enabled = body['enabled'] !== false
+        this.options.onCommand?.({ kind: 'setTakeover', botId, sessionId, enabled })
+        sendJson(res, 200, { ok: true })
+        return
+      }
+
       const approvalMatch = /^\/api\/mobile\/v1\/approvals\/([^/]+)\/([^/]+)$/.exec(pathname)
       if (method === 'POST' && approvalMatch) {
         const accountId = decodeURIComponent(approvalMatch[1]!)

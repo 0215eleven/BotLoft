@@ -270,10 +270,18 @@ export function createMobileSnapshotBuilder(): (
 
   let botsRef: readonly Bot[] | undefined
   let messagesRef: Record<string, ChatMessage[]> | undefined
+  let lhSessionsRef: Record<string, import('@shared/linkHarness').LinkHarnessSession[]> | undefined
   let desktopOnlyBots = new Set<string>()
   let botPlatformById = new Map<string, PlatformId>()
   let botsOut: MobileSyncedBot[] = []
-  const botEntryCache = new WeakMap<Bot, { lastMsgAt: number; mapped: MobileSyncedBot }>()
+  const botEntryCache = new WeakMap<
+    Bot,
+    {
+      lastMsgAt: number
+      sessionsRef?: import('@shared/linkHarness').LinkHarnessSession[]
+      mapped: MobileSyncedBot
+    }
+  >()
 
   let groupsRef: ReturnType<typeof useBotStore.getState>['groups'] | undefined
   let collapsedRef: Record<string, boolean> | undefined
@@ -374,35 +382,57 @@ export function createMobileSnapshotBuilder(): (
       }
     }
 
-    if (botsRef !== s.bots || messagesRef !== s.messages) {
-      let same = botsRef === s.bots && botsOut.length > 0
+    if (botsRef !== s.bots || messagesRef !== s.messages || lhSessionsRef !== s.linkHarnessSessions) {
+      let same = botsRef === s.bots && lhSessionsRef === s.linkHarnessSessions && botsOut.length > 0
       const nextBots: MobileSyncedBot[] = []
       for (const b of s.bots) {
         if (isDesktopOnlyMobilePlatform(b.platformId)) continue
         const botMsgs = s.messages[b.id] ?? []
         const lastMsgAt = botMsgs.length ? botMsgs[botMsgs.length - 1]!.createdAt : b.createdAt
+        const lhList = b.platformId === 'link-harness' ? s.linkHarnessSessions?.[b.id] : undefined
         const cached = botEntryCache.get(b)
-        const mapped = cached && cached.lastMsgAt === lastMsgAt
+        const mapped = cached && cached.lastMsgAt === lastMsgAt && cached.sessionsRef === lhList
           ? cached.mapped
-          : {
-              id: b.id,
-              platformId: b.platformId as MobilePlatformId,
-              name: b.name,
-              avatar: b.avatar,
-              avatarShape: b.avatarShape,
-              avatarColor: b.avatarColor,
-              emoji: b.emoji,
-              groupId: b.groupId,
-              pinned: b.pinned,
-              activeAccountId: b.activeAccountId,
-              activeSessionId: b.activeSessionId,
-              lastActivityAt: lastMsgAt
-            }
-        if (mapped !== cached?.mapped) botEntryCache.set(b, { lastMsgAt, mapped })
+          : (() => {
+              const mappedSessions = lhList?.slice(0, 30).map((sess) => {
+                const ts = Date.parse(sess.sortAt ?? sess.lastActivityAt ?? sess.lastItemAt ?? sess.createdAt ?? '')
+                return {
+                  id: sess.id,
+                  title:
+                    sess.title?.trim() ||
+                    sess.cwd?.split(/[\\/]/).filter(Boolean).pop() ||
+                    sess.id.slice(0, 12),
+                  ...(sess.cwd ? { subtitle: sess.cwd } : {}),
+                  runtime: sess.runtimeName || sess.runtimeType || sess.runtime,
+                  status: sess.status,
+                  takeover: Boolean(sess.takeover),
+                  ...(Number.isFinite(ts) ? { updatedAt: ts } : {})
+                }
+              })
+              const activeSess = lhList?.find((sess) => sess.id === b.activeSessionId)
+              return {
+                id: b.id,
+                platformId: b.platformId as MobilePlatformId,
+                name: b.name,
+                avatar: b.avatar,
+                avatarShape: b.avatarShape,
+                avatarColor: b.avatarColor,
+                emoji: b.emoji,
+                groupId: b.groupId,
+                pinned: b.pinned,
+                activeAccountId: b.activeAccountId,
+                activeSessionId: b.activeSessionId,
+                ...(activeSess ? { takeover: Boolean(activeSess.takeover) } : {}),
+                ...(mappedSessions ? { sessions: mappedSessions } : {}),
+                lastActivityAt: lastMsgAt
+              }
+            })()
+        if (mapped !== cached?.mapped) botEntryCache.set(b, { lastMsgAt, sessionsRef: lhList, mapped })
         if (nextBots.length >= botsOut.length || botsOut[nextBots.length] !== mapped) same = false
         nextBots.push(mapped)
       }
       if (!same || nextBots.length !== botsOut.length) botsOut = nextBots
+      lhSessionsRef = s.linkHarnessSessions
     }
 
     if (messagesRef !== s.messages || mediaChanged) {

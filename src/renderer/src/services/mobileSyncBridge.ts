@@ -238,6 +238,7 @@ export function startMobileSyncBridge(): () => void {
       state.groups !== prev.groups ||
       state.accounts !== prev.accounts ||
       state.messages !== prev.messages ||
+      state.linkHarnessSessions !== prev.linkHarnessSessions ||
       state.collapsedGroups !== prev.collapsedGroups ||
       state.selectedBotId !== prev.selectedBotId
     ) {
@@ -366,6 +367,7 @@ export function startMobileSyncBridge(): () => void {
       if (!bot) return
       if (bot.platformId === 'meta-muse') void store.startNewMuseSession(bot.id)
       else if (bot.platformId === 'antigravity') store.startNewAntigravitySession(bot.id)
+      else if (bot.platformId === 'link-harness') store.startNewLinkHarnessSession(bot.id)
       else if (bot.platformId === 'grok' && bot.activeAccountId && bot.selectedAgentId) {
         void getBridge()
           ?.grok?.rpc({
@@ -376,6 +378,18 @@ export function startMobileSyncBridge(): () => void {
           })
           .then(() => store.setSelectedAgent(bot.id, bot.selectedAgentId!))
           .catch(() => undefined)
+      }
+    } else if (cmd.kind === 'switchSession') {
+      const bot = store.bots.find((b) => b.id === cmd.botId)
+      if (!bot) return
+      if (bot.platformId === 'link-harness') {
+        void store.switchLinkHarnessSession(bot.id, cmd.sessionId, cmd.takeover).then(() => scheduleSnapshotPush())
+      }
+    } else if (cmd.kind === 'setTakeover') {
+      const bot = store.bots.find((b) => b.id === cmd.botId)
+      if (!bot) return
+      if (bot.platformId === 'link-harness') {
+        void store.setLinkHarnessTakeover(bot.id, cmd.enabled, cmd.sessionId).then(() => scheduleSnapshotPush())
       }
     } else if (cmd.kind === 'decideApproval') {
       const adapter = adapterRegistry.get(cmd.platformId as PlatformId)

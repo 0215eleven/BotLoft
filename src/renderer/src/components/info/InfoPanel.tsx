@@ -1,6 +1,7 @@
 import { desktopCopy, useDesktopLocale } from '@/lib/desktopCopy'
 import { GeminiInfoSections } from '@/components/gemini/GeminiInfoSections'
 import { GeminiWebAccountSection, GeminiWebConversationsSection } from '@/components/gemini-web/GeminiWebInfoSections'
+import { LinkHarnessAccountSection, LinkHarnessSessionsSection } from '@/components/link-harness/LinkHarnessInfoSections'
 import { setRoomAdministrator, useRooms } from '@/rooms/roomStore'
 import { useState } from 'react'
 import { Pencil, X } from 'lucide-react'
@@ -405,6 +406,12 @@ function OpenInfoPanel({
                   <CueSessionsSection accountId={bot.activeAccountId} bot={bot} />
                   <CueAutomationsSection accountId={bot.activeAccountId} />
                   <CueSkillsSection accountId={bot.activeAccountId} />
+                </>
+              )}
+              {bot.platformId === 'link-harness' && bot.activeAccountId && (
+                <>
+                  <LinkHarnessAccountSection botId={bot.id} accountId={bot.activeAccountId} />
+                  <LinkHarnessSessionsSection botId={bot.id} accountId={bot.activeAccountId} />
                 </>
               )}
 

@@ -317,6 +317,42 @@ public actor DesktopBridgeClient {
         _ = try? await session.data(for: req)
     }
 
+    public func switchSession(
+        desktop: PairedDesktopInfo,
+        botId: String,
+        sessionId: String,
+        takeover: Bool? = nil
+    ) async {
+        let encodedBot = botId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? botId
+        guard let url = URL(string: "\(Self.httpBaseUrl(endpoint: desktop.activeHost, port: desktop.port))/api/mobile/v1/bots/\(encodedBot)/switch-session") else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(desktop.deviceToken)", forHTTPHeaderField: "Authorization")
+        var payload: [String: Any] = ["sessionId": sessionId]
+        if let takeover { payload["takeover"] = takeover }
+        req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        _ = try? await session.data(for: req)
+    }
+
+    public func setTakeover(
+        desktop: PairedDesktopInfo,
+        botId: String,
+        sessionId: String? = nil,
+        enabled: Bool
+    ) async {
+        let encodedBot = botId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? botId
+        guard let url = URL(string: "\(Self.httpBaseUrl(endpoint: desktop.activeHost, port: desktop.port))/api/mobile/v1/bots/\(encodedBot)/takeover") else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(desktop.deviceToken)", forHTTPHeaderField: "Authorization")
+        var payload: [String: Any] = ["enabled": enabled]
+        if let sessionId, !sessionId.isEmpty { payload["sessionId"] = sessionId }
+        req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        _ = try? await session.data(for: req)
+    }
+
     public func decideApproval(
         desktop: PairedDesktopInfo,
         accountId: String,

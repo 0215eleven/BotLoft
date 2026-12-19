@@ -20,6 +20,7 @@ export type PlatformId =
   | 'cue'
   | 'gemini'
   | 'gemini-web'
+  | 'link-harness'
 
 /** Connection state of a single platform account. */
 export type ConnectionStatus = 'online' | 'busy' | 'attention' | 'offline' | 'error'

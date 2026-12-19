@@ -91,7 +91,9 @@ function ConnectionNotice({
                       ? desktopCopy("登录 Google Antigravity（antigravity.google.com）后即可发消息", "Sign in to Google Antigravity to send a message.")
                       : isCue
                         ? desktopCopy("登录 Cue（cue.im）后即可发消息", "Sign in to Cue to send a message.")
-                        : desktopCopy("账号未连接", "Account not connected")}
+                        : account.platformId === 'link-harness'
+                          ? desktopCopy("在设置中连接 Link Harness 账号后即可接管电脑 Agent", "Connect your Link Harness account in Settings to control PC agents.")
+                          : desktopCopy("账号未连接", "Account not connected")}
       </span>
       {account.platformId === 'gemini' ? (
         <Button size="sm" onClick={() => useBotStore.getState().setSettingsOpen(true, 'gemini-accounts')}>

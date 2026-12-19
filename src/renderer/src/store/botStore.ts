@@ -1,4 +1,6 @@
 import { thoughtTools } from '@adapters/gemini/adapter'
+import type { LinkHarnessAdapter } from '@adapters/link-harness/LinkHarnessAdapter'
+import type { LinkHarnessSession } from '@shared/linkHarness'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { shallow } from 'zustand/shallow'
@@ -147,6 +149,7 @@ export interface BotHubState {
     | 'gemini-web-accounts'
     | 'antigravity-accounts'
     | 'cue-accounts'
+    | 'link-harness-accounts'
     | 'mcp-hub'
     | 'dispatch-mcp'
     | 'mobile-sync'
@@ -158,6 +161,8 @@ export interface BotHubState {
   chatActionErrors: Record<string, string | undefined>
   /** Per-account Grok agentIds explicitly removed from sidebar so auto-sync respects user deletion until manual sync. */
   dismissedGrokAgents: Record<string, string[]>
+  /** Cached Link Harness PC sessions per botId (synced to Desktop inspector & iOS). */
+  linkHarnessSessions: Record<string, LinkHarnessSession[]>
 
   // Navigation & layout
   selectBot: (botId: string) => void
@@ -199,6 +204,7 @@ export interface BotHubState {
       | 'gemini-web-accounts'
       | 'antigravity-accounts'
       | 'cue-accounts'
+      | 'link-harness-accounts'
       | 'mcp-hub'
       | 'dispatch-mcp'
       | 'mobile-sync'
@@ -296,6 +302,14 @@ export interface BotHubState {
   hydrateCueBotHistory: (botId: string) => Promise<number>
   /** Pull the latest remote transcript for a bot without disturbing in-flight sends or session switches. */
   refreshBotHistory: (botId: string, opts?: { reason?: HistoryRefreshReason }) => Promise<void>
+  /** Link Harness: refresh PC sessions list for a bot. */
+  refreshLinkHarnessSessions: (botId: string) => Promise<LinkHarnessSession[]>
+  /** Link Harness: switch to a PC session, hydrate transcript, watch WS, and optionally take over. */
+  switchLinkHarnessSession: (botId: string, sessionId: string, takeover?: boolean) => Promise<void>
+  /** Link Harness: toggle takeover on the active (or specified) PC session. */
+  setLinkHarnessTakeover: (botId: string, enabled: boolean, sessionId?: string) => Promise<void>
+  /** Link Harness: clear activeSessionId so the next message creates and starts a fresh PC session. */
+  startNewLinkHarnessSession: (botId: string) => void
   /** Inject Grok accessToken (or mark main-captured PKCE session active) in adapter. */
   setGrokAccessToken: (
     accountId: string,
@@ -813,6 +827,33 @@ export const useBotStore = create<BotHubState>()(
             if (reportError && isCurrent()) setChatActionError(bot.id)
             return
           }
+          case 'link-harness': {
+            if (!bridge.linkHarness?.getSnapshot) return
+            const sessions = await get().refreshLinkHarnessSessions(bot.id).catch(() => [])
+            let targetSessionId = bot.activeSessionId
+            if (!targetSessionId && sessions.length > 0) {
+              targetSessionId = sessions[0]!.id
+              if (isCurrent()) patchBot(bot.id, () => ({ activeSessionId: targetSessionId }))
+            }
+            if (!targetSessionId) return
+            const lhAdapter = adapterRegistry.get('link-harness') as LinkHarnessAdapter | undefined
+            lhAdapter?.bindRoute(accountId, bot.id, targetSessionId)
+            const snap = await bridge.linkHarness.getSnapshot(accountId, targetSessionId, 200)
+            const hydrated: ChatMessage[] = snap.messages.map((m) => ({
+              id: m.id,
+              botId: bot.id,
+              accountId,
+              role: m.role,
+              text: m.text,
+              createdAt: m.createdAt,
+              ...(m.role === 'user' ? { delivery: 'sent' as const } : {}),
+              ...(m.tools ? { tools: m.tools } : {})
+            }))
+            applyHydrated(hydrated)
+            void bridge.linkHarness.watchSession(accountId, targetSessionId).catch(() => undefined)
+            if (reportError && isCurrent()) setChatActionError(bot.id)
+            return
+          }
         }
       } catch (error) {
         // Keep the cached transcript when an opportunistic refresh fails.
@@ -1003,6 +1044,7 @@ export const useBotStore = create<BotHubState>()(
     replyingTo: {},
     chatActionErrors: {},
     dismissedGrokAgents: {},
+    linkHarnessSessions: {},
 
     setActiveDocument: (doc) => set({ activeDocument: doc }),
 
@@ -1948,6 +1990,94 @@ export const useBotStore = create<BotHubState>()(
       }
     },
 
+    refreshLinkHarnessSessions: async (botId) => {
+      const bot = get().bots.find((b) => b.id === botId)
+      const api = electronBridge()?.linkHarness
+      if (!bot || bot.platformId !== 'link-harness' || !api?.listSessions) return []
+      const sessions = await api.listSessions(bot.activeAccountId)
+      set((state) => ({
+        linkHarnessSessions: {
+          ...state.linkHarnessSessions,
+          [botId]: sessions
+        }
+      }))
+      return sessions
+    },
+
+    switchLinkHarnessSession: async (botId, sessionId, takeover) => {
+      const bot = get().bots.find((b) => b.id === botId)
+      const api = electronBridge()?.linkHarness
+      if (!bot || bot.platformId !== 'link-harness' || !api?.getSnapshot) return
+      const { selection, before, target } = beginHistorySelection(bot, sessionId)
+      const lhAdapter = adapterRegistry.get('link-harness') as LinkHarnessAdapter | undefined
+      lhAdapter?.bindRoute(bot.activeAccountId, botId, sessionId)
+      try {
+        if (takeover === true) {
+          const updated = await api.setTakeover(bot.activeAccountId, sessionId, true).catch(() => undefined)
+          if (updated) {
+            set((state) => {
+              const list = state.linkHarnessSessions[botId] ?? []
+              const next = list.some((s) => s.id === updated.id)
+                ? list.map((s) => (s.id === updated.id ? updated : s))
+                : [updated, ...list]
+              return { linkHarnessSessions: { ...state.linkHarnessSessions, [botId]: next } }
+            })
+          }
+        }
+        const snap = await api.getSnapshot(bot.activeAccountId, sessionId, 200)
+        if (!isCurrentSession(target, selection)) return
+        const hydrated: ChatMessage[] = snap.messages.map((m) => ({
+          id: m.id,
+          botId,
+          accountId: bot.activeAccountId,
+          role: m.role,
+          text: m.text,
+          createdAt: m.createdAt,
+          ...(m.role === 'user' ? { delivery: 'sent' as const } : {}),
+          ...(m.tools ? { tools: m.tools } : {})
+        }))
+        commitHistory(target, selection, before, hydrated)
+        if (snap.session) {
+          set((state) => {
+            const list = state.linkHarnessSessions[botId] ?? []
+            const next = list.some((s) => s.id === snap.session.id)
+              ? list.map((s) => (s.id === snap.session.id ? snap.session : s))
+              : [snap.session, ...list]
+            return { linkHarnessSessions: { ...state.linkHarnessSessions, [botId]: next } }
+          })
+        }
+        void api.watchSession(bot.activeAccountId, sessionId).catch(() => undefined)
+      } catch (error) {
+        reportHistoryError(target, selection, error)
+      }
+    },
+
+    setLinkHarnessTakeover: async (botId, enabled, sessionId) => {
+      const bot = get().bots.find((b) => b.id === botId)
+      const api = electronBridge()?.linkHarness
+      const targetSessionId = sessionId ?? bot?.activeSessionId
+      if (!bot || bot.platformId !== 'link-harness' || !api?.setTakeover || !targetSessionId) return
+      const updated = await api.setTakeover(bot.activeAccountId, targetSessionId, enabled)
+      set((state) => {
+        const list = state.linkHarnessSessions[botId] ?? []
+        const next = list.some((s) => s.id === updated.id)
+          ? list.map((s) => (s.id === updated.id ? updated : s))
+          : [updated, ...list]
+        return { linkHarnessSessions: { ...state.linkHarnessSessions, [botId]: next } }
+      })
+    },
+
+    startNewLinkHarnessSession: (botId) => {
+      const bot = get().bots.find((b) => b.id === botId)
+      if (!bot || bot.platformId !== 'link-harness') return
+      const api = electronBridge()?.linkHarness
+      void api?.unwatchSession(bot.activeAccountId).catch(() => undefined)
+      const lhAdapter = adapterRegistry.get('link-harness') as LinkHarnessAdapter | undefined
+      lhAdapter?.bindRoute(bot.activeAccountId, botId, undefined)
+      markSessionSelection(botId)
+      setFreshSession(bot, undefined)
+    },
+
     updateNotes: (botId, notes) => patchBot(botId, () => ({ notes })),
 
     addMemory: (botId, text) => {
@@ -2155,6 +2285,11 @@ export const useBotStore = create<BotHubState>()(
             .catch(() => undefined)
           const ownerBot = get().bots.find((b) => b.activeAccountId === accountId && b.activeSessionId)
           if (ownerBot) void loadBotHistory(ownerBot, true)
+        } else if (account.platformId === 'link-harness' && isLive) {
+          const ownerBots = get().bots.filter((b) => b.activeAccountId === accountId)
+          for (const ownerBot of ownerBots) {
+            void loadBotHistory(ownerBot)
+          }
         } else if (account.platformId === 'dot' && status === 'online') {
           const bridge = electronBridge()
           const ownerBot =
@@ -3060,6 +3195,7 @@ export const useBotStore = create<BotHubState>()(
         await bridge?.cue?.clearAuth?.('*').catch(() => undefined)
         await bridge?.gemini?.clearAuth?.('*').catch(() => undefined)
         await bridge?.geminiWeb?.clearAuth?.('*').catch(() => undefined)
+        await bridge?.linkHarness?.clearAuth?.('*').catch(() => undefined)
         await bridge?.muse?.clearProxyPool?.().catch(() => undefined)
         await bridge?.vault?.clearAll?.().catch(() => undefined)
         try {
@@ -3095,6 +3231,7 @@ export const useBotStore = create<BotHubState>()(
         chatActionErrors: {},
         replyingTo: {},
         dismissedGrokAgents: {},
+    linkHarnessSessions: {},
         webSessionByBot: {},
         webSessionOpen: false,
         webSessionTargetUrl: null,

@@ -9,6 +9,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
     case antigravity = "antigravity"
     case cue = "cue"
     case orca = "orca"
+    case linkHarness = "link-harness"
 
     public var id: String { rawValue }
 
@@ -22,6 +23,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
         case .antigravity: return "Antigravity"
         case .cue: return "Cue (Manus)"
         case .orca: return "Orca"
+        case .linkHarness: return "Link Harness"
         }
     }
 
@@ -35,6 +37,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
         case .antigravity: return "Antigravity"
         case .cue: return "Cue"
         case .orca: return "Orca"
+        case .linkHarness: return "Harness"
         }
     }
 
@@ -48,11 +51,12 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
         case .antigravity: return "PlatformAntigravity"
         case .cue: return "PlatformCue"
         case .orca: return "PlatformOrca"
+        case .linkHarness: return "PlatformLinkHarness"
         }
     }
 
     public var supportsQuickNewSession: Bool {
-        self == .metaMuse || self == .grok || self == .antigravity
+        self == .metaMuse || self == .grok || self == .antigravity || self == .linkHarness
     }
 
     public var supportsCollabRooms: Bool {
@@ -69,6 +73,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
         case .cue: return "https://cue.im"
         case .orca: return "https://orca.dev/docs/bots"
         case .hermes: return ""
+        case .linkHarness: return "https://link-harness.ziyuegege.com"
         }
     }
 
@@ -82,6 +87,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
         case .cue: return String(localized: "Manus Cue Personal Agent")
         case .hermes: return String(localized: "Legacy Agent")
         case .orca: return "Orca Desktop Agent"
+        case .linkHarness: return String(localized: "Local PC Coding Agent")
         }
     }
 
@@ -164,6 +170,34 @@ public struct SyncedAccount: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+public struct SyncedBotSession: Codable, Identifiable, Equatable, Sendable {
+    public let id: String
+    public var title: String
+    public var subtitle: String?
+    public var runtime: String?
+    public var status: String?
+    public var takeover: Bool?
+    public var updatedAt: Double?
+
+    public init(
+        id: String,
+        title: String,
+        subtitle: String? = nil,
+        runtime: String? = nil,
+        status: String? = nil,
+        takeover: Bool? = nil,
+        updatedAt: Double? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.subtitle = subtitle
+        self.runtime = runtime
+        self.status = status
+        self.takeover = takeover
+        self.updatedAt = updatedAt
+    }
+}
+
 public struct SyncedBot: Codable, Identifiable, Equatable, Sendable {
     public let id: String
     public let platformId: PlatformId
@@ -176,6 +210,8 @@ public struct SyncedBot: Codable, Identifiable, Equatable, Sendable {
     public var pinned: Bool?
     public var activeAccountId: String
     public var activeSessionId: String?
+    public var takeover: Bool?
+    public var sessions: [SyncedBotSession]?
     public var standaloneUrl: String?
     public var lastActivityAt: Double
 
@@ -196,6 +232,8 @@ public struct SyncedBot: Codable, Identifiable, Equatable, Sendable {
         pinned: Bool? = nil,
         activeAccountId: String,
         activeSessionId: String? = nil,
+        takeover: Bool? = nil,
+        sessions: [SyncedBotSession]? = nil,
         standaloneUrl: String? = nil,
         lastActivityAt: Double = Date().timeIntervalSince1970 * 1000
     ) {
@@ -210,6 +248,8 @@ public struct SyncedBot: Codable, Identifiable, Equatable, Sendable {
         self.pinned = pinned
         self.activeAccountId = activeAccountId
         self.activeSessionId = activeSessionId
+        self.takeover = takeover
+        self.sessions = sessions
         self.standaloneUrl = standaloneUrl
         self.lastActivityAt = lastActivityAt
     }

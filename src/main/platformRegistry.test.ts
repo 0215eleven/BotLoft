@@ -22,7 +22,9 @@ const mocks = {
   registerGeminiIpc: record('register:gemini'),
   disposeGeminiIpc: record('shutdown:gemini'),
   registerGeminiWebIpc: record('register:gemini-web'),
-  cancelAllGeminiWebRuns: record('shutdown:gemini-web')
+  cancelAllGeminiWebRuns: record('shutdown:gemini-web'),
+  registerLinkHarnessIpc: record('register:link-harness'),
+  disposeAllLinkHarnessWatches: record('shutdown:link-harness')
 }
 
 vi.mock('./muse/museIpc', () => ({
@@ -45,6 +47,10 @@ vi.mock('./gemini/geminiIpc', () => ({
 }))
 vi.mock('./gemini-web/geminiWebIpc', () => ({ registerGeminiWebIpc: mocks.registerGeminiWebIpc }))
 vi.mock('./gemini-web/geminiWebClient', () => ({ cancelAllGeminiWebRuns: mocks.cancelAllGeminiWebRuns }))
+vi.mock('./link-harness/linkHarnessIpc', () => ({
+  registerLinkHarnessIpc: mocks.registerLinkHarnessIpc,
+  disposeAllLinkHarnessWatches: mocks.disposeAllLinkHarnessWatches
+}))
 
 const {
   MAIN_PLATFORM_MODULES,
@@ -58,7 +64,7 @@ describe('platformRegistry', () => {
     for (const fn of Object.values(mocks)) fn.mockClear()
   })
 
-  it('contains all 8 unique platforms in deterministic registration order', () => {
+  it('contains all 9 unique platforms in deterministic registration order', () => {
     const ids = MAIN_PLATFORM_MODULES.map((m) => m.id)
     expect(ids).toEqual([
       'meta-muse',
@@ -68,12 +74,13 @@ describe('platformRegistry', () => {
       'antigravity',
       'cue',
       'gemini',
-      'gemini-web'
+      'gemini-web',
+      'link-harness'
     ])
-    expect(new Set(ids).size).toBe(8)
+    expect(new Set(ids).size).toBe(9)
   })
 
-  it('registers all 8 platforms and forwards getMainWindow to window-aware modules', () => {
+  it('registers all 9 platforms and forwards getMainWindow to window-aware modules', () => {
     const win = { id: 1 } as unknown as BrowserWindow
     const getMainWindow = () => win
 
@@ -83,10 +90,11 @@ describe('platformRegistry', () => {
     expect(mocks.registerGeminiIpc).toHaveBeenCalledWith(getMainWindow)
   })
 
-  it('shuts down all 8 platforms in reverse order with wildcard scopes and meta-muse last', () => {
+  it('shuts down all 9 platforms in reverse order with wildcard scopes and meta-muse last', () => {
     shutdownMainPlatforms()
 
     expect(callLog).toEqual([...MAIN_PLATFORM_MODULES].reverse().map((m) => `shutdown:${m.id}`))
+    expect(mocks.disposeAllLinkHarnessWatches).toHaveBeenCalledOnce()
     expect(mocks.stopGrokAccountWatch).toHaveBeenCalledWith('*')
     expect(mocks.cancelHarkWatch).toHaveBeenCalledWith('*')
     expect(mocks.closeCelsiusWatcher).toHaveBeenCalledWith('*')

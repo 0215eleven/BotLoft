@@ -21,6 +21,7 @@ import { stopCueAccountWatch } from './cue/cueWatchManager'
 import { registerGeminiIpc, disposeGeminiIpc } from './gemini/geminiIpc'
 import { registerGeminiWebIpc } from './gemini-web/geminiWebIpc'
 import { cancelAllGeminiWebRuns } from './gemini-web/geminiWebClient'
+import { registerLinkHarnessIpc, disposeAllLinkHarnessWatches } from './link-harness/linkHarnessIpc'
 
 export type MainPlatformId = NonNullable<VaultStatusRequest['platformId']>
 
@@ -74,6 +75,11 @@ export const MAIN_PLATFORM_MODULES: readonly MainPlatformModule[] = [
     id: 'gemini-web',
     register: () => registerGeminiWebIpc(),
     shutdown: () => cancelAllGeminiWebRuns('*')
+  },
+  {
+    id: 'link-harness',
+    register: () => registerLinkHarnessIpc(),
+    shutdown: () => disposeAllLinkHarnessWatches()
   }
 ]
 

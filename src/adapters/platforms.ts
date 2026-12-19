@@ -76,6 +76,15 @@ export const PLATFORMS: readonly PlatformDescriptor[] = [
     monogram: 'Cu',
     homeUrl: 'https://cue.im/',
     loginUrl: 'https://cue.im/login'
+  },
+  {
+    id: 'link-harness',
+    name: 'Link Harness',
+    description: '接管电脑本地 Agent（Codex · Claude Code · Antigravity）· 会话接管、实时流与审批',
+    availability: 'available',
+    monogram: 'LH',
+    homeUrl: 'https://link-harness.ziyuegege.com',
+    loginUrl: 'https://link-harness.ziyuegege.com'
   }
 ]
 

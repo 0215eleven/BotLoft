@@ -1,5 +1,6 @@
 import { desktopNotice, useDesktopLocale } from '@/lib/desktopCopy'
 import { GeminiAccountsSettingsPanel } from '@/components/gemini/GeminiAccountsSettingsPanel'
+import { LinkHarnessAccountsSettingsPanel } from '@/components/link-harness/LinkHarnessSettingsPanel'
 import { useMemo, useRef, useState } from 'react'
 import { Activity, ArrowLeft, Cable, LayoutDashboard, Server, Settings, Smartphone, Sparkles, Users, type LucideIcon } from 'lucide-react'
 import type { PlatformId } from '@adapters/types'
@@ -112,6 +113,13 @@ export function SettingsView() {
       platformId: 'cue',
       count: accountCount('cue')
     },
+    {
+      id: 'link-harness-accounts',
+      label: 'Link Harness',
+      icon: Cable,
+      platformId: 'link-harness',
+      count: accountCount('link-harness')
+    },
     { id: 'mcp-hub', label: tr('MCP & Workspace'), icon: Server },
     { id: 'dispatch-mcp', label: tr('Dot MCP Connector'), icon: Cable },
     { id: 'mobile-sync', label: tr('Mobile Sync'), icon: Smartphone },
@@ -218,6 +226,7 @@ export function SettingsView() {
               dot={dot}
             />
             {settingsTab === 'gemini-accounts' && <GeminiAccountsSettingsPanel />}
+            {settingsTab === 'link-harness-accounts' && <LinkHarnessAccountsSettingsPanel />}
             {settingsTab === 'dispatch-mcp' && <DispatchMcpSettingsPanel />}
             {settingsTab === 'mobile-sync' && <MobileSyncSettingsPanel />}
             <ProxyPoolSection

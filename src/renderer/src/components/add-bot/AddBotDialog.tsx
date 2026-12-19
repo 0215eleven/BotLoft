@@ -1,5 +1,6 @@
 import { desktopCopy, desktopNotice, useDesktopLocale } from '@/lib/desktopCopy'
 import { GeminiConnectForm } from '@/components/gemini/GeminiConnectForm'
+import { LinkHarnessConnectForm } from '@/components/link-harness/LinkHarnessConnectForm'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { getPlatform } from '@adapters/platforms'
 import { adapterRegistry } from '@adapters/registry'
@@ -70,6 +71,9 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
   const [geminiOpen, setGeminiOpen] = useState(false)
   const activeGeminiAccount = useRef<string | null>(null)
   activeGeminiAccount.current = geminiOpen ? login.accountId : null
+  const [linkHarnessOpen, setLinkHarnessOpen] = useState(false)
+  const activeLinkHarnessAccount = useRef<string | null>(null)
+  activeLinkHarnessAccount.current = linkHarnessOpen ? login.accountId : null
   const { phase } = login
   const t = useT()
   const locale = usePrefsStore((s) => s.locale)
@@ -106,6 +110,9 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
     } else if (initialPlatform === 'gemini') {
       autoStartedRef.current = true
       setGeminiOpen(true)
+    } else if (initialPlatform === 'link-harness') {
+      autoStartedRef.current = true
+      setLinkHarnessOpen(true)
     } else if (initialPlatform === 'antigravity') {
       autoStartedRef.current = true
       login.start('antigravity')
@@ -163,6 +170,10 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
       setGeminiOpen(true)
       return
     }
+    if (platformId === 'link-harness') {
+      setLinkHarnessOpen(true)
+      return
+    }
     login.start(platformId)
   }
 
@@ -211,6 +222,7 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
   const title = batch
     ? t('Batch import Muse accounts')
     : geminiOpen ? t('Configure Gemini connection')
+    : linkHarnessOpen ? desktopCopy('连接 Link Harness（本机 Agent）', 'Connect Link Harness')
     : grokAccountChoiceOpen && phase.kind === 'idle'
           ? desktopCopy("添加 Grok Bot", "Add Grok Bot")
           : phase.kind === 'idle'
@@ -239,6 +251,10 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
           </IconButton>
         ) : geminiOpen ? (
           <IconButton label={t('Back')} size="sm" onClick={() => { login.discard(); setGeminiOpen(false) }}>
+            <ChevronLeft />
+          </IconButton>
+        ) : linkHarnessOpen ? (
+          <IconButton label={t('Back')} size="sm" onClick={() => { login.discard(); setLinkHarnessOpen(false) }}>
             <ChevronLeft />
           </IconButton>
         ) : grokAccountChoiceOpen && phase.kind === 'idle' ? (
@@ -311,7 +327,14 @@ function AddBotFlow({ open, wizardId }: { open: boolean; wizardId: number }) {
             }
             finish('gemini', freshName('Google Gemini', bots.map((b) => b.name)), undefined)
           }} />}
-          {!batch && phase.kind === 'idle' && !grokAccountChoiceOpen && !geminiOpen && (
+          {linkHarnessOpen && <LinkHarnessConnectForm accountId={login.accountId} onSaved={async (result) => {
+            if (!isCurrentWizard() || activeLinkHarnessAccount.current !== login.accountId) {
+              await getBridge()?.linkHarness?.clearAuth(login.accountId)
+              return
+            }
+            finish('link-harness', freshName(result.suggestedBotName, bots.map((b) => b.name)), undefined)
+          }} />}
+          {!batch && phase.kind === 'idle' && !grokAccountChoiceOpen && !geminiOpen && !linkHarnessOpen && (
             <PlatformStep
               key="platform"
               listRef={listRef}

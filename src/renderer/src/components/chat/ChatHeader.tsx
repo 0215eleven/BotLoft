@@ -95,6 +95,9 @@ export const ChatHeader = memo(function ChatHeader({ bot, showTranscriptSearch }
         case 'antigravity':
           startNewAntigravitySession(bot.id)
           break
+        case 'link-harness':
+          useBotStore.getState().startNewLinkHarnessSession(bot.id)
+          break
         case 'grok':
           await startNewGrokSession(bot.id)
           break

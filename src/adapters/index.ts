@@ -7,6 +7,7 @@ import { GeminiAdapter } from "./gemini/adapter"
 import { createGeminiWebAdapter } from "./gemini-web/GeminiWebAdapter"
 import { createAntigravityAdapter } from "./antigravity/AntigravityAdapter"
 import { createCueAdapter } from "./cue/CueAdapter"
+import { createLinkHarnessAdapter } from "./link-harness/LinkHarnessAdapter"
 import { adapterRegistry, type AdapterRegistry } from "./registry"
 
 export { adapterRegistry, AdapterRegistry } from "./registry"
@@ -42,4 +43,5 @@ export function registerBuiltInAdapters(registry: AdapterRegistry = adapterRegis
   if (!registry.has("gemini-web")) registry.register(createGeminiWebAdapter())
   if (!registry.has("antigravity")) registry.register(createAntigravityAdapter())
   if (!registry.has("cue")) registry.register(createCueAdapter())
+  if (!registry.has("link-harness")) registry.register(createLinkHarnessAdapter())
 }
