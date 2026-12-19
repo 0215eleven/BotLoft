@@ -48,7 +48,8 @@ describe('cross-platform release & CI configuration', () => {
 
   it('reads IPA version dynamically and uses current GitHub Actions in ios-ipa.yml', () => {
     const iosWorkflow = readRepoFile('.github/workflows/ios-ipa.yml')
-    expect(iosWorkflow).toContain('runs-on: macos-latest')
+    expect(iosWorkflow).toContain('runs-on: macos-26-intel')
+    expect(iosWorkflow).toContain('maxim-lobanov/setup-xcode@v1')
     expect(iosWorkflow).toContain('actions/checkout@v7')
     expect(iosWorkflow).toContain('actions/upload-artifact@v7')
     expect(iosWorkflow).toContain("require('./package.json').version")

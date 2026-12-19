@@ -5,9 +5,12 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v7
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
       - name: Read app version
         run: |
           version="$(node -p "require('./package.json').version")"
@@ -18,11 +21,7 @@ jobs:
           echo "APP_VERSION=$version" >> "$GITHUB_ENV"
           echo "Packaging BotLoft iOS unsigned IPA v$version"
       - name: Xcode version
-        run: |
-          if [ -d /Applications/Xcode_16.4.app ]; then
-            sudo xcode-select -s /Applications/Xcode_16.4.app
-          fi
-          xcodebuild -version
+        run: xcodebuild -version
       - name: Build
         working-directory: ios/BotLoft
         run: |

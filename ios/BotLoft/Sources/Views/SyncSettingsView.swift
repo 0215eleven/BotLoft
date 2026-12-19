@@ -28,10 +28,9 @@ struct SyncSettingsView: View {
                 Text("SELF-HOSTED")
                     .font(ArkFont.mono(10))
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(ArkTheme.surface, in: Capsule())
-                    .overlay(Capsule().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4.5)
+                    .liquidGlassCapsule(interactive: false)
             }
             .padding(.horizontal, 18)
             .padding(.top, 10)
@@ -89,14 +88,18 @@ struct SyncSettingsView: View {
             .padding(.horizontal, 2)
     }
 
-    /// Signature Teenage-Engineering / Hardware-inspired Obsidian Bridge Card
+    /// Luminous Liquid Glass Desktop Bridge Hero Card
     private var obsidianBridgeHeroCard: some View {
         ZStack(alignment: .topTrailing) {
             RadialGradient(
-                colors: [ArkTheme.prismBlue.opacity(0.26), ArkTheme.prismViolet.opacity(0.10), .clear],
+                colors: [
+                    (store.connectionState.isBridgeConnected ? ArkTheme.emerald : ArkTheme.prismBlue).opacity(0.16),
+                    ArkTheme.prismViolet.opacity(0.08),
+                    .clear
+                ],
                 center: .topTrailing,
                 startRadius: 4,
-                endRadius: 180
+                endRadius: 190
             )
 
             VStack(alignment: .leading, spacing: 14) {
@@ -115,17 +118,17 @@ struct SyncSettingsView: View {
                                         : "OFFLINE"
                                 )
                                     .font(ArkFont.mono(10))
-                                    .foregroundStyle(store.connectionState.isBridgeConnected ? ArkTheme.emerald : Color.white.opacity(0.55))
+                                    .foregroundStyle(store.connectionState.isBridgeConnected ? ArkTheme.emerald : .secondary)
                             }
 
                             Text(desktop.hostName)
                                 .font(ArkFont.bold(17))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                                 .padding(.top, 2)
 
                             Text("\(desktop.activeEndpointLabel) · \(desktop.fingerprint)")
                                 .font(ArkFont.mono(11))
-                                .foregroundStyle(Color.white.opacity(0.62))
+                                .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
 
@@ -133,58 +136,60 @@ struct SyncSettingsView: View {
 
                         Text("\(store.snapshot.bots.count) BOTS")
                             .font(ArkFont.mono(10))
-                            .foregroundStyle(Color.white.opacity(0.75))
+                            .foregroundStyle(.secondary)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .background(Color.white.opacity(0.09), in: Capsule())
+                            .background(ArkTheme.subtleFill, in: Capsule())
                     }
 
-                    HStack(spacing: 8) {
-                        Button {
-                            Task { await store.reconnectDesktop() }
-                        } label: {
-                            Label(String(localized: "Reconnect"), systemImage: "arrow.clockwise")
-                                .font(ArkFont.semibold(12.5))
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 36)
-                                .background(Color.white.opacity(0.11), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
+                    LiquidGlassContainer(spacing: 8) {
+                        HStack(spacing: 8) {
+                            Button {
+                                Task { await store.reconnectDesktop() }
+                            } label: {
+                                Label(String(localized: "Reconnect"), systemImage: "arrow.clockwise")
+                                    .font(ArkFont.semibold(12.5))
+                                    .foregroundStyle(.primary)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 36)
+                                    .liquidGlassCapsule(interactive: true)
+                            }
+                            .buttonStyle(.plain)
 
-                        Button {
-                            showQRScanner = true
-                        } label: {
-                            Label(String(localized: "Scan Again"), systemImage: "qrcode.viewfinder")
-                                .font(ArkFont.semibold(12.5))
-                                .foregroundStyle(ArkTheme.obsidian)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 36)
-                                .background(Color(red: 0.985, green: 0.980, blue: 0.972), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
+                            Button {
+                                showQRScanner = true
+                            } label: {
+                                Label(String(localized: "Scan Again"), systemImage: "qrcode.viewfinder")
+                                    .font(ArkFont.semibold(12.5))
+                                    .foregroundStyle(ArkTheme.onInk)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 36)
+                                    .background(ArkTheme.ink, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
 
-                        Button {
-                            store.unpairDesktop()
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(Color(red: 1.0, green: 0.50, blue: 0.50))
-                                .frame(width: 36, height: 36)
-                                .background(Color.red.opacity(0.18), in: Circle())
+                            Button {
+                                store.unpairDesktop()
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(ArkTheme.rose)
+                                    .frame(width: 36, height: 36)
+                                    .liquidGlassCircle(interactive: true, tint: ArkTheme.rose.opacity(0.18))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(String(localized: "Unpair"))
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(String(localized: "Unpair"))
                     }
                 } else {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(String(localized: "No Desktop Paired"))
                                 .font(ArkFont.bold(16))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                             Text("LAN · Tailscale · HTTPS Relay")
                                 .font(ArkFont.mono(11))
-                                .foregroundStyle(Color.white.opacity(0.6))
+                                .foregroundStyle(.secondary)
                         }
                         Spacer()
                         Button {
@@ -196,10 +201,10 @@ struct SyncSettingsView: View {
                                 Text(String(localized: "Scan"))
                                     .font(ArkFont.semibold(12.5))
                             }
-                            .foregroundStyle(ArkTheme.obsidian)
+                            .foregroundStyle(ArkTheme.onInk)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
-                            .background(Color(red: 0.985, green: 0.980, blue: 0.972), in: Capsule())
+                            .background(ArkTheme.ink, in: Capsule())
                         }
                         .buttonStyle(.plain)
                     }
@@ -207,13 +212,7 @@ struct SyncSettingsView: View {
             }
             .padding(16)
         }
-        .background(ArkTheme.obsidian, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.09), lineWidth: 0.8)
-        )
-        .shadow(color: .black.opacity(0.16), radius: 18, y: 8)
+        .liquidGlassCard(cornerRadius: 22)
     }
 
     private var offlineBundleCard: some View {
@@ -265,9 +264,7 @@ struct SyncSettingsView: View {
                         .padding(.vertical, 9)
                 }
             }
-            .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
-            .shadow(color: ArkTheme.cardShadow, radius: 10, y: 4)
+            .liquidGlassCard(cornerRadius: 20)
         }
     }
 
@@ -338,9 +335,7 @@ struct SyncSettingsView: View {
                 }
             }
             .padding(14)
-            .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
-            .shadow(color: ArkTheme.cardShadow, radius: 10, y: 4)
+            .liquidGlassCard(cornerRadius: 20)
         }
     }
 
@@ -354,8 +349,7 @@ struct SyncSettingsView: View {
                     .foregroundStyle(ArkTheme.rose)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 11)
-                    .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
+                    .liquidGlassCard(cornerRadius: 16)
             }
             .buttonStyle(.plain)
 

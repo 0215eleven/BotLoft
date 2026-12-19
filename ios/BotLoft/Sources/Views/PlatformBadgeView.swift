@@ -1,26 +1,26 @@
 import SwiftUI
 import UIKit
 
-/// BotLoft Signature Mobile Design System ("Warm Alabaster Studio + Deep Obsidian Ink + Prismatic Accent")
+/// BotLoft Mobile Design System ("iOS 26 Liquid Glass + Clean Editorial Reading Canvas")
 enum ArkTheme {
-    /// Warm museum paper light / deep obsidian night dark
+    /// Pure adaptive iOS canvas (crisp light / deep obsidian dark)
     static let canvas = Color(uiColor: UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor(red: 0.051, green: 0.055, blue: 0.071, alpha: 1) // #0D0E12
-            : UIColor(red: 0.980, green: 0.973, blue: 0.961, alpha: 1) // #FAF8F5
+            ? UIColor(red: 0.039, green: 0.043, blue: 0.059, alpha: 1) // #0A0B0F
+            : UIColor(red: 0.965, green: 0.969, blue: 0.980, alpha: 1) // #F6F7FA
     })
 
-    // A slight cool tint at the top; long reading areas fade to the neutral canvas.
+    // Subtle cool glass-ambient top wash for refraction behind Liquid Glass chrome
     static let backdropTop = Color(uiColor: UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor(red: 23.0 / 255, green: 30.0 / 255, blue: 48.0 / 255, alpha: 1) // #171E30
-            : UIColor(red: 233.0 / 255, green: 238.0 / 255, blue: 252.0 / 255, alpha: 1) // #E9EEFC
+            ? UIColor(red: 20.0 / 255, green: 26.0 / 255, blue: 44.0 / 255, alpha: 1)
+            : UIColor(red: 235.0 / 255, green: 240.0 / 255, blue: 253.0 / 255, alpha: 1)
     })
 
     static let backdropMid = Color(uiColor: UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor(red: 18.0 / 255, green: 21.0 / 255, blue: 31.0 / 255, alpha: 1) // #12151F
-            : UIColor(red: 245.0 / 255, green: 245.0 / 255, blue: 251.0 / 255, alpha: 1) // #F5F5FB
+            ? UIColor(red: 13.0 / 255, green: 15.0 / 255, blue: 23.0 / 255, alpha: 1)
+            : UIColor(red: 245.0 / 255, green: 247.0 / 255, blue: 252.0 / 255, alpha: 1)
     })
 
     static let surface = Color(uiColor: UIColor { trait in
@@ -31,30 +31,37 @@ enum ArkTheme {
 
     static let subtleFill = Color(uiColor: UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor(white: 1.0, alpha: 0.065)
-            : UIColor(red: 0.11, green: 0.10, blue: 0.09, alpha: 0.048)
+            ? UIColor(white: 1.0, alpha: 0.075)
+            : UIColor(white: 0.0, alpha: 0.045)
     })
 
     static let hairline = Color(uiColor: UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor(white: 1.0, alpha: 0.09)
-            : UIColor(red: 0.11, green: 0.10, blue: 0.09, alpha: 0.075)
+            ? UIColor(white: 1.0, alpha: 0.10)
+            : UIColor(white: 0.0, alpha: 0.075)
     })
 
-    /// Primary luxury ink (Obsidian in Light / Warm Porcelain in Dark)
+    /// Specular glass border highlight
+    static let glassBorder = Color(uiColor: UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(white: 1.0, alpha: 0.16)
+            : UIColor(white: 1.0, alpha: 0.72)
+    })
+
+    /// Primary ink (Deep Charcoal in Light / Porcelain White in Dark)
     static let ink = Color(uiColor: UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor(red: 0.973, green: 0.969, blue: 0.957, alpha: 1) // #F8F7F4
-            : UIColor(red: 0.078, green: 0.082, blue: 0.102, alpha: 1) // #14151A
+            ? UIColor(red: 0.965, green: 0.969, blue: 0.980, alpha: 1)
+            : UIColor(red: 0.075, green: 0.082, blue: 0.105, alpha: 1)
     })
 
     static let onInk = Color(uiColor: UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor(red: 0.078, green: 0.082, blue: 0.102, alpha: 1)
-            : UIColor(red: 0.988, green: 0.984, blue: 0.976, alpha: 1)
+            ? UIColor(red: 0.075, green: 0.082, blue: 0.105, alpha: 1)
+            : UIColor.white
     })
 
-    /// Always-dark hardware surface (Floating Dock & Sync Bridge Hero Card)
+    /// Always-dark hardware surface
     static let obsidian = Color(red: 0.086, green: 0.090, blue: 0.114) // #16171D
     static let obsidianElevated = Color(red: 0.133, green: 0.141, blue: 0.176)
 
@@ -69,38 +76,45 @@ enum ArkTheme {
     static let prismAmber = Color(red: 0.98, green: 0.64, blue: 0.20)
     static let prismTeal = Color(red: 0.12, green: 0.76, blue: 0.68)
 
-    static let cardShadow = Color(red: 0.11, green: 0.10, blue: 0.09).opacity(0.05)
+    static let cardShadow = Color.black.opacity(0.04)
 
     // MARK: - UIKit Dynamic Color Counterparts (for 120Hz UIKit chat & room cells)
 
     static let uiSurface = UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor(red: 0.086, green: 0.094, blue: 0.125, alpha: 1)
-            : UIColor.white
+            ? UIColor(white: 1.0, alpha: 0.065)
+            : UIColor(white: 1.0, alpha: 0.86)
+    }
+
+    /// Clean modern user message bubble (matching Agents Anywhere / iOS 26 editorial chat)
+    static let uiUserBubble = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(white: 0.15, alpha: 1)
+            : UIColor(red: 0.933, green: 0.941, blue: 0.961, alpha: 1)
     }
 
     static let uiSubtleFill = UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor(white: 1.0, alpha: 0.065)
-            : UIColor(red: 0.11, green: 0.10, blue: 0.09, alpha: 0.048)
+            ? UIColor(white: 1.0, alpha: 0.075)
+            : UIColor(white: 0.0, alpha: 0.045)
     }
 
     static let uiHairline = UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor(white: 1.0, alpha: 0.10)
-            : UIColor(red: 0.11, green: 0.10, blue: 0.09, alpha: 0.085)
+            ? UIColor(white: 1.0, alpha: 0.11)
+            : UIColor(white: 0.0, alpha: 0.075)
     }
 
     static let uiInk = UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor(red: 0.973, green: 0.969, blue: 0.957, alpha: 1)
-            : UIColor(red: 0.078, green: 0.082, blue: 0.102, alpha: 1)
+            ? UIColor(red: 0.965, green: 0.969, blue: 0.980, alpha: 1)
+            : UIColor(red: 0.075, green: 0.082, blue: 0.105, alpha: 1)
     }
 
     static let uiOnInk = UIColor { trait in
         trait.userInterfaceStyle == .dark
-            ? UIColor(red: 0.078, green: 0.082, blue: 0.102, alpha: 1)
-            : UIColor(red: 0.988, green: 0.984, blue: 0.976, alpha: 1)
+            ? UIColor(red: 0.075, green: 0.082, blue: 0.105, alpha: 1)
+            : UIColor.white
     }
 
     static let uiAccent = UIColor(red: 0.231, green: 0.357, blue: 1.0, alpha: 1)

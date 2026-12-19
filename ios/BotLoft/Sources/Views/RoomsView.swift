@@ -67,31 +67,34 @@ struct RoomsView: View {
 
                     Spacer()
 
-                    if store.canCreateRooms {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            createRoomSession = CreateRoomSession()
-                        } label: {
-                            Image(systemName: "plus")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(.primary)
-                                .frame(width: 34, height: 34)
-                                .background(ArkTheme.surface, in: Circle())
-                                .overlay(Circle().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(String(localized: "New Collaboration Room"))
-                    }
+                    LiquidGlassContainer(spacing: 8) {
+                        HStack(spacing: 8) {
+                            if store.canCreateRooms {
+                                Button {
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    createRoomSession = CreateRoomSession()
+                                } label: {
+                                    Image(systemName: "plus")
+                                        .font(.system(size: 14.5, weight: .semibold))
+                                        .foregroundStyle(.primary)
+                                        .frame(width: 36, height: 36)
+                                        .liquidGlassCircle(interactive: true)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(String(localized: "New Collaboration Room"))
+                            }
 
-                    Button(action: onOpenScanner) {
-                        Image(systemName: "qrcode.viewfinder")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(ArkTheme.onInk)
-                            .frame(width: 34, height: 34)
-                            .background(ArkTheme.ink, in: Circle())
+                            Button(action: onOpenScanner) {
+                                Image(systemName: "qrcode.viewfinder")
+                                    .font(.system(size: 14.5, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                    .frame(width: 36, height: 36)
+                                    .liquidGlassCircle(interactive: true)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(String(localized: "Scan to Pair"))
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(String(localized: "Scan to Pair"))
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
@@ -254,12 +257,7 @@ struct RoomsView: View {
             }
         }
         .padding(14)
-        .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(ArkTheme.hairline, lineWidth: 0.8)
-        )
-        .shadow(color: ArkTheme.cardShadow, radius: 7, y: 3)
+        .liquidGlassCard(cornerRadius: 20)
     }
 
     private func roomBadge(_ title: String, color: Color) -> some View {
@@ -343,57 +341,60 @@ struct RoomChatView: View {
         let canSend = store.canSendToRooms
 
         return VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Button(action: onBack) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 34, height: 34)
-                        .background(ArkTheme.surface, in: Circle())
-                        .overlay(Circle().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "Back"))
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(room.title)
-                        .font(ArkFont.semibold(14.5))
-                        .lineLimit(1)
-                    Text(headerSubtitle(for: room))
-                        .font(ArkFont.medium(10.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                Spacer()
-
-                if room.running {
-                    Button {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        store.stopRoom(roomId: room.id)
-                    } label: {
-                        Image(systemName: "stop.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 32, height: 32)
-                            .background(ArkTheme.rose, in: Circle())
+            LiquidGlassContainer(spacing: 10) {
+                HStack(spacing: 10) {
+                    Button(action: onBack) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 38, height: 38)
+                            .liquidGlassCircle(interactive: true)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(String(localized: "Stop Room"))
-                }
+                    .accessibilityLabel(String(localized: "Back"))
 
-                Button {
-                    showInspector = true
-                } label: {
-                    Image(systemName: "person.2.fill")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .frame(width: 34, height: 34)
-                        .background(ArkTheme.surface, in: Circle())
-                        .overlay(Circle().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(room.title)
+                            .font(ArkFont.semibold(14.5))
+                            .lineLimit(1)
+                        Text(headerSubtitle(for: room))
+                            .font(ArkFont.medium(10.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .liquidGlassCapsule(interactive: false)
+
+                    Spacer(minLength: 4)
+
+                    if room.running {
+                        Button {
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            store.stopRoom(roomId: room.id)
+                        } label: {
+                            Image(systemName: "stop.fill")
+                                .font(.system(size: 11.5, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 36, height: 36)
+                                .liquidGlassCircle(interactive: true, tint: ArkTheme.rose)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(String(localized: "Stop Room"))
+                    }
+
+                    Button {
+                        showInspector = true
+                    } label: {
+                        Image(systemName: "person.2.fill")
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .frame(width: 38, height: 38)
+                            .liquidGlassCircle(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "Members and Tasks"))
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "Members and Tasks"))
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
@@ -478,64 +479,61 @@ struct RoomChatView: View {
                 }
             }
 
-            HStack(alignment: .bottom, spacing: 6) {
-                Button {
-                    let prefix = draft.isEmpty || draft.hasSuffix(" ") || draft.hasSuffix("\n") ? "" : " "
-                    draft += prefix + "@"
-                } label: {
-                    Image(systemName: "at")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 32, height: 32)
-                        .background(ArkTheme.subtleFill, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!canSend)
-                .padding(.leading, 5)
-                .padding(.vertical, 4)
-                .accessibilityLabel(String(localized: "Mention Member"))
-
-                TextField(
-                    canSend ? String(localized: "Message room · @ to mention…") : String(localized: "Offline · Read Only"),
-                    text: $draft,
-                    axis: .vertical
-                )
-                .font(ArkFont.regular(14))
-                .lineLimit(1...5)
-                .disabled(!canSend)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 9)
-
-                let ready = canSend && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                Button {
-                    let textToSend = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !textToSend.isEmpty else { return }
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    draft = ""
-                    sendError = nil
-                    Task {
-                        await store.sendRoomMessage(roomId: room.id, text: textToSend)
-                        if let err = store.lastError {
-                            sendError = err
-                        }
+            LiquidGlassContainer(spacing: 10) {
+                HStack(alignment: .bottom, spacing: 6) {
+                    Button {
+                        let prefix = draft.isEmpty || draft.hasSuffix(" ") || draft.hasSuffix("\n") ? "" : " "
+                        draft += prefix + "@"
+                    } label: {
+                        Image(systemName: "at")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 34, height: 34)
+                            .background(ArkTheme.subtleFill, in: Circle())
                     }
-                } label: {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 13.5, weight: .bold))
-                        .foregroundStyle(ready ? ArkTheme.onInk : .secondary)
-                        .frame(width: 32, height: 32)
-                        .background(ready ? ArkTheme.ink : ArkTheme.subtleFill, in: Circle())
+                    .buttonStyle(.plain)
+                    .disabled(!canSend)
+                    .padding(.leading, 6)
+                    .padding(.vertical, 5)
+                    .accessibilityLabel(String(localized: "Mention Member"))
+
+                    TextField(
+                        canSend ? String(localized: "Message room · @ to mention…") : String(localized: "Offline · Read Only"),
+                        text: $draft,
+                        axis: .vertical
+                    )
+                    .font(ArkFont.regular(15))
+                    .lineLimit(1...5)
+                    .disabled(!canSend)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 10)
+
+                    let ready = canSend && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    Button {
+                        let textToSend = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !textToSend.isEmpty else { return }
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        draft = ""
+                        sendError = nil
+                        Task {
+                            await store.sendRoomMessage(roomId: room.id, text: textToSend)
+                            if let err = store.lastError {
+                                sendError = err
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(ready ? ArkTheme.onInk : .secondary)
+                            .frame(width: 34, height: 34)
+                            .background(ready ? ArkTheme.ink : ArkTheme.subtleFill, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!ready)
+                    .padding(5)
                 }
-                .buttonStyle(.plain)
-                .disabled(!ready)
-                .padding(4)
+                .liquidGlassRect(cornerRadius: 26, interactive: true)
             }
-            .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(ArkTheme.hairline, lineWidth: 0.9)
-            )
-            .shadow(color: ArkTheme.cardShadow, radius: 12, y: 4)
             .padding(.horizontal, 14)
             .padding(.top, 6)
             .padding(.bottom, 10)
@@ -584,11 +582,7 @@ struct RoomChatView: View {
             }
         }
         .padding(11)
-        .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(ArkTheme.hairline, lineWidth: 0.8)
-        )
+        .liquidGlassCard(cornerRadius: 16)
     }
 
     private func headerSubtitle(for room: SyncedRoom) -> String {

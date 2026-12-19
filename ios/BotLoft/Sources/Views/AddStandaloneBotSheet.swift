@@ -121,12 +121,7 @@ struct PlatformPickerCard: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 17, style: .continuous)
-                    .strokeBorder(ArkTheme.hairline, lineWidth: 0.8)
-            )
-            .shadow(color: ArkTheme.cardShadow, radius: 8, y: 3)
+            .liquidGlassCard(cornerRadius: 18)
         }
         .buttonStyle(.plain)
     }

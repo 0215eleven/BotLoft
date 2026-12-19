@@ -546,30 +546,43 @@ private final class RoomMessageCell: UICollectionViewCell {
     }
 
     private func applyBubbleChrome() {
-        bubbleView.backgroundColor = currentIsUser ? ArkTheme.uiInk : ArkTheme.uiSurface
-        if currentIsFinal {
-            bubbleView.layer.borderWidth = 0.9
-            bubbleView.layer.borderColor = ArkTheme.uiEmerald.withAlphaComponent(0.45).cgColor
+        if currentIsUser {
+            bubbleView.backgroundColor = ArkTheme.uiUserBubble
+            bubbleView.layer.cornerRadius = 20
+            bubbleView.layer.borderWidth = 0
+            bubbleView.layer.borderColor = UIColor.clear.cgColor
+            bubbleView.layer.maskedCorners = [
+                .layerMinXMinYCorner, .layerMaxXMinYCorner,
+                .layerMinXMaxYCorner, .layerMaxXMaxYCorner
+            ]
         } else {
-            bubbleView.layer.borderWidth = currentIsUser ? 0 : 0.9
-            bubbleView.layer.borderColor = currentIsUser ? UIColor.clear.cgColor : ArkTheme.uiHairline.cgColor
+            bubbleView.backgroundColor = ArkTheme.uiSurface
+            bubbleView.layer.cornerRadius = 18
+            if currentIsFinal {
+                bubbleView.layer.borderWidth = 0.9
+                bubbleView.layer.borderColor = ArkTheme.uiEmerald.withAlphaComponent(0.45).cgColor
+            } else {
+                bubbleView.layer.borderWidth = 0.65
+                bubbleView.layer.borderColor = ArkTheme.uiHairline.cgColor
+            }
+            bubbleView.layer.maskedCorners = [
+                .layerMinXMinYCorner, .layerMaxXMinYCorner,
+                .layerMinXMaxYCorner, .layerMaxXMaxYCorner
+            ]
         }
-        bubbleView.layer.maskedCorners = currentIsUser
-            ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner]
-            : [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner]
     }
 
     private func refreshTextStyling() {
         guard !currentBodyText.isEmpty else { return }
         let isDark = traitCollection.userInterfaceStyle == .dark
         let colorSig = isDark ? "dark" : "light"
-        let textColor = currentIsUser ? ArkTheme.uiOnInk : UIColor.label
-        let linkColor = currentIsUser ? ArkTheme.uiOnInk : ArkTheme.uiAccent
+        let textColor = UIColor.label
+        let linkColor = ArkTheme.uiAccent
         messageTextView.attributedText = RenderCache.shared.markdownAttributedString(
             for: currentBodyText,
             isUser: currentIsUser,
-            fontSize: 13.5,
-            lineSpacing: 3.0,
+            fontSize: 14.5,
+            lineSpacing: 3.5,
             textColor: textColor,
             linkColor: linkColor,
             colorSignature: colorSig

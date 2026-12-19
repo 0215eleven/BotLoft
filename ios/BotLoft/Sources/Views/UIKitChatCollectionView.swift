@@ -275,6 +275,7 @@ final class ChatCollectionContainerView: UIView {
     var onScrollToBottomTapped: (() -> Void)?
     var onHeightShrank: (() -> Void)?
 
+    private let jumpGlassView: UIVisualEffectView
     private let jumpButton = UIButton(type: .system)
     private var lastBoundsHeight: CGFloat = 0
     private var isJumpVisible = false
@@ -287,11 +288,18 @@ final class ChatCollectionContainerView: UIView {
         let item = NSCollectionLayoutItem(layoutSize: itemSize)
         let group = NSCollectionLayoutGroup.vertical(layoutSize: itemSize, subitems: [item])
         let section = NSCollectionLayoutSection(group: group)
-        section.interGroupSpacing = 12
-        section.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 14, bottom: 14, trailing: 14)
+        section.interGroupSpacing = 14
+        section.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16)
 
         let layout = UICollectionViewCompositionalLayout(section: section)
         self.collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        if #available(iOS 26.0, *) {
+            let glass = UIGlassEffect()
+            glass.isInteractive = true
+            self.jumpGlassView = UIVisualEffectView(effect: glass)
+        } else {
+            self.jumpGlassView = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+        }
         super.init(frame: frame)
 
         backgroundColor = .clear
@@ -303,22 +311,24 @@ final class ChatCollectionContainerView: UIView {
         collectionView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(collectionView)
 
-        var config = UIButton.Configuration.filled()
-        config.baseBackgroundColor = ArkTheme.uiSurface
-        config.baseForegroundColor = UIColor.label
-        config.cornerStyle = .capsule
-        let symConfig = UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
-        config.image = UIImage(systemName: "chevron.down", withConfiguration: symConfig)
-        jumpButton.configuration = config
-        jumpButton.layer.borderWidth = 0.8
-        jumpButton.layer.borderColor = ArkTheme.uiHairline.cgColor
-        jumpButton.layer.cornerRadius = 18
-        jumpButton.clipsToBounds = true
-        jumpButton.alpha = 0
-        jumpButton.isHidden = true
+        jumpGlassView.layer.cornerRadius = 20
+        jumpGlassView.layer.cornerCurve = .continuous
+        if #unavailable(iOS 26.0) {
+            jumpGlassView.clipsToBounds = true
+            jumpGlassView.layer.borderWidth = 0.75
+            jumpGlassView.layer.borderColor = ArkTheme.uiHairline.cgColor
+        }
+        jumpGlassView.alpha = 0
+        jumpGlassView.isHidden = true
+        jumpGlassView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(jumpGlassView)
+
+        let symConfig = UIImage.SymbolConfiguration(pointSize: 13.5, weight: .semibold)
+        jumpButton.setImage(UIImage(systemName: "chevron.down", withConfiguration: symConfig), for: .normal)
+        jumpButton.tintColor = UIColor.label
         jumpButton.translatesAutoresizingMaskIntoConstraints = false
         jumpButton.addTarget(self, action: #selector(handleJumpTapped), for: .touchUpInside)
-        addSubview(jumpButton)
+        jumpGlassView.contentView.addSubview(jumpButton)
 
         NSLayoutConstraint.activate([
             collectionView.topAnchor.constraint(equalTo: topAnchor),
@@ -326,14 +336,21 @@ final class ChatCollectionContainerView: UIView {
             collectionView.trailingAnchor.constraint(equalTo: trailingAnchor),
             collectionView.bottomAnchor.constraint(equalTo: bottomAnchor),
 
-            jumpButton.widthAnchor.constraint(equalToConstant: 36),
-            jumpButton.heightAnchor.constraint(equalToConstant: 36),
-            jumpButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
-            jumpButton.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12)
+            jumpGlassView.widthAnchor.constraint(equalToConstant: 40),
+            jumpGlassView.heightAnchor.constraint(equalToConstant: 40),
+            jumpGlassView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            jumpGlassView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
+
+            jumpButton.topAnchor.constraint(equalTo: jumpGlassView.contentView.topAnchor),
+            jumpButton.bottomAnchor.constraint(equalTo: jumpGlassView.contentView.bottomAnchor),
+            jumpButton.leadingAnchor.constraint(equalTo: jumpGlassView.contentView.leadingAnchor),
+            jumpButton.trailingAnchor.constraint(equalTo: jumpGlassView.contentView.trailingAnchor)
         ])
 
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
-            self.jumpButton.layer.borderColor = ArkTheme.uiHairline.cgColor
+            if #unavailable(iOS 26.0) {
+                self.jumpGlassView.layer.borderColor = ArkTheme.uiHairline.cgColor
+            }
         }
     }
 
@@ -353,19 +370,19 @@ final class ChatCollectionContainerView: UIView {
         guard isJumpVisible != visible else { return }
         isJumpVisible = visible
         if visible {
-            jumpButton.isHidden = false
+            jumpGlassView.isHidden = false
         }
         let apply = {
-            self.jumpButton.alpha = visible ? 1 : 0
-            self.jumpButton.transform = visible ? .identity : CGAffineTransform(scaleX: 0.85, y: 0.85)
+            self.jumpGlassView.alpha = visible ? 1 : 0
+            self.jumpGlassView.transform = visible ? .identity : CGAffineTransform(scaleX: 0.85, y: 0.85)
         }
         let done: (Bool) -> Void = { _ in
             if !visible {
-                self.jumpButton.isHidden = true
+                self.jumpGlassView.isHidden = true
             }
         }
         if animated {
-            UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState, .curveEaseOut], animations: apply, completion: done)
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseOut], animations: apply, completion: done)
         } else {
             apply()
             done(true)
@@ -392,6 +409,10 @@ private final class ChatMessageCell: UICollectionViewCell {
     private var trailingEdgeConstraint: NSLayoutConstraint!
     private var leadingMarginConstraint: NSLayoutConstraint!
     private var trailingMarginConstraint: NSLayoutConstraint!
+    private var textTopConstraint: NSLayoutConstraint!
+    private var textBottomConstraint: NSLayoutConstraint!
+    private var textLeadingConstraint: NSLayoutConstraint!
+    private var textTrailingConstraint: NSLayoutConstraint!
 
     private var currentMessageId: String = ""
     private var currentIsUser: Bool = false
@@ -406,12 +427,12 @@ private final class ChatMessageCell: UICollectionViewCell {
         contentView.backgroundColor = .clear
 
         columnStack.axis = .vertical
-        columnStack.spacing = 6
+        columnStack.spacing = 8
         columnStack.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(columnStack)
 
         toolsStack.axis = .vertical
-        toolsStack.spacing = 4
+        toolsStack.spacing = 5
         toolsStack.alignment = .leading
         toolsStack.isHidden = true
 
@@ -421,7 +442,7 @@ private final class ChatMessageCell: UICollectionViewCell {
         mediaStack.isHidden = true
 
         bubbleView.layer.cornerCurve = .continuous
-        bubbleView.layer.cornerRadius = 18
+        bubbleView.layer.cornerRadius = 22
         bubbleView.clipsToBounds = true
         bubbleView.translatesAutoresizingMaskIntoConstraints = false
 
@@ -436,11 +457,16 @@ private final class ChatMessageCell: UICollectionViewCell {
         messageTextView.translatesAutoresizingMaskIntoConstraints = false
         bubbleView.addSubview(messageTextView)
 
+        textTopConstraint = messageTextView.topAnchor.constraint(equalTo: bubbleView.topAnchor, constant: 11)
+        textBottomConstraint = messageTextView.bottomAnchor.constraint(equalTo: bubbleView.bottomAnchor, constant: -11)
+        textLeadingConstraint = messageTextView.leadingAnchor.constraint(equalTo: bubbleView.leadingAnchor, constant: 16)
+        textTrailingConstraint = messageTextView.trailingAnchor.constraint(equalTo: bubbleView.trailingAnchor, constant: -16)
+
         NSLayoutConstraint.activate([
-            messageTextView.topAnchor.constraint(equalTo: bubbleView.topAnchor, constant: 10),
-            messageTextView.bottomAnchor.constraint(equalTo: bubbleView.bottomAnchor, constant: -10),
-            messageTextView.leadingAnchor.constraint(equalTo: bubbleView.leadingAnchor, constant: 13),
-            messageTextView.trailingAnchor.constraint(equalTo: bubbleView.trailingAnchor, constant: -13)
+            textTopConstraint,
+            textBottomConstraint,
+            textLeadingConstraint,
+            textTrailingConstraint
         ])
 
         footerLabel.numberOfLines = 2
@@ -453,8 +479,8 @@ private final class ChatMessageCell: UICollectionViewCell {
 
         leadingEdgeConstraint = columnStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor)
         trailingEdgeConstraint = columnStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
-        leadingMarginConstraint = columnStack.leadingAnchor.constraint(greaterThanOrEqualTo: contentView.leadingAnchor, constant: 48)
-        trailingMarginConstraint = columnStack.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor, constant: -36)
+        leadingMarginConstraint = columnStack.leadingAnchor.constraint(greaterThanOrEqualTo: contentView.leadingAnchor, constant: 54)
+        trailingMarginConstraint = columnStack.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor, constant: -10)
         trailingMarginConstraint.priority = .init(999)
         leadingMarginConstraint.priority = .init(999)
 
@@ -552,25 +578,44 @@ private final class ChatMessageCell: UICollectionViewCell {
     }
 
     private func applyBubbleChrome() {
-        bubbleView.backgroundColor = currentIsUser ? ArkTheme.uiInk : ArkTheme.uiSurface
-        bubbleView.layer.borderWidth = currentIsUser ? 0 : 0.8
-        bubbleView.layer.borderColor = currentIsUser ? UIColor.clear.cgColor : ArkTheme.uiHairline.cgColor
-        bubbleView.layer.maskedCorners = currentIsUser
-            ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner]
-            : [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner]
+        if currentIsUser {
+            // Soft rounded pill matching Agents Anywhere's UserMessageBubble
+            bubbleView.backgroundColor = ArkTheme.uiUserBubble
+            bubbleView.layer.cornerRadius = 22
+            bubbleView.layer.borderWidth = 0
+            bubbleView.layer.borderColor = UIColor.clear.cgColor
+            bubbleView.layer.maskedCorners = [
+                .layerMinXMinYCorner, .layerMaxXMinYCorner,
+                .layerMinXMaxYCorner, .layerMaxXMaxYCorner
+            ]
+            textTopConstraint.constant = 11
+            textBottomConstraint.constant = -11
+            textLeadingConstraint.constant = 16
+            textTrailingConstraint.constant = -16
+        } else {
+            // Clean borderless editorial reading canvas for assistant responses
+            bubbleView.backgroundColor = .clear
+            bubbleView.layer.cornerRadius = 0
+            bubbleView.layer.borderWidth = 0
+            bubbleView.layer.borderColor = UIColor.clear.cgColor
+            textTopConstraint.constant = 2
+            textBottomConstraint.constant = -2
+            textLeadingConstraint.constant = 2
+            textTrailingConstraint.constant = -2
+        }
     }
 
     private func refreshTextStyling() {
         guard !currentText.isEmpty else { return }
         let isDark = traitCollection.userInterfaceStyle == .dark
         let colorSig = isDark ? "dark" : "light"
-        let textColor = currentIsUser ? ArkTheme.uiOnInk : UIColor.label
-        let linkColor = currentIsUser ? ArkTheme.uiOnInk : ArkTheme.uiAccent
+        let textColor = UIColor.label
+        let linkColor = ArkTheme.uiAccent
         messageTextView.attributedText = RenderCache.shared.markdownAttributedString(
             for: currentText,
             isUser: currentIsUser,
-            fontSize: 13.8,
-            lineSpacing: 3.5,
+            fontSize: 15.0,
+            lineSpacing: 4.0,
             textColor: textColor,
             linkColor: linkColor,
             colorSignature: colorSig

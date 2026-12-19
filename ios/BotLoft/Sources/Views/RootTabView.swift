@@ -165,71 +165,59 @@ struct RootTabView: View {
     }
 
     private var floatingDock: some View {
-        HStack(spacing: 4) {
-            ForEach(BotLoftTab.allCases, id: \.self) { tab in
-                let active = selectedTab == tab
-                let badge = tab == .approvals ? store.pendingApprovals.count : 0
+        LiquidGlassContainer(spacing: 4) {
+            HStack(spacing: 4) {
+                ForEach(BotLoftTab.allCases, id: \.self) { tab in
+                    let active = selectedTab == tab
+                    let badge = tab == .approvals ? store.pendingApprovals.count : 0
 
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
-                        activeChatBotId = nil
-                        activeRoomId = nil
-                        selectedTab = tab
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        ZStack(alignment: .topTrailing) {
-                            Image(systemName: tab.icon)
-                                .font(.system(size: 14, weight: .semibold))
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+                            activeChatBotId = nil
+                            activeRoomId = nil
+                            selectedTab = tab
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            ZStack(alignment: .topTrailing) {
+                                Image(systemName: tab.icon)
+                                    .font(.system(size: 14.5, weight: .semibold))
 
-                            if badge > 0 {
-                                Text(badge > 9 ? "9+" : "\(badge)")
-                                    .font(ArkFont.mono(9))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 4)
-                                    .frame(minWidth: 14, minHeight: 14)
-                                    .background(ArkTheme.amber, in: Capsule())
-                                    .offset(x: 7, y: -6)
+                                if badge > 0 {
+                                    Text(badge > 9 ? "9+" : "\(badge)")
+                                        .font(ArkFont.mono(9))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 4)
+                                        .frame(minWidth: 14, minHeight: 14)
+                                        .background(ArkTheme.amber, in: Capsule())
+                                        .offset(x: 7, y: -6)
+                                }
+                            }
+
+                            if active {
+                                Text(tab.label)
+                                    .font(ArkFont.semibold(12.5))
+                                    .lineLimit(1)
+                                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
                             }
                         }
-
-                        if active {
-                            Text(tab.label)
-                                .font(ArkFont.semibold(12.5))
-                                .lineLimit(1)
-                                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                        .foregroundStyle(active ? Color.primary : Color.secondary)
+                        .padding(.horizontal, active ? 16 : 14)
+                        .frame(height: 42)
+                        .background {
+                            if active {
+                                Capsule()
+                                    .fill(Color.primary.opacity(0.11))
+                                    .matchedGeometryEffect(id: "dock-pill", in: dockNamespace)
+                            }
                         }
                     }
-                    .foregroundStyle(active ? ArkTheme.obsidian : Color.white.opacity(0.68))
-                    .padding(.horizontal, active ? 16 : 14)
-                    .frame(height: 40)
-                    .background {
-                        if active {
-                            Capsule()
-                                .fill(Color(red: 0.985, green: 0.980, blue: 0.972))
-                                .matchedGeometryEffect(id: "dock-pill", in: dockNamespace)
-                        }
-                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
+            .padding(5)
+            .liquidGlassCapsule(interactive: true)
         }
-        .padding(5)
-        .background(
-            Capsule()
-                .fill(
-                    LinearGradient(
-                        colors: [ArkTheme.obsidianElevated, ArkTheme.obsidian],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .overlay(
-                    Capsule()
-                        .strokeBorder(Color.white.opacity(0.11), lineWidth: 0.8)
-                )
-                .shadow(color: .black.opacity(0.16), radius: 15, y: 7)
-        )
     }
 }

@@ -101,54 +101,59 @@ struct ChatView: View {
         let canAttach = store.connectionState.isBridgeConnected
 
         return VStack(spacing: 0) {
-            // Custom minimal studio header
-            HStack(spacing: 10) {
-                Button(action: onBack) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 34, height: 34)
-                        .background(ArkTheme.surface, in: Circle())
-                        .overlay(Circle().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "Back"))
-
-                PlatformIconView(platform: bot.platformId, size: 22)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(bot.name)
-                        .font(ArkFont.semibold(14.5))
-                        .lineLimit(1)
-                    HStack(spacing: 4) {
-                        LivingPulseDot(
-                            color: store.status(for: bot).dotColor,
-                            size: 5.5,
-                            animated: store.status(for: bot).isLive
-                        )
-                        Text(shortTransportLabel(for: bot))
-                            .font(ArkFont.medium(10.5))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Spacer()
-
-                if bot.platformId.supportsQuickNewSession {
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        store.startNewSession(for: bot)
-                    } label: {
-                        Image(systemName: "square.and.pencil")
-                            .font(.system(size: 13.5, weight: .medium))
-                            .foregroundStyle(canSend ? .primary : .tertiary)
-                            .frame(width: 34, height: 34)
-                            .background(ArkTheme.surface, in: Circle())
-                            .overlay(Circle().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
+            // Floating Liquid Glass header bar
+            LiquidGlassContainer(spacing: 10) {
+                HStack(spacing: 10) {
+                    Button(action: onBack) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 38, height: 38)
+                            .liquidGlassCircle(interactive: true)
                     }
                     .buttonStyle(.plain)
-                    .disabled(!canSend)
-                    .accessibilityLabel(String(localized: "New Chat"))
+                    .accessibilityLabel(String(localized: "Back"))
+
+                    HStack(spacing: 8) {
+                        PlatformIconView(platform: bot.platformId, size: 20)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(bot.name)
+                                .font(ArkFont.semibold(14.5))
+                                .lineLimit(1)
+                            HStack(spacing: 4) {
+                                LivingPulseDot(
+                                    color: store.status(for: bot).dotColor,
+                                    size: 5.5,
+                                    animated: store.status(for: bot).isLive
+                                )
+                                Text(shortTransportLabel(for: bot))
+                                    .font(ArkFont.medium(10.5))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .liquidGlassCapsule(interactive: false)
+
+                    Spacer(minLength: 4)
+
+                    if bot.platformId.supportsQuickNewSession {
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            store.startNewSession(for: bot)
+                        } label: {
+                            Image(systemName: "square.and.pencil")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(canSend ? .primary : .tertiary)
+                                .frame(width: 38, height: 38)
+                                .liquidGlassCircle(interactive: true)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!canSend)
+                        .accessibilityLabel(String(localized: "New Chat"))
+                    }
                 }
             }
             .padding(.horizontal, 14)
@@ -211,105 +216,102 @@ struct ChatView: View {
                 }
             }
 
-            // Floating tactile pill composer
-            HStack(alignment: .bottom, spacing: 6) {
-                if canAttach {
-                    PhotosPicker(
-                        selection: $selectedPickerItems,
-                        maxSelectionCount: 4,
-                        matching: .any(of: [.images, .videos])
-                    ) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.primary)
-                            .frame(width: 32, height: 32)
-                            .background(ArkTheme.subtleFill, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.leading, 5)
-                    .padding(.vertical, 4)
-                    .accessibilityLabel(String(localized: "Add Photo or Video"))
-                    .onChange(of: selectedPickerItems) { _, items in
-                        guard !items.isEmpty else { return }
-                        attachError = nil
-                        Task {
-                            await loadPickedItems(items)
-                            selectedPickerItems = []
+            // Floating Liquid Glass composer
+            LiquidGlassContainer(spacing: 8) {
+                HStack(alignment: .bottom, spacing: 6) {
+                    if canAttach {
+                        PhotosPicker(
+                            selection: $selectedPickerItems,
+                            maxSelectionCount: 4,
+                            matching: .any(of: [.images, .videos])
+                        ) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.primary)
+                                .frame(width: 32, height: 32)
+                                .background(ArkTheme.subtleFill, in: Circle())
                         }
+                        .buttonStyle(.plain)
+                        .padding(.leading, 5)
+                        .padding(.vertical, 5)
+                        .accessibilityLabel(String(localized: "Add Photo or Video"))
+                        .onChange(of: selectedPickerItems) { _, items in
+                            guard !items.isEmpty else { return }
+                            attachError = nil
+                            Task {
+                                await loadPickedItems(items)
+                                selectedPickerItems = []
+                            }
+                        }
+                    } else {
+                        Button {
+                            attachError = String(localized: "Connect to the desktop app before sending photos or videos.")
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                                .frame(width: 32, height: 32)
+                                .background(ArkTheme.subtleFill, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!canSend)
+                        .padding(.leading, 5)
+                        .padding(.vertical, 5)
                     }
-                } else {
-                    Button {
-                        attachError = String(localized: "Connect to the desktop app before sending photos or videos.")
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                            .frame(width: 32, height: 32)
-                            .background(ArkTheme.subtleFill, in: Circle())
-                    }
-                    .buttonStyle(.plain)
+
+                    TextField(
+                        canSend ? String.localizedStringWithFormat(String(localized: "Message %@…"), bot.name) : String(localized: "Offline · Read Only"),
+                        text: $draft,
+                        axis: .vertical
+                    )
+                    .font(ArkFont.regular(15))
+                    .lineLimit(1...5)
+                    .focused($composerFocused)
                     .disabled(!canSend)
-                    .padding(.leading, 5)
-                    .padding(.vertical, 4)
-                }
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 10)
 
-                TextField(
-                    canSend ? String.localizedStringWithFormat(String(localized: "Message %@…"), bot.name) : String(localized: "Offline · Read Only"),
-                    text: $draft,
-                    axis: .vertical
-                )
-                .font(ArkFont.regular(14))
-                .lineLimit(1...5)
-                .focused($composerFocused)
-                .disabled(!canSend)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 9)
-
-                if isTyping {
-                    Button {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        store.stopGeneration(for: bot)
-                    } label: {
-                        Image(systemName: "stop.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 32, height: 32)
-                            .background(ArkTheme.rose, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .padding(4)
-                } else {
-                    let trimmedDraft = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let ready = canSend && (!trimmedDraft.isEmpty || !pendingAttachments.isEmpty)
-                    Button {
-                        let textToSend = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let attachmentsToSend = pendingAttachments
-                        guard !textToSend.isEmpty || !attachmentsToSend.isEmpty else { return }
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        draft = ""
-                        pendingAttachments = []
-                        attachError = nil
-                        Task {
-                            await store.sendMessage(to: bot, text: textToSend, attachments: attachmentsToSend)
+                    if isTyping {
+                        Button {
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            store.stopGeneration(for: bot)
+                        } label: {
+                            Image(systemName: "stop.fill")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 32, height: 32)
+                                .background(ArkTheme.rose, in: Circle())
                         }
-                    } label: {
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 13.5, weight: .bold))
-                            .foregroundStyle(ready ? ArkTheme.onInk : .secondary)
-                            .frame(width: 32, height: 32)
-                            .background(ready ? ArkTheme.ink : ArkTheme.subtleFill, in: Circle())
+                        .buttonStyle(.plain)
+                        .padding(5)
+                    } else {
+                        let trimmedDraft = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let ready = canSend && (!trimmedDraft.isEmpty || !pendingAttachments.isEmpty)
+                        Button {
+                            let textToSend = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let attachmentsToSend = pendingAttachments
+                            guard !textToSend.isEmpty || !attachmentsToSend.isEmpty else { return }
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            draft = ""
+                            pendingAttachments = []
+                            attachError = nil
+                            Task {
+                                await store.sendMessage(to: bot, text: textToSend, attachments: attachmentsToSend)
+                            }
+                        } label: {
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 13.5, weight: .bold))
+                                .foregroundStyle(ready ? ArkTheme.onInk : .secondary)
+                                .frame(width: 32, height: 32)
+                                .background(ready ? ArkTheme.ink : ArkTheme.subtleFill, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!ready)
+                        .padding(5)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(!ready)
-                    .padding(4)
                 }
+                .liquidGlassRect(cornerRadius: 26, interactive: true)
             }
-            .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(ArkTheme.hairline, lineWidth: 0.9)
-            )
-            .shadow(color: ArkTheme.cardShadow, radius: 12, y: 4)
             .padding(.horizontal, 14)
             .padding(.top, 6)
             .padding(.bottom, 10)
@@ -492,12 +494,7 @@ struct InlineApprovalCard: View {
             }
         }
         .padding(12)
-        .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(ArkTheme.amber.opacity(0.45), lineWidth: 1)
-        )
-        .shadow(color: ArkTheme.amber.opacity(0.08), radius: 10, y: 4)
+        .liquidGlassCard(cornerRadius: 18, accentBorder: ArkTheme.amber.opacity(0.45))
     }
 
     private enum PillStyle { case primary, secondary, destructive }

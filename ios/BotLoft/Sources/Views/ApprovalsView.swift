@@ -86,12 +86,7 @@ struct ApprovalsView: View {
             }
         }
         .padding(14)
-        .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(ArkTheme.hairline, lineWidth: 0.8)
-        )
-        .shadow(color: ArkTheme.cardShadow, radius: 10, y: 4)
+        .liquidGlassCard(cornerRadius: 20)
     }
 
     private func pillButton(_ label: String, fill: Color, fg: Color, action: @escaping () -> Void) -> some View {
