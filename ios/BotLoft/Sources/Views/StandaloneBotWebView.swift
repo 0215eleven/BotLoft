@@ -292,8 +292,13 @@ final class WebBotSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// The page's theme-color / top background, painted behind the status bar.
     var topColor: Color?
     var bottomColor: Color?
-    /// The page declared `viewport-fit=cover` itself, i.e. handles safe areas with env().
+    /// Full-screen (under the status bar) only when the page really lays itself out around the
+    /// notch: it declared `viewport-fit=cover` AND its CSS uses env(safe-area-inset-top) AND, once
+    /// full-screen, WebKit actually reports a non-zero top inset to it. Anything else (e.g. a page
+    /// that declares cover but never pads its header) starts below the status bar. Default: below.
     var pageHandlesSafeArea = false
+    /// Sticky per session: full-screen was tried and env(safe-area-inset-top) came back 0.
+    @ObservationIgnored private var envInsetBroken = false
 
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     private let refresh = UIRefreshControl()
@@ -383,7 +388,21 @@ final class WebBotSession: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     private func handlePageInfo(_ body: Any) {
         guard let info = body as? [String: Any] else { return }
-        pageHandlesSafeArea = (info["cover"] as? Bool) ?? false
+        let declared = (info["cover"] as? Bool) ?? false
+        let usesEnvTop = (info["usesSafeTop"] as? Bool) ?? false
+        let envTop = (info["envTop"] as? Double) ?? 0
+        if pageHandlesSafeArea && envTop < 1 { envInsetBroken = true }
+        let wantsCover = declared && usesEnvTop && !envInsetBroken
+        if wantsCover != pageHandlesSafeArea {
+            pageHandlesSafeArea = wantsCover
+            if wantsCover {
+                // Re-check once the web view spans the status bar: if WebKit still reports a 0
+                // top inset the page would draw under the clock, so fall back for good.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                    self?.webView.evaluateJavaScript("window.__botloftReport && window.__botloftReport()")
+                }
+            }
+        }
         if webView.themeColor == nil, let top = info["top"] as? String, let c = UIColor(cssRGB: top) {
             topColor = Color(uiColor: c)
         }
@@ -420,16 +439,44 @@ final class WebBotSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
         return getComputedStyle(document.body).backgroundColor || '';
       }
+      var usesSafeTop = false;
+      function scanSafeTop() {
+        if (usesSafeTop) return true;
+        var re = /safe-area-inset-top/i;
+        try { if (re.test(document.documentElement.innerHTML)) return (usesSafeTop = true); } catch (e) {}
+        try {
+          for (var i = 0; i < document.styleSheets.length; i++) {
+            var rules; try { rules = document.styleSheets[i].cssRules; } catch (e) { continue; }
+            for (var j = 0; rules && j < rules.length; j++) {
+              if (re.test(rules[j].cssText)) return (usesSafeTop = true);
+            }
+          }
+        } catch (e) {}
+        return false;
+      }
+      function envTop() {
+        try {
+          var p = document.createElement('div');
+          p.style.cssText = 'position:fixed;top:0;left:0;width:1px;visibility:hidden;pointer-events:none;height:env(safe-area-inset-top,0px)';
+          document.documentElement.appendChild(p);
+          var v = p.getBoundingClientRect().height;
+          p.remove();
+          return v;
+        } catch (e) { return 0; }
+      }
       function report() {
         try {
           var w = window.innerWidth, h = window.innerHeight;
           window.webkit.messageHandlers.botloftPage.postMessage({
             cover: cover,
+            usesSafeTop: cover && scanSafeTop(),
+            envTop: envTop(),
             top: bg(document.elementFromPoint(w / 2, 2)),
             bottom: bg(document.elementFromPoint(w / 2, h - 2))
           });
         } catch (e) {}
       }
+      window.__botloftReport = report;
       report();
       setTimeout(report, 800);
       setTimeout(report, 2500);
