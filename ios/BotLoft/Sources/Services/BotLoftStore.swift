@@ -385,6 +385,59 @@ public final class BotLoftStore {
         }
     }
 
+    // MARK: - Hark projects (relayed through the desktop)
+
+    /// Bot whose Hark project switch / create is in flight (drives the header spinner).
+    public var harkProjectBusyBotId: String?
+    public var harkProjectError: String?
+
+    public func canManageHarkProjects(for bot: SyncedBot) -> Bool {
+        bot.platformId == .hark && pairedDesktop != nil && connectionState.isBridgeConnected
+    }
+
+    public func switchHarkProject(for bot: SyncedBot, projectId: String) {
+        guard canManageHarkProjects(for: bot), let desktop = pairedDesktop,
+              bot.activeSessionId != projectId else { return }
+        harkProjectError = nil
+        harkProjectBusyBotId = bot.id
+        // Optimistic: the desktop confirms with a snapshot carrying the new activeSessionId and
+        // that project's history.
+        if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
+            snapshot.bots[idx].activeSessionId = projectId
+        }
+        snapshot.messages[bot.id] = []
+        Task {
+            do {
+                try await bridge.switchHarkProject(desktop: desktop, botId: bot.id, projectId: projectId)
+            } catch {
+                harkProjectError = error.localizedDescription
+            }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if harkProjectBusyBotId == bot.id { harkProjectBusyBotId = nil }
+        }
+    }
+
+    public func createHarkProject(for bot: SyncedBot, title: String) {
+        guard canManageHarkProjects(for: bot), let desktop = pairedDesktop else { return }
+        harkProjectError = nil
+        harkProjectBusyBotId = bot.id
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            do {
+                try await bridge.createHarkProject(desktop: desktop, botId: bot.id, title: trimmed)
+            } catch {
+                harkProjectError = error.localizedDescription
+            }
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            if harkProjectBusyBotId == bot.id { harkProjectBusyBotId = nil }
+        }
+    }
+
+    public func refreshHarkProjects(for bot: SyncedBot) {
+        guard canManageHarkProjects(for: bot), let desktop = pairedDesktop else { return }
+        Task { await bridge.refreshHarkProjects(desktop: desktop, botId: bot.id) }
+    }
+
     public var canSendToRooms: Bool {
         connectionState.isBridgeConnected
     }

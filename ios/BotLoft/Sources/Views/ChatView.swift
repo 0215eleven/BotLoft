@@ -192,6 +192,13 @@ struct ChatView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
 
+                if bot.platformId == .hark {
+                    HarkProjectBar(store: store, bot: bot)
+                        .padding(.horizontal, 14)
+                        .padding(.top, -2)
+                        .padding(.bottom, 6)
+                }
+
                 // Floating editorial approval card(s)
                 if !botApprovals.isEmpty {
                     VStack(spacing: 6) {
@@ -586,5 +593,145 @@ struct InlineApprovalCard: View {
                 )
         }
         .buttonStyle(.plain)
+    }
+}
+
+
+// MARK: - Hark project picker
+
+/// Hark keeps separate projects (conversations); the desktop picks one per bot. This bar shows the
+/// active project and switches / creates projects through the desktop bridge, which reloads that
+/// project's history and routes later messages to it. The choice lives on the desktop (it
+/// persists the bot's active project), so it is remembered across launches and devices.
+private struct HarkProjectBar: View {
+    @Bindable var store: BotLoftStore
+    let bot: SyncedBot
+
+    @State private var showNewProject = false
+    @State private var newProjectTitle = ""
+
+    private var projects: [SyncedHarkProject]? { bot.harkProjects }
+    private var canManage: Bool { store.canManageHarkProjects(for: bot) }
+    private var busy: Bool { store.harkProjectBusyBotId == bot.id }
+
+    private func title(_ project: SyncedHarkProject) -> String {
+        project.isMain ? String(localized: "Hark.Projects.Main", defaultValue: "Main Chat") : project.title
+    }
+
+    private var currentTitle: String {
+        if let current = projects?.first(where: { $0.id == bot.activeSessionId }) { return title(current) }
+        return String(localized: "Hark.Projects.Label", defaultValue: "Project")
+    }
+
+    var body: some View {
+        if projects != nil || canManage {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 0) {
+                    menu
+                    Spacer(minLength: 0)
+                }
+                if let error = store.harkProjectError, !error.isEmpty {
+                    Text(error)
+                        .font(ArkFont.medium(11))
+                        .foregroundStyle(ArkTheme.rose)
+                        .lineLimit(2)
+                        .padding(.horizontal, 4)
+                }
+            }
+            .task(id: bot.id) {
+                if canManage { store.refreshHarkProjects(for: bot) }
+            }
+            .alert(String(localized: "Hark.Projects.New", defaultValue: "New Project"), isPresented: $showNewProject) {
+                TextField(String(localized: "Hark.Projects.NamePlaceholder", defaultValue: "Name (optional)"), text: $newProjectTitle)
+                Button(String(localized: "Cancel"), role: .cancel) { newProjectTitle = "" }
+                Button(String(localized: "Hark.Projects.Create", defaultValue: "Create")) {
+                    store.createHarkProject(for: bot, title: newProjectTitle)
+                    newProjectTitle = ""
+                }
+            } message: {
+                Text(String(localized: "Hark.Projects.NewHint", defaultValue: "Leave the name empty to let Hark name it from your first message."))
+            }
+        }
+    }
+
+    private var menu: some View {
+        let list = projects ?? []
+        let visible = list.filter { !$0.isArchived || $0.id == bot.activeSessionId }
+        let archived = list.filter { $0.isArchived && $0.id != bot.activeSessionId }
+
+        return Menu {
+            if projects == nil {
+                Text(String(localized: "Hark.Projects.Loading", defaultValue: "Loading projects from your computer…"))
+            } else {
+                Section(String(localized: "Hark.Projects.Section", defaultValue: "Hark Projects")) {
+                    ForEach(visible) { project in
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            store.switchHarkProject(for: bot, projectId: project.id)
+                        } label: {
+                            if project.id == bot.activeSessionId {
+                                Label(title(project), systemImage: "checkmark")
+                            } else {
+                                Text(title(project))
+                            }
+                        }
+                        .disabled(!canManage)
+                    }
+                }
+                if !archived.isEmpty {
+                    Menu {
+                        ForEach(archived) { project in
+                            Button(title(project)) {
+                                store.switchHarkProject(for: bot, projectId: project.id)
+                            }
+                            .disabled(!canManage)
+                        }
+                    } label: {
+                        Label(
+                            String.localizedStringWithFormat(String(localized: "Hark.Projects.Archived", defaultValue: "Archived (%lld)"), archived.count),
+                            systemImage: "archivebox"
+                        )
+                    }
+                }
+            }
+            Divider()
+            Button {
+                showNewProject = true
+            } label: {
+                Label(String(localized: "Hark.Projects.New", defaultValue: "New Project"), systemImage: "plus")
+            }
+            .disabled(!canManage)
+            Button {
+                store.refreshHarkProjects(for: bot)
+            } label: {
+                Label(String(localized: "Hark.Projects.Refresh", defaultValue: "Refresh List"), systemImage: "arrow.clockwise")
+            }
+            .disabled(!canManage)
+        } label: {
+            HStack(spacing: 6) {
+                if busy {
+                    ProgressView()
+                        .controlSize(.mini)
+                } else {
+                    Image(systemName: "square.stack.3d.up")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(ArkTheme.accent)
+                }
+                Text(currentTitle)
+                    .font(ArkFont.medium(12.5))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 11)
+            .frame(height: 30)
+            .frame(maxWidth: 260, alignment: .leading)
+            .liquidGlassCapsule(interactive: true)
+            .contentShape(Capsule())
+        }
+        .accessibilityLabel(String(localized: "Hark.Projects.Switch", defaultValue: "Switch Hark Project"))
+        .accessibilityValue(currentTitle)
     }
 }

@@ -233,3 +233,15 @@
 "Drawer.NewRoom" = "New Room";
 "Rooms.Empty.Title" = "No Rooms Yet";
 "Rooms.Empty.Subtitle" = "Rooms from your computer show up here.";
+"Hark.Projects.Main" = "Main Chat";
+"Hark.Projects.Label" = "Project";
+"Hark.Projects.New" = "New Project";
+"Hark.Projects.NamePlaceholder" = "Name (optional)";
+"Hark.Projects.Create" = "Create";
+"Hark.Projects.NewHint" = "Leave the name empty to let Hark name it from your first message.";
+"Hark.Projects.Loading" = "Loading projects from your computer…";
+"Hark.Projects.Section" = "Hark Projects";
+"Hark.Projects.Archived" = "Archived (%lld)";
+"Hark.Projects.Refresh" = "Refresh List";
+"Hark.Projects.Switch" = "Switch Hark Project";
+"Hark.Projects.UpdateDesktop" = "Update BotLoft on your computer to switch Hark projects from the phone.";
