@@ -295,6 +295,7 @@
 
 /* Gemini Web Direct & Shared Native Direct UI */
 "BotList.Context.SwitchToNativeDirect" = "Switch to Native Direct";
+"BotList.Context.SwitchToWebSession" = "Switch to Web Session";
 "Chat.Image.ShareOrSave" = "Save or Share Image";
 "GeminiWeb.Direct.Subtitle" = "Google Gemini Web";
 "GeminiWeb.Direct.TransportSummary" = "Direct from this iPhone · Gemini Web";

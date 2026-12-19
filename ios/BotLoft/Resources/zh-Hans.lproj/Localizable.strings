@@ -295,6 +295,7 @@
 
 /* Gemini Web Direct & Shared Native Direct UI */
 "BotList.Context.SwitchToNativeDirect" = "切换为原生直连";
+"BotList.Context.SwitchToWebSession" = "切换到网页会话";
 "Chat.Image.ShareOrSave" = "保存或分享图片";
 "GeminiWeb.Direct.Subtitle" = "Google Gemini 网页版";
 "GeminiWeb.Direct.TransportSummary" = "手机直连 · Gemini Web";
