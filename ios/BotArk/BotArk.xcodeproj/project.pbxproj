@@ -485,9 +485,9 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = BotArk;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Scan a QR code from BotArk on your computer to pair this device.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "BotArk uses your local network to connect to your paired computer.";
+				INFOPLIST_KEY_CFBundleDisplayName = BoxLoft;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Scan a QR code from BoxLoft on your computer to pair this device.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "BoxLoft uses your local network to connect to your paired computer.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -510,9 +510,9 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = BotArk;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Scan a QR code from BotArk on your computer to pair this device.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "BotArk uses your local network to connect to your paired computer.";
+				INFOPLIST_KEY_CFBundleDisplayName = BoxLoft;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Scan a QR code from BoxLoft on your computer to pair this device.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "BoxLoft uses your local network to connect to your paired computer.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";

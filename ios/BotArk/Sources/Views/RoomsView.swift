@@ -51,15 +51,7 @@ struct RoomsView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            ArkTheme.canvas.ignoresSafeArea()
-
-            LinearGradient(
-                colors: [ArkTheme.prismViolet.opacity(0.06), ArkTheme.prismBlue.opacity(0.03), .clear],
-                startPoint: .topTrailing,
-                endPoint: .bottomLeading
-            )
-            .frame(height: 220)
-            .ignoresSafeArea()
+            ArkBackdrop()
 
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
@@ -152,7 +144,7 @@ struct RoomsView: View {
             Text(String(localized: "Continue Desktop Rooms Here"))
                 .font(ArkFont.bold(18))
 
-            Text(String(localized: "Create a collaboration room or turn on Administrator Dispatch in BotArk on your computer. Pair over Mobile Sync to see members, tasks and replies here."))
+            Text(String(localized: "Create a collaboration room or turn on Administrator Dispatch in BoxLoft on your computer. Pair over Mobile Sync to see members, tasks and replies here."))
                 .font(ArkFont.regular(13))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -267,7 +259,7 @@ struct RoomsView: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(ArkTheme.hairline, lineWidth: 0.8)
         )
-        .shadow(color: ArkTheme.cardShadow, radius: 10, y: 4)
+        .shadow(color: ArkTheme.cardShadow, radius: 7, y: 3)
     }
 
     private func roomBadge(_ title: String, color: Color) -> some View {
@@ -600,7 +592,7 @@ struct RoomChatView: View {
             .padding(.top, 6)
             .padding(.bottom, 10)
         }
-        .background(ArkTheme.canvas.ignoresSafeArea())
+        .background { ArkBackdrop() }
     }
 
     private func goalStrip(_ room: SyncedRoom) -> some View {
@@ -1166,7 +1158,7 @@ struct CreateRoomSheet: View {
                             }
 
                             if eligibleBots.isEmpty {
-                                Text(String(localized: "No connected room-eligible desktop bots found. Connect at least two bots in BotArk Desktop (Orca bots are 1-1 only)."))
+                                Text(String(localized: "No connected room-eligible desktop bots found. Connect at least two bots in BoxLoft Desktop (Orca bots are 1-1 only)."))
                                     .font(ArkFont.regular(12.5))
                                     .foregroundStyle(.secondary)
                                     .padding(14)

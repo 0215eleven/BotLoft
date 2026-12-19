@@ -925,3 +925,69 @@ it('gates Orca bots out of collaboration rooms so Home chats never receive room 
   expect(res.error).toContain('Orca')
   expect(useRooms.getState().rooms[0]?.members.some((m) => m.botId === 'orca-bot')).toBe(false)
 })
+
+it('answers once in a two-agent room without requiring an @mention', async () => {
+  const calls: OutgoingMessage[] = []
+  fixture('manual', async (msg) => {
+    calls.push(msg)
+    return '@Dot please take over'
+  })
+  await submitBrief('room', 'Give me an answer', { replyPlan: 'single' })
+  expect(calls.map((call) => call.accountId)).toEqual(['Muse'])
+  expect(useRooms.getState().rooms[0]?.messages[0]?.text).toBe('Give me an answer')
+})
+
+it('asks the second agent to review even if the first marks its answer final, then stops', async () => {
+  const calls: OutgoingMessage[] = []
+  fixture('auto', async (msg) => {
+    calls.push(msg)
+    return msg.accountId === 'Muse' ? '[FINAL]\nFirst answer for review' : '@Muse please take over'
+  })
+  await submitBrief('room', 'Check my plan', { replyPlan: 'review' })
+  expect(calls.map((call) => call.accountId)).toEqual(['Muse', 'Dot'])
+  expect(calls[1]?.text).toContain('First answer for review')
+  expect(calls[1]?.text).toContain('Review the preceding answer')
+  expect(useRooms.getState().speakers.room).toBeUndefined()
+})
+
+it('does not replace an active quick reply with another quick reply', async () => {
+  const calls: OutgoingMessage[] = []
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  fixture('auto', async (msg) => {
+    calls.push(msg)
+    if (calls.length === 1) await gate
+    return 'Answer'
+  })
+  const first = submitBrief('room', 'Keep working', { replyPlan: 'single' })
+  try {
+    await vi.waitFor(() => expect(calls).toHaveLength(1))
+    await submitBrief('room', 'Should not interrupt', { replyPlan: 'review' })
+    expect(useRooms.getState().rooms[0]?.messages.map((m) => m.text)).toEqual(['Keep working'])
+  } finally {
+    release()
+    await first
+  }
+  expect(calls).toHaveLength(1)
+})
+
+it('preserves explicit @mention routing and the existing manual room rules', async () => {
+  const calls: OutgoingMessage[] = []
+  fixture('manual', async (msg) => {
+    calls.push(msg)
+    return 'Only the named bot replies'
+  })
+  await submitBrief('room', '@Dot take this', { replyPlan: 'review' })
+  expect(calls.map((call) => call.accountId)).toEqual(['Dot'])
+})
+
+it('does not dispatch a two-agent review when the room allows only one turn', async () => {
+  const calls: OutgoingMessage[] = []
+  fixture('auto', async (msg) => {
+    calls.push(msg)
+    return 'Answer'
+  }, 1)
+  await submitBrief('room', 'Check this', { replyPlan: 'review' })
+  expect(calls).toHaveLength(0)
+  expect(useRooms.getState().errors.room).toContain('至少 2 轮')
+})

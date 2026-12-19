@@ -68,6 +68,8 @@ import {
   roomSlackDestination,
   stopRoom,
   submitBrief,
+  isRoomRunning,
+  type RoomReplyPlan,
   togglePinRoom,
   useRooms
 } from './roomStore'
@@ -687,6 +689,7 @@ export function RoomView({ id }: { id: string }) {
   const selectBot = useBotStore((s) => s.selectBot)
 
   const [text, setText] = useState('')
+  const [replyPlan, setReplyPlan] = useState<RoomReplyPlan | 'room'>('single')
   const [references, setReferences] = useState<RoomReference[]>([])
   const [multiline, setMultiline] = useState(false)
   const [mentionCursor, setMentionCursor] = useState(0)
@@ -784,10 +787,15 @@ export function RoomView({ id }: { id: string }) {
   const prompts = usePromptSlashMenu(textareaRef, text, setText, resize, recipient, mentionCandidates.length > 0)
   if (!room) return <CreateRoom />
 
-  const canSend = Boolean(text.trim() || references.length)
+  const isPair = room.members.length === 2
+  const lead = room.members.find((member) => member.botId === room.coordinatorId) ?? room.members[0]
+  const reviewer = room.members.find((member) => member.botId !== lead?.botId)
+  const displayedPlan = replyPlan === 'review' && room.limit < 2 ? 'single' : replyPlan
+  const plan = isPair && displayedPlan !== 'room' ? displayedPlan : undefined
+  const canSend = !speaker && Boolean(text.trim() || references.length)
   const submit = () => {
-    if (!canSend) return
-    void submitBrief(id, text, { references })
+    if (!canSend || isRoomRunning(id)) return
+    void submitBrief(id, text, { references, replyPlan: plan })
     setText('')
     setReferences([])
     setMentionCursor(0)
@@ -1019,6 +1027,29 @@ export function RoomView({ id }: { id: string }) {
       <div className="shrink-0 px-6 pt-2 pb-5">
         <div className="relative mx-auto max-w-[820px] px-2">
           {prompts.menu}
+          {isPair && (
+            <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 px-1.5 text-[12px]">
+              <label className="flex min-w-0 items-center gap-2 text-ink-secondary">
+                <span className="shrink-0">{desktopCopy("回复方式", "Reply mode")}</span>
+                <select
+                  value={displayedPlan}
+                  disabled={Boolean(speaker)}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value
+                    if (value === 'single' || value === 'review' || value === 'room') setReplyPlan(value)
+                  }}
+                  className="max-w-[255px] rounded-md border border-line bg-surface px-2 py-1 text-ink"
+                >
+                  <option value="single">{desktopCopy("{0} 主答", "{0} answers", [lead?.name ?? ''])}</option>
+                  <option value="review" disabled={room.limit < 2}>
+                    {desktopCopy("{0} 主答 → {1} 复核", "{0} answers → {1} reviews", [lead?.name ?? '', reviewer?.name ?? ''])}
+                  </option>
+                  <option value="room">{desktopCopy("原群聊模式", "Use room settings")}</option>
+                </select>
+              </label>
+              {plan && <span className="text-ink-muted">{desktopCopy("可用 @ 切回群聊原有规则", "An @mention uses the original room rules")}</span>}
+            </div>
+          )}
           {mentionCandidates.length > 0 && (
             <div
               role="listbox"
@@ -1113,9 +1144,11 @@ export function RoomView({ id }: { id: string }) {
                 }}
                 onKeyDown={onKeyDown}
                 placeholder={
-                  !room.coordinatorId && room.mode === 'manual'
-                    ? desktopCopy("当前为手动 @ 模式，输入 @ 成员名点名回复…", "Manual mode: @mention a member to get a reply…")
-                    : desktopCopy("发消息，或输入 @ 点名接力…", "Send a message or @mention a member…")
+                  plan
+                    ? desktopCopy("直接发消息，不用 @…", "Send a message without @mentioning…")
+                    : !room.coordinatorId && room.mode === 'manual'
+                      ? desktopCopy("当前为手动 @ 模式，输入 @ 成员名点名回复…", "Manual mode: @mention a member to get a reply…")
+                      : desktopCopy("发消息，或输入 @ 点名接力…", "Send a message or @mention a member…")
                 }
                 aria-label={desktopCopy("发消息到 {0}", "Message {0}", [(room.title)])}
                 className="block max-h-[200px] min-h-8 flex-1 resize-none bg-transparent px-1.5 py-[5px] text-[14px] leading-[22px] text-ink outline-none placeholder:text-ink-muted"

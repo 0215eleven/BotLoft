@@ -742,7 +742,8 @@ async function memberReply(
   trigger: RoomMessage,
   postId: string,
   signal: AbortSignal,
-  timeouts: { prepMs: number; turnMs: number } = { prepMs: ROOM_PREP_TIMEOUT_MS, turnMs: ROOM_TURN_TIMEOUT_MS }
+  timeouts: { prepMs: number; turnMs: number } = { prepMs: ROOM_PREP_TIMEOUT_MS, turnMs: ROOM_TURN_TIMEOUT_MS },
+  quickRole?: 'answer' | 'review'
 ) {
   signal.throwIfAborted()
   const adapter = adapterRegistry.get(member.platform)
@@ -854,8 +855,13 @@ async function memberReply(
         members: r.members.map((m) => (m.botId === member.botId ? { ...m, sessionId } : m))
       }))
     const contextMember = member.sessionId || hermesSessionKey ? member : { ...member, cursor: 0 }
-    let prompt = turnPrompt(room, contextMember, trigger)
-    if (refusesRoomFrame(member.platform)) {
+    let prompt = quickRole
+      ? turnPrompt({ ...room, coordinatorId: undefined, mode: 'manual' }, contextMember, trigger) +
+        (quickRole === 'review'
+          ? '\n\nReview the preceding answer against the user request. Point out material gaps and give your conclusion. Do not hand off or request a tool.'
+          : '\n\nAnswer the user directly. Do not hand off or request a tool.')
+      : turnPrompt(room, contextMember, trigger)
+    if (!quickRole && refusesRoomFrame(member.platform)) {
       const portal = await boundedRoomStep(
         openWorkspacePortal(room.id),
         signal,
@@ -866,7 +872,7 @@ async function memberReply(
         return ''
       })
       if (portal) prompt += portal
-    } else {
+    } else if (!quickRole) {
       const hub = getBridge()?.workspace
       const workspace = hub
         ? await boundedRoomStep(
@@ -974,14 +980,21 @@ export function retryRoomBrief(id: string, botId?: string): Promise<void> {
   return submitBrief(id, brief)
 }
 
+export type RoomReplyPlan = 'single' | 'review'
+
+export function isRoomRunning(id: string): boolean {
+  return runs.has(id)
+}
+
 export async function submitBrief(
   id: string,
   input: string,
-  { author = 'User', messageId = createId('post'), references = [], slackDestination, timeouts }: {
+  { author = 'User', messageId = createId('post'), references = [], slackDestination, timeouts, replyPlan }: {
     author?: string
     messageId?: string
     references?: RoomReference[]
     slackDestination?: SlackDestination
+    replyPlan?: RoomReplyPlan
     timeouts?: { prepMs?: number; turnMs?: number; predecessorGraceMs?: number }
   } = {}
 ) {
@@ -989,6 +1002,13 @@ export async function submitBrief(
   const room = roomById(id)
   const text = input.trim() || (references.length ? '请查看随附资料。' : '')
   if (!room || !text) return
+  if (replyPlan && isRoomRunning(id)) return
+  const directed = mentions(text, room.members)
+  const quick = replyPlan && room.members.length === 2 && !directed.length ? replyPlan : undefined
+  if (quick === 'review' && room.limit < 2) {
+    setError(id, '复核需要至少 2 轮，请调整群聊轮数上限。')
+    return
+  }
   stopRoom(id)
   setError(id)
   const controller = new AbortController()
@@ -1005,7 +1025,8 @@ export async function submitBrief(
   try {
     update(id, (r) => ({ ...r, brief: text, finalId: undefined, messages: [...r.messages, message] }))
     const coordinator = room.members.find((m) => m.botId === room.coordinatorId)
-    const initial = coordinator ? [coordinator] : mentions(text, room.members)
+    const lead = coordinator ?? room.members[0]
+    const initial = quick && lead ? [lead] : coordinator ? [coordinator] : directed
     if (!initial.length && room.mode === 'auto') {
       const { accounts } = useBotStore.getState()
       const first = room.members.find((member) => {
@@ -1072,7 +1093,7 @@ export async function submitBrief(
         pending = memberReply(active, currentMember, next.trigger, postId, signal, {
           prepMs: timeouts?.prepMs ?? ROOM_PREP_TIMEOUT_MS,
           turnMs: timeouts?.turnMs ?? ROOM_TURN_TIMEOUT_MS
-        })
+        }, quick ? (turn === 0 ? 'answer' : 'review') : undefined)
         pendingTurns.set(pendingKey, pending)
         reply = await pending
       } catch (error) {
@@ -1085,14 +1106,14 @@ export async function submitBrief(
           : ''
         setError(id, `@${member.name}：${delivered && detail !== NO_REPLY_ERROR ? `已送达，但没有回复（${detail}）` : detail}${skipped}`)
         const notice: RoomMessage = {
-          id: createId('post'), author: 'BotArk', notice: true,
+          id: createId('post'), author: 'BoxLoft', notice: true,
           text: roomFailureNotice(member.name, delivered), createdAt: Date.now()
         }
         useRooms.setState((s) => ({
           rooms: s.rooms.map((r) => r.id === id ? { ...r, messages: [...r.messages, notice] } : r),
           liveReplies: { ...s.liveReplies, [id]: undefined }
         }))
-        if (isCoordinator) break
+        if (isCoordinator || quick) break
         if (coordinator && !isQueued(coordinator.botId)) queue.push({ member: coordinator, trigger: notice })
         continue
       } finally {
@@ -1102,7 +1123,15 @@ export async function submitBrief(
       const latest = roomById(id)
       if (!latest) break
       // Use the roster from the prompt to resolve names, then deliver by current bot ID.
-      const classified = classifyRoomReply(reply.finalBubble ?? reply.text, member.botId, current.members, latest, reply.media.length > 0)
+      const raw = reply.finalBubble ?? reply.text
+      const parsed = classifyRoomReply(raw, member.botId, current.members, latest, reply.media.length > 0)
+      // Quick plans have a fixed set of recipients. Model-generated mentions cannot add turns.
+      const awaitingReview = quick === 'review' && turn === 0
+      const classified = quick && parsed.kind !== 'tool'
+        ? awaitingReview
+          ? { kind: 'post' as const, text: stripFinalPrefix(parsed.text), botIds: [] }
+          : { kind: 'final' as const, text: stripFinalPrefix(parsed.text) }
+        : parsed
       const currentMembers = new Map(latest.members.map((m) => [m.botId, m]))
       const targets = classified.kind === 'post' ? classified.botIds : []
       const done = classified.kind === 'final'
@@ -1141,6 +1170,17 @@ export async function submitBrief(
         liveReplies: { ...s.liveReplies, [id]: undefined }
       }))
       if (done) break
+      if (quick) {
+        if (toolRequest) {
+          setError(id, '快捷回复只讨论，不运行群聊工具；需要工具时请选择原群聊模式。')
+          break
+        }
+        if (awaitingReview && appendPost) {
+          const reviewer = latest.members.find((candidate) => candidate.botId !== member.botId && current.members.some((m) => m.botId === candidate.botId))
+          if (reviewer) queue.push({ member: reviewer, trigger: post, handoff: post })
+        }
+        continue
+      }
       if (toolRequest) {
         let resultText: string
         let toolFailed = false

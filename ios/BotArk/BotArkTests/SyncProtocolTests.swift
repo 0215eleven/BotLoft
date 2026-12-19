@@ -17,7 +17,7 @@ final class SyncProtocolTests: XCTestCase {
         XCTAssertEqual(String.localizedStringWithFormat(format, 4), "已导入 4 个智能体")
         XCTAssertEqual(
             chinese.localizedString(forKey: "NSCameraUsageDescription", value: nil, table: "InfoPlist"),
-            "扫描 BotArk 电脑端二维码以配对设备。"
+            "扫描 BoxLoft 电脑端二维码以配对设备。"
         )
     }
 

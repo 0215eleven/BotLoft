@@ -4,9 +4,9 @@
 
 <br />
 
-<img src="../assets/logo.png" alt="BotArk" width="108" />
+<img src="../assets/logo.png" alt="BoxLoft" width="108" />
 
-# BotArk
+# BoxLoft
 
 ### **あらゆるパーソナルエージェントを集めて、ひとつのクライアントで Grok Bot のように使いこなす**
 
@@ -27,12 +27,12 @@
 ---
 
 > [!NOTE]
-> BotArk は独立したクライアントで、Meta・xAI・Hark・OpenAI とは関係ありません。ご自身のアカウントでサインインし、認証情報はお使いのコンピューターにのみ保存されます。
+> BoxLoft は独立したクライアントで、Meta・xAI・Hark・OpenAI とは関係ありません。ご自身のアカウントでサインインし、認証情報はお使いのコンピューターにのみ保存されます。
 
 <div align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/botark-dark.webp">
-  <img src="../assets/botark-light.webp" alt="BotArk：サイドバーにグループ分けされた Muse・Dot・Hark・Grok Bot の Bot、会話画面、Bot の詳細パネル（サンプルデータ）" width="100%">
+  <img src="../assets/botark-light.webp" alt="BoxLoft：サイドバーにグループ分けされた Muse・Dot・Hark・Grok Bot の Bot、会話画面、Bot の詳細パネル（サンプルデータ）" width="100%">
 </picture>
 <sub>スクリーンショットは架空のサンプルデータです。</sub>
 </div>
@@ -70,9 +70,9 @@ Muse・Grok Bot・Hark・Dot の Bot をサイドバーにグループごとに�
 
 | OS | ファイル |
 | :--- | :--- |
-| macOS（Apple シリコン） | `BotArk-<バージョン>-arm64.dmg` |
-| macOS（Intel） | `BotArk-<バージョン>-x64.dmg` |
-| Windows 10/11（x64） | `BotArk-Setup-<バージョン>-x64.exe` |
+| macOS（Apple シリコン） | `BoxLoft-<バージョン>-arm64.dmg` |
+| macOS（Intel） | `BoxLoft-<バージョン>-x64.dmg` |
+| Windows 10/11（x64） | `BoxLoft-Setup-<バージョン>-x64.exe` |
 
 > [!TIP]
 > **macOS 版は Apple Developer ID による署名・公証（Notarized）済みです。** `BotArk.app` を `Applications` フォルダにドラッグしてそのまま起動できます。
@@ -163,7 +163,7 @@ scripts/screenshot/  架空のデータから README のスクリーンショッ
 <details>
 <summary><b>「配信済み · 返信待ち」のままです。再試行すると二重送信されますか？</b></summary>
 
-いいえ。プラットフォームが受け付けたメッセージを BotArk が未送信として扱うことはありません。返信が届かない場合は「返信なし」と表示され、同じ内容をもう一度送ることがはっきり分かる「もう一度送信」ボタンが出ます。
+いいえ。プラットフォームが受け付けたメッセージを BoxLoft が未送信として扱うことはありません。返信が届かない場合は「返信なし」と表示され、同じ内容をもう一度送ることがはっきり分かる「もう一度送信」ボタンが出ます。
 
 </details>
 

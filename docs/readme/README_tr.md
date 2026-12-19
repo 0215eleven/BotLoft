@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="../assets/logo.png" alt="BotArk" width="108" />
+<img src="../assets/logo.png" alt="BoxLoft" width="108" />
 
-# BotArk
+# BoxLoft
 
 ### **Tüm kişisel ajanlarınızı bir araya getirin ve hepsini tek bir istemcide, tıpkı Grok Bot gibi kullanın**
 
@@ -25,12 +25,12 @@
 ---
 
 > [!NOTE]
-> BotArk bağımsız bir istemcidir; Meta, xAI, Hark veya OpenAI ile bağlantısı yoktur. Kendi hesaplarınızla oturum açarsınız ve kimlik bilgileriniz yalnızca bilgisayarınızda kalır.
+> BoxLoft bağımsız bir istemcidir; Meta, xAI, Hark veya OpenAI ile bağlantısı yoktur. Kendi hesaplarınızla oturum açarsınız ve kimlik bilgileriniz yalnızca bilgisayarınızda kalır.
 
 <div align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/botark-dark.webp">
-  <img src="../assets/botark-light.webp" alt="BotArk: kenar çubuğunda gruplanmış Muse, Dot, Hark ve Grok Bot botları, bir sohbet ve bot ayrıntı paneli (örnek veriler)" width="100%">
+  <img src="../assets/botark-light.webp" alt="BoxLoft: kenar çubuğunda gruplanmış Muse, Dot, Hark ve Grok Bot botları, bir sohbet ve bot ayrıntı paneli (örnek veriler)" width="100%">
 </picture>
 <sub>Kurgusal örnek verilerle alınmış ekran görüntüsü.</sub>
 </div>
@@ -68,16 +68,16 @@ Sisteminize uygun dosyayı [en son sürümden](https://github.com/qybaihe/botark
 
 | Sistem | Dosya |
 | :--- | :--- |
-| macOS, Apple Silicon | `BotArk-<sürüm>-arm64.dmg` |
-| macOS, Intel | `BotArk-<sürüm>-x64.dmg` |
-| Windows 10/11 (x64) | `BotArk-Setup-<sürüm>-x64.exe` |
+| macOS, Apple Silicon | `BoxLoft-<sürüm>-arm64.dmg` |
+| macOS, Intel | `BoxLoft-<sürüm>-x64.dmg` |
+| Windows 10/11 (x64) | `BoxLoft-Setup-<sürüm>-x64.exe` |
 
 > [!TIP]
 > **macOS sürümleri Apple Developer ID ile imzalanmış ve noter onaylıdır (Notarized).** `BotArk.app` dosyasını `Applications` klasörüne sürükleyip doğrudan açabilirsiniz.
 
 Ardından kenar çubuğundaki **+** düğmesine tıklayın, bir platform seçin ve oturum açın. Her bot kendi hesabını kullanır.
 
-**Güncellemeler**: Windows'ta BotArk yeni sürümleri arka planda indirir ve tek tıklamayla kurar. macOS'ta yeni sürüm çıktığında haber verir ve indirme sayfasını açar.
+**Güncellemeler**: Windows'ta BoxLoft yeni sürümleri arka planda indirir ve tek tıklamayla kurar. macOS'ta yeni sürüm çıktığında haber verir ve indirme sayfasını açar.
 
 ## 🤖 Desteklenen platformlar
 
@@ -161,14 +161,14 @@ Her platformun protokolleri ve API notları [`docs/`](../README.md) içinde:
 <details>
 <summary><b>Bir mesaj uzun süredir "teslim edildi · yanıtlanıyor" durumunda. Yeniden denersem iki kez gider mi?</b></summary>
 
-Hayır. Platform bir mesajı kabul ettiğinde BotArk onu asla gönderilmemiş gibi göstermez. Yanıt gelmezse *yanıt yok* durumu ve ikinci bir kopya gönderileceğini açıkça belirten **Tekrar gönder** düğmesi görünür.
+Hayır. Platform bir mesajı kabul ettiğinde BoxLoft onu asla gönderilmemiş gibi göstermez. Yanıt gelmezse *yanıt yok* durumu ve ikinci bir kopya gönderileceğini açıkça belirten **Tekrar gönder** düğmesi görünür.
 
 </details>
 
 <details>
 <summary><b>Her hesap kendi proxy'sini kullanabilir mi?</b></summary>
 
-Evet, Muse ve Dot hesapları için (HTTP veya SOCKS5). Proxy uygulanamazsa BotArk doğrudan bağlantıya geçmek yerine o hesabın trafiğini engeller.
+Evet, Muse ve Dot hesapları için (HTTP veya SOCKS5). Proxy uygulanamazsa BoxLoft doğrudan bağlantıya geçmek yerine o hesabın trafiğini engeller.
 
 </details>
 

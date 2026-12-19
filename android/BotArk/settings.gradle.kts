@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "BotArk"
+rootProject.name = "BoxLoft"
 include(":app")

@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="../assets/logo.png" alt="BotArk" width="108" />
+<img src="../assets/logo.png" alt="BoxLoft" width="108" />
 
-# BotArk
+# BoxLoft
 
 ### **Réunissez tous vos agents personnels et utilisez-les dans un seul client, comme avec Grok Bot**
 
@@ -25,12 +25,12 @@
 ---
 
 > [!NOTE]
-> BotArk est un client indépendant, sans lien avec Meta, xAI, Hark ou OpenAI. Vous vous connectez avec vos propres comptes, et vos identifiants restent sur votre ordinateur.
+> BoxLoft est un client indépendant, sans lien avec Meta, xAI, Hark ou OpenAI. Vous vous connectez avec vos propres comptes, et vos identifiants restent sur votre ordinateur.
 
 <div align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/botark-dark.webp">
-  <img src="../assets/botark-light.webp" alt="BotArk : bots Muse, Dot, Hark et Grok Bot regroupés dans la barre latérale, une conversation et le panneau de détails du bot (données d'exemple)" width="100%">
+  <img src="../assets/botark-light.webp" alt="BoxLoft : bots Muse, Dot, Hark et Grok Bot regroupés dans la barre latérale, une conversation et le panneau de détails du bot (données d'exemple)" width="100%">
 </picture>
 <sub>Capture d'écran avec des données d'exemple fictives.</sub>
 </div>
@@ -68,16 +68,16 @@ Téléchargez le fichier correspondant à votre système depuis la [dernière ve
 
 | Système | Fichier |
 | :--- | :--- |
-| macOS, Apple silicon | `BotArk-<version>-arm64.dmg` |
-| macOS, Intel | `BotArk-<version>-x64.dmg` |
-| Windows 10/11 (x64) | `BotArk-Setup-<version>-x64.exe` |
+| macOS, Apple silicon | `BoxLoft-<version>-arm64.dmg` |
+| macOS, Intel | `BoxLoft-<version>-x64.dmg` |
+| Windows 10/11 (x64) | `BoxLoft-Setup-<version>-x64.exe` |
 
 > [!TIP]
 > **Les versions macOS sont signées et notarisées avec un certificat Apple Developer ID.** Glissez `BotArk.app` dans `Applications` et ouvrez-la directement.
 
 Cliquez ensuite sur **+** dans la barre latérale, choisissez une plateforme et connectez-vous. Chaque bot garde son propre compte.
 
-**Mises à jour** : sous Windows, BotArk télécharge les nouvelles versions en arrière-plan et les installe en un clic. Sous macOS, il vous prévient quand une nouvelle version sort et ouvre la page de téléchargement.
+**Mises à jour** : sous Windows, BoxLoft télécharge les nouvelles versions en arrière-plan et les installe en un clic. Sous macOS, il vous prévient quand une nouvelle version sort et ouvre la page de téléchargement.
 
 ## 🤖 Plateformes prises en charge
 
@@ -161,14 +161,14 @@ Les protocoles et notes d'API de chaque plateforme se trouvent dans [`docs/`](..
 <details>
 <summary><b>Un message reste longtemps sur « remis · réponse en cours ». Réessayer l'enverra-t-il deux fois ?</b></summary>
 
-Non. Dès que la plateforme a accepté un message, BotArk ne le présente jamais comme non envoyé. Si aucune réponse n'arrive, il affiche *pas de réponse* avec un bouton **Renvoyer** qui indique clairement qu'une seconde copie sera publiée.
+Non. Dès que la plateforme a accepté un message, BoxLoft ne le présente jamais comme non envoyé. Si aucune réponse n'arrive, il affiche *pas de réponse* avec un bouton **Renvoyer** qui indique clairement qu'une seconde copie sera publiée.
 
 </details>
 
 <details>
 <summary><b>Chaque compte peut-il utiliser son propre proxy ?</b></summary>
 
-Oui, pour les comptes Muse et Dot (HTTP ou SOCKS5). Si le proxy ne peut pas être appliqué, BotArk bloque le trafic de ce compte au lieu de passer en connexion directe.
+Oui, pour les comptes Muse et Dot (HTTP ou SOCKS5). Si le proxy ne peut pas être appliqué, BoxLoft bloque le trafic de ce compte au lieu de passer en connexion directe.
 
 </details>
 

@@ -18,7 +18,7 @@ import { WORKSPACE_PORTAL_CHANNEL } from '@shared/workspacePortal'
 /**
  * Workspace portal.
  *
- * Members such as Hark refuse to emit BotArk's external `[TOOL]` protocol —
+ * Members such as Hark refuse to emit BoxLoft's external `[TOOL]` protocol —
  * their policy forbids acting as another application's backend model — and
  * they reject a multi-agent room frame as well. They do however have their
  * own native web tools (web_fetch, browser).
@@ -417,7 +417,7 @@ async function runPortalTool(
   args: Record<string, unknown>
 ): Promise<string> {
   const owner = currentOwner?.()
-  if (!owner) return 'error: BotArk window is not available'
+  if (!owner) return 'error: BoxLoft window is not available'
   if (name === 'write' || name === 'patch') {
     const targetPath = typeof args['path'] === 'string' ? args['path'] : ''
     const byteLen = typeof args['text'] === 'string' ? Buffer.byteLength(args['text'], 'utf-8') : 0

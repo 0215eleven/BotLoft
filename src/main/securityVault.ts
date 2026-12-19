@@ -98,7 +98,7 @@ const PLATFORM_SECURITY_SPECS: Record<
   },
   orca: {
     transportProtocol: '本机 orca CLI（JSON）连接 Orca 运行时 / 配对主机',
-    credentialIsolation: 'BotArk 不保存任何凭据；认证由用户本机 Orca 登录态与 CLI 托管'
+    credentialIsolation: 'BoxLoft 不保存任何凭据；认证由用户本机 Orca 登录态与 CLI 托管'
   }
 }
 

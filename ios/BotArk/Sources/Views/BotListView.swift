@@ -29,20 +29,7 @@ struct BotListView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            ArkTheme.canvas.ignoresSafeArea()
-
-            // Subtle ambient prismatic top glow (BotArk signature atmosphere)
-            LinearGradient(
-                colors: [
-                    ArkTheme.prismBlue.opacity(0.06),
-                    ArkTheme.prismViolet.opacity(0.03),
-                    .clear
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .frame(height: 220)
-            .ignoresSafeArea()
+            ArkBackdrop()
 
             VStack(spacing: 0) {
                 topBar
@@ -68,7 +55,7 @@ struct BotListView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                     .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
 
-                Text("BotArk")
+                Text("BoxLoft")
                     .font(ArkFont.bold(19))
                     .tracking(-0.4)
                     .foregroundStyle(.primary)
@@ -411,7 +398,9 @@ struct BotListView: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
 
-                    Text(cleanPreview(lastMsg?.text) ?? bot.platformId.displayName)
+                    Text(bot.isStandaloneWeb
+                         ? String(localized: "Web Session")
+                         : (cleanPreview(lastMsg?.text) ?? bot.platformId.displayName))
                         .font(ArkFont.regular(11.5))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -458,7 +447,7 @@ struct BotListView: View {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .strokeBorder(ArkTheme.hairline, lineWidth: 0.8)
             )
-            .shadow(color: ArkTheme.cardShadow, radius: 10, y: 4)
+            .shadow(color: ArkTheme.cardShadow, radius: 7, y: 3)
         }
     }
 
@@ -495,7 +484,7 @@ struct BotListView: View {
                     } else {
                         Text(
                             bot.isStandaloneWeb
-                                ? String.localizedStringWithFormat(String(localized: "Direct Connection · %@"), URL(string: bot.standaloneUrl ?? "")?.host ?? bot.platformId.displayName)
+                                ? String.localizedStringWithFormat(String(localized: "Web Session · %@"), URL(string: bot.standaloneUrl ?? "")?.host ?? bot.platformId.displayName)
                                 : (cleanPreview(lastMsg?.text) ?? bot.platformId.displayName)
                         )
                             .font(ArkFont.regular(12.5))

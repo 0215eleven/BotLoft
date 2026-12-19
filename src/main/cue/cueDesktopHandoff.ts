@@ -7,9 +7,9 @@
  * `<scheme>://oauth/desktop-callback` with the session token and the same nonce in its query.
  *
  *
- * The page only accepts `cue` (the official Cue desktop app) and `cuedev`. BotArk registers
+ * The page only accepts `cue` (the official Cue desktop app) and `cuedev`. BoxLoft registers
  * itself for `cuedev` so it never takes over the official app's `cue://` links, and accepts a
- * callback only when it carries a nonce that BotArk issued for a pending login.
+ * callback only when it carries a nonce that BoxLoft issued for a pending login.
  */
 import { randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
@@ -92,7 +92,7 @@ export function findCueCallbackArg(argv: readonly string[] | undefined): string 
 }
 
 function ensureProtocolRegistered(): void {
-  const message = '无法注册 Cue 浏览器登录回调，请在 BotArk 登录窗口中完成登录'
+  const message = '无法注册 Cue 浏览器登录回调，请在 BoxLoft 登录窗口中完成登录'
   try {
     if (app.isDefaultProtocolClient?.(CUE_DESKTOP_SCHEME)) return
     const registered = process.defaultApp && process.argv[1]

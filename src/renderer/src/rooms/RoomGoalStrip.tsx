@@ -101,7 +101,8 @@ export function summarizeRoomStrip(snapshot: RoomTaskSnapshot): RoomStripSummary
 
 export function formatTaskAssignedBy(assignedBy: string): string {
   const trimmed = assignedBy.trim()
-  const isPlainAuthor = trimmed === 'User' || trimmed === 'BotArk' || trimmed.startsWith('Slack ')
+  if (trimmed === 'BotArk') return 'from BoxLoft' // Stored attribution from older versions.
+  const isPlainAuthor = trimmed === 'User' || trimmed === 'BoxLoft' || trimmed.startsWith('Slack ')
   const author = isPlainAuthor ? trimmed : `@${trimmed.replace(/^@+/, '')}`
   return desktopCopy('来自 {0}', 'from {0}', [author])
 }

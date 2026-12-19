@@ -47,7 +47,7 @@ struct ApprovalsView: View {
                 }
             }
         }
-        .background(ArkTheme.canvas.ignoresSafeArea())
+        .background { ArkBackdrop() }
     }
 
     private func approvalCard(_ item: PendingApprovalItem) -> some View {

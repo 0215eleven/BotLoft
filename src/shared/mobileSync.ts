@@ -777,7 +777,7 @@ export function parsePairingUri(raw: string): PairingUriParts | null {
     const port = Number.parseInt(u.searchParams.get('port') || '0', 10)
     const token = (u.searchParams.get('token') || '').trim()
     const key = (u.searchParams.get('key') || '').trim()
-    const name = (u.searchParams.get('name') || 'BotArk Desktop').trim()
+    const name = (u.searchParams.get('name') || 'BoxLoft Desktop').trim()
     const fp = (u.searchParams.get('fp') || '').trim()
     if (!hosts.length || !Number.isFinite(port) || port <= 0 || port > 65535 || !token || !key) {
       return null

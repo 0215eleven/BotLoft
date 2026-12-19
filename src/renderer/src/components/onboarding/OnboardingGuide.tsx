@@ -311,7 +311,7 @@ function FullScreenGuideBody({
               sizePx={24}
             />
           </button>
-          <span className="text-[14px] font-semibold tracking-tight text-ink">{tr("BotArk guide")}</span>
+          <span className="text-[14px] font-semibold tracking-tight text-ink">{tr("BoxLoft guide")}</span>
         </div>
 
         {/* Step Pills */}
@@ -777,7 +777,7 @@ export function OnboardingDialog() {
           data-onboarding-dialog
           className="fixed inset-0 z-50 animate-veil-in outline-none"
         >
-          <RadixDialog.Title className="sr-only">{tr('BotArk guide')}</RadixDialog.Title>
+          <RadixDialog.Title className="sr-only">{tr('BoxLoft guide')}</RadixDialog.Title>
           <FullScreenGuideBody isOverlay onClose={() => setOpen(false)} />
         </RadixDialog.Content>
       </RadixDialog.Portal>
