@@ -22,6 +22,8 @@ struct ChatView: View {
     let onBack: () -> Void
     /// Switch directly to another agent without going back to the list.
     var onSwitchBot: ((String) -> Void)? = nil
+    /// Leading header button icon: "line.3.horizontal" when it opens the side drawer.
+    var backIcon: String = "chevron.left"
 
     @State private var draft = ""
     @State private var selectedPickerItems: [PhotosPickerItem] = []
@@ -124,14 +126,14 @@ struct ChatView: View {
                 LiquidGlassContainer(spacing: 10) {
                     HStack(spacing: 10) {
                         Button(action: onBack) {
-                            Image(systemName: "chevron.left")
+                            Image(systemName: backIcon)
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(.primary)
                                 .frame(width: 38, height: 38)
                                 .liquidGlassCircle(interactive: true)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(String(localized: "Back"))
+                        .accessibilityLabel(backIcon == "chevron.left" ? String(localized: "Back") : String(localized: "Drawer.Open", defaultValue: "Open List"))
 
                         agentSwitcher(current: bot) {
                             HStack(spacing: 8) {

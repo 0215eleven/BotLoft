@@ -227,3 +227,7 @@
 "Tab.Rooms" = "Rooms";
 "Tab.Approvals" = "Approvals";
 "Tab.Settings" = "Settings";
+"Drawer.Open" = "Open List";
+"Drawer.Close" = "Close Sidebar";
+"Drawer.AddAgent" = "Add Agent";
+"Drawer.NewRoom" = "New Room";

@@ -38,6 +38,11 @@ struct RoomsView: View {
     @Bindable var store: BotLoftStore
     let onOpenScanner: () -> Void
     let onSelectRoom: (String) -> Void
+    /// Inside the side drawer: no own backdrop / top bar (the drawer supplies them).
+    var embedded: Bool = false
+    var selectedRoomId: String? = nil
+    /// Bumped by the drawer's "New Room" button to open the create-room sheet.
+    var createRoomRequest: Int = 0
     @State private var createRoomSession: CreateRoomSession?
 
     private var rooms: [SyncedRoom] {
@@ -51,7 +56,9 @@ struct RoomsView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            ArkBackdrop()
+            if !embedded {
+                ArkBackdrop()
+            }
 
             Group {
                 if rooms.isEmpty {
@@ -65,6 +72,12 @@ struct RoomsView: View {
                                     onSelectRoom(room.id)
                                 } label: {
                                     roomCard(room)
+                                        .overlay {
+                                            if room.id == selectedRoomId {
+                                                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                                    .strokeBorder(ArkTheme.accent.opacity(0.65), lineWidth: 1.5)
+                                            }
+                                        }
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -80,6 +93,7 @@ struct RoomsView: View {
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
+                if !embedded {
                 HStack(spacing: 10) {
                     Text(String(localized: "Rooms"))
                         .font(ArkFont.bold(21))
@@ -115,7 +129,12 @@ struct RoomsView: View {
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
                 .padding(.bottom, 10)
+                }
             }
+        }
+        .onChange(of: createRoomRequest) { _, _ in
+            guard store.canCreateRooms else { return }
+            createRoomSession = CreateRoomSession()
         }
         .sheet(item: $createRoomSession) { session in
             CreateRoomSheet(store: store) { roomId in
@@ -286,6 +305,7 @@ struct RoomChatView: View {
     @Bindable var store: BotLoftStore
     let roomId: String
     let onBack: () -> Void
+    var backIcon: String = "chevron.left"
 
     @State private var draft = ""
     @State private var showInspector = false
@@ -339,7 +359,7 @@ struct RoomChatView: View {
                     LiquidGlassContainer(spacing: 10) {
                         HStack(spacing: 10) {
                             Button(action: onBack) {
-                                Image(systemName: "chevron.left")
+                                Image(systemName: backIcon)
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundStyle(.primary)
                                     .frame(width: 38, height: 38)

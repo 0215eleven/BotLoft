@@ -9,6 +9,7 @@ struct StandaloneBotWebView: View {
     @Bindable var store: BotLoftStore
     let botId: String
     let onBack: () -> Void
+    var backIcon: String = "chevron.left"
 
     @State private var currentUrlString: String = ""
     @State private var estimatedProgress: Double = 0
@@ -110,7 +111,7 @@ struct StandaloneBotWebView: View {
     private var chromeHeader: some View {
         HStack(spacing: 10) {
             Button(action: onBack) {
-                Label(String(localized: "Back to Bot List"), systemImage: "chevron.left")
+                Label(String(localized: "Back to Bot List"), systemImage: backIcon)
                     .labelStyle(.iconOnly)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.primary)

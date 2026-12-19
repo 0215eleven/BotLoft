@@ -18,7 +18,6 @@ enum BotLoftTab: Hashable, CaseIterable {
 
     var icon: String {
         switch self {
-        // One family: outline symbols that switch to their .fill variant when selected.
         case .chats: return "bubble.left.and.bubble.right"
         case .rooms: return "rectangle.3.group.bubble"
         case .approvals: return "checkmark.shield"
@@ -27,20 +26,28 @@ enum BotLoftTab: Hashable, CaseIterable {
     }
 }
 
+/// Phone layout (modeled on Link Harness iOS): a side drawer with the agent / room list under a
+/// full-screen chat card. The app opens on the chat card (last-used agent, else pinned, else
+/// first). Swipe right from the card's left edge or tap the ☰ button to reveal the list; swipe
+/// left, tap the card strip, or pick a row to go back. Approvals and Settings open from the
+/// drawer's bottom bar, so no tab bar ever covers the composer.
 struct RootTabView: View {
     @Bindable var store: BotLoftStore
-    @State private var selectedTab: BotLoftTab = .chats
+
+    @State private var drawerOpen = false
+    @State private var drawerSegment: BotLoftTab = .chats
     @State private var activeChatBotId: String? = nil
     @State private var activeRoomId: String? = nil
+    /// Which conversation the chat card shows: an agent chat or a collaboration room.
+    @State private var showingRoom = false
+
     @State private var showQRScanner = false
     @State private var showAddPicker = false
+    @State private var showApprovals = false
+    @State private var showSettings = false
+    @State private var createRoomRequest = 0
     @State private var pendingWebPlatform: PlatformId? = nil
-    @Namespace private var dockNamespace
 
-    /// Interactive edge-swipe-back offset of the detail page (0 = fully shown).
-    @State private var backDragOffset: CGFloat = 0
-    @State private var containerWidth: CGFloat = 390
-    /// Launch straight into a conversation once per app launch.
     @State private var didAutoOpenInitialChat = false
     @AppStorage("botloft.lastOpenedBotId") private var lastOpenedBotId: String = ""
     private let theme = ThemeStore.shared
@@ -49,240 +56,42 @@ struct RootTabView: View {
         self._store = Bindable(store)
     }
 
-    private func handlePickPlatform(_ platform: PlatformId) {
-        if platform == .orca || platform == .hermes { return }
-        pendingWebPlatform = platform
-    }
-
-    private var showingDetail: Bool {
-        (selectedTab == .chats && activeChatBotId != nil) ||
-        (selectedTab == .rooms && activeRoomId != nil)
-    }
-
-    private func openChat(_ botId: String, animated: Bool = true) {
-        lastOpenedBotId = botId
-        if animated {
-            withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                activeChatBotId = botId
-            }
-        } else {
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) { activeChatBotId = botId }
-        }
-    }
-
-    /// On launch, skip the list and open the last-used agent (or the first one) directly.
-    /// With no agents yet, the original list / onboarding stays.
-    private func autoOpenInitialChatIfNeeded() {
-        guard !didAutoOpenInitialChat else { return }
-        didAutoOpenInitialChat = true
-        let bots = store.snapshot.bots
-        guard !bots.isEmpty, selectedTab == .chats, activeChatBotId == nil else { return }
-        let target = bots.first { $0.id == lastOpenedBotId }
-            ?? bots.first { $0.pinned == true }
-            ?? bots[0]
-        openChat(target.id, animated: false)
-    }
-
-    private func closeChat() {
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-            activeChatBotId = nil
-        }
-    }
-
-    private func closeRoom() {
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-            activeRoomId = nil
-        }
-    }
-
-    @ViewBuilder
-    private var chatsRootView: some View {
-        BotListView(
-            store: store,
-            showQRScanner: $showQRScanner,
-            showAddPicker: $showAddPicker,
-            onPickPlatform: handlePickPlatform,
-            onSelectBot: { botId in
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                openChat(botId)
-            }
-        )
-    }
-
-    @ViewBuilder
-    private var roomsRootView: some View {
-        RoomsView(
-            store: store,
-            onOpenScanner: { showQRScanner = true },
-            onSelectRoom: { roomId in
-                withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                    activeRoomId = roomId
-                }
-            }
-        )
-    }
-
-    @ViewBuilder
-    private var tabContent: some View {
-        switch selectedTab {
-        case .chats:
-            chatsRootView
-        case .rooms:
-            roomsRootView
-        case .approvals:
-            ApprovalsView(store: store)
-        case .sync:
-            SyncSettingsView(store: store, showQRScanner: $showQRScanner)
-        }
-    }
-
-    /// Fraction of the swipe-back gesture completed (0…1).
-    private var backProgress: CGFloat {
-        guard containerWidth > 0 else { return 0 }
-        return min(1, max(0, backDragOffset / containerWidth))
-    }
-
-    /// Left-edge pan that drags the detail page off to the right, like a UINavigationController pop.
-    /// The detail pages are custom overlays (no navigation stack), so the system
-    /// interactivePopGestureRecognizer never existed for them; this restores the gesture.
-    private func edgeSwipeBackGesture(onClose: @escaping () -> Void) -> some Gesture {
-        DragGesture(minimumDistance: 6, coordinateSpace: .global)
-            .onChanged { value in
-                let dx = value.translation.width
-                // Ignore mostly-vertical drags so scrolling near the edge still works.
-                if backDragOffset == 0, abs(value.translation.height) > abs(dx) { return }
-                backDragOffset = max(0, dx)
-            }
-            .onEnded { value in
-                let width = max(containerWidth, 1)
-                let shouldClose = value.translation.width > width * 0.33
-                    || value.predictedEndTranslation.width > width * 0.62
-                if shouldClose {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    withAnimation(.interactiveSpring(response: 0.26, dampingFraction: 0.92)) {
-                        backDragOffset = width
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
-                        var transaction = Transaction()
-                        transaction.disablesAnimations = true
-                        withTransaction(transaction) {
-                            onClose()
-                            backDragOffset = 0
-                        }
-                    }
-                } else {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
-                        backDragOffset = 0
-                    }
-                }
-            }
-    }
-
-    private func edgeSwipeStrip(onClose: @escaping () -> Void) -> some View {
-        Color.clear
-            .frame(width: 20)
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .gesture(edgeSwipeBackGesture(onClose: onClose))
-            .ignoresSafeArea()
-            .accessibilityHidden(true)
-    }
-
-    @available(iOS 26.0, *)
-    private var nativeLiquidGlassTabView: some View {
-        TabView(selection: $selectedTab) {
-            Tab(BotLoftTab.chats.label, systemImage: BotLoftTab.chats.icon, value: BotLoftTab.chats) {
-                chatsRootView
-            }
-            Tab(BotLoftTab.rooms.label, systemImage: BotLoftTab.rooms.icon, value: BotLoftTab.rooms) {
-                roomsRootView
-            }
-            Tab(BotLoftTab.approvals.label, systemImage: BotLoftTab.approvals.icon, value: BotLoftTab.approvals) {
-                ApprovalsView(store: store)
-            }
-            .badge(store.pendingApprovals.count)
-            Tab(BotLoftTab.sync.label, systemImage: BotLoftTab.sync.icon, value: BotLoftTab.sync) {
-                SyncSettingsView(store: store, showQRScanner: $showQRScanner)
-            }
-        }
-        .tabBarMinimizeBehavior(.onScrollDown)
-        .tint(ArkTheme.accent)
-    }
+    private var hasBots: Bool { !store.snapshot.bots.isEmpty }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            ArkTheme.canvas.ignoresSafeArea()
-
-            // Keep the source list mounted, so closing a detail returns to the same scroll position and filters.
-            Group {
-                if #available(iOS 26.0, *) {
-                    nativeLiquidGlassTabView
-                } else {
-                    tabContent
+        Group {
+            if hasBots || !store.snapshot.collaborationRooms.isEmpty {
+                SidebarDrawer(isOpen: $drawerOpen) {
+                    drawerSidebar
+                } content: {
+                    chatCard
                 }
+            } else {
+                // Nothing synced yet: the original onboarding (pair / add an agent), full screen.
+                BotListView(
+                    store: store,
+                    showQRScanner: $showQRScanner,
+                    showAddPicker: $showAddPicker,
+                    onPickPlatform: handlePickPlatform,
+                    onSelectBot: { openChat($0) }
+                )
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .allowsHitTesting(!showingDetail)
-            .accessibilityHidden(showingDetail)
-            // While swiping back, the list fades in and slides from a slight parallax offset.
-            .opacity(showingDetail ? Double(min(1, backProgress * 1.6)) : 1)
-            .offset(x: showingDetail ? -(1 - backProgress) * containerWidth * 0.22 : 0)
-
-            if let botId = activeChatBotId, selectedTab == .chats {
-                Group {
-                    if store.snapshot.bots.first(where: { $0.id == botId })?.isStandaloneWeb == true {
-                        StandaloneBotWebView(store: store, botId: botId, onBack: closeChat)
-                    } else {
-                        ChatView(
-                            store: store,
-                            botId: botId,
-                            onBack: closeChat,
-                            onSwitchBot: { newId in
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                openChat(newId, animated: false)
-                            }
-                        )
-                    }
-                }
-                .id(botId)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .shadow(color: .black.opacity(backDragOffset > 0 ? 0.16 : 0), radius: 18, x: -6)
-                .offset(x: backDragOffset)
-                .overlay(alignment: .leading) {
-                    edgeSwipeStrip { activeChatBotId = nil }
-                }
-                .transition(.move(edge: .trailing))
-            } else if let roomId = activeRoomId, selectedTab == .rooms {
-                RoomChatView(store: store, roomId: roomId, onBack: closeRoom)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .shadow(color: .black.opacity(backDragOffset > 0 ? 0.16 : 0), radius: 18, x: -6)
-                    .offset(x: backDragOffset)
-                    .overlay(alignment: .leading) {
-                        edgeSwipeStrip { activeRoomId = nil }
-                    }
-                    .transition(.move(edge: .trailing))
-            }
-
-            if !showingDetail {
-                if #unavailable(iOS 26.0) {
-                    floatingDock
-                        .padding(.bottom, 10)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
-        }
-        .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.size.width
-        } action: { newWidth in
-            containerWidth = newWidth
         }
         .tint(ArkTheme.accent)
         .preferredColorScheme(theme.mode.colorScheme)
         .onAppear {
             theme.applyAll()
             autoOpenInitialChatIfNeeded()
+        }
+        .onChange(of: store.snapshot.bots.map(\.id)) { _, ids in
+            // First sync after launch, or the open agent was removed on desktop.
+            if !didAutoOpenInitialChat {
+                autoOpenInitialChatIfNeeded()
+            } else if let current = activeChatBotId, !ids.contains(current) {
+                activeChatBotId = ids.first
+            } else if activeChatBotId == nil, let first = ids.first, !showingRoom {
+                activeChatBotId = first
+            }
         }
         .sheet(isPresented: $showQRScanner) {
             QRScannerSheet(store: store)
@@ -294,14 +103,20 @@ struct RootTabView: View {
                 onOpenScanner: { showQRScanner = true }
             )
         }
+        .sheet(isPresented: $showApprovals) {
+            ApprovalsView(store: store)
+                .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsSheetHost(store: store)
+                .presentationDragIndicator(.visible)
+        }
         .sheet(item: $pendingWebPlatform) { platform in
             AddStandaloneWebBotSheet(
                 store: store,
                 platform: platform,
                 onCreated: { created in
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                        selectedTab = .chats
-                    }
+                    drawerSegment = .chats
                     openChat(created.id)
                 },
                 onSwitchToQR: { showQRScanner = true }
@@ -310,77 +125,378 @@ struct RootTabView: View {
         #if DEBUG
         .task {
             switch ProcessInfo.processInfo.environment["BOTLOFT_TEST_TAB"] {
-            case "approvals": selectedTab = .approvals
-            case "sync": selectedTab = .sync
+            case "approvals": showApprovals = true
+            case "sync": showSettings = true
+            case "drawer": drawerOpen = true
             default: break
             }
             if let openBot = ProcessInfo.processInfo.environment["BOTLOFT_TEST_OPEN_BOT"], !openBot.isEmpty {
                 try? await Task.sleep(nanoseconds: 350_000_000)
                 if store.snapshot.bots.contains(where: { $0.id == openBot }) {
-                    activeChatBotId = openBot
+                    openChat(openBot)
                 }
             }
         }
         #endif
     }
 
-    private var floatingDock: some View {
-        LiquidGlassContainer(spacing: 10) {
-            HStack(spacing: 10) {
-                ForEach(BotLoftTab.allCases, id: \.self) { tab in
-                    let active = selectedTab == tab
-                    let badge = tab == .approvals ? store.pendingApprovals.count : 0
+    // MARK: - Chat card
 
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
-                            activeChatBotId = nil
-                            activeRoomId = nil
-                            selectedTab = tab
-                        }
-                    } label: {
-                        VStack(spacing: 3) {
-                            ZStack(alignment: .topTrailing) {
-                                Image(systemName: tab.icon)
-                                    .symbolVariant(active ? .fill : .none)
-                                    .font(.system(size: 17, weight: .medium))
-                                    .frame(width: 26, height: 22)
-                                    .foregroundStyle(active ? AnyShapeStyle(ArkTheme.accentGradient) : AnyShapeStyle(Color.secondary))
-
-                                if badge > 0 {
-                                    Text(badge > 9 ? "9+" : "\(badge)")
-                                        .font(ArkFont.mono(9))
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, 4)
-                                        .frame(minWidth: 14, minHeight: 14)
-                                        .background(ArkTheme.amber, in: Capsule())
-                                        .offset(x: 8, y: -5)
-                                }
-                            }
-
-                            Text(tab.label)
-                                .font(ArkFont.semibold(10.5))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                                .foregroundStyle(active ? ArkTheme.accent : Color.secondary)
-                        }
-                        .frame(width: 66, height: 50)
-                        .contentShape(Capsule())
-                        .background {
-                            if active {
-                                Capsule()
-                                    .fill(ArkTheme.accent.opacity(0.15))
-                                    .matchedGeometryEffect(id: "dock-pill", in: dockNamespace)
-                            }
-                        }
-                    }
-                    .accessibilityLabel(tab.label)
-                    .accessibilityAddTraits(active ? .isSelected : [])
-                    .buttonStyle(.plain)
+    @ViewBuilder
+    private var chatCard: some View {
+        if showingRoom, let roomId = activeRoomId {
+            RoomChatView(store: store, roomId: roomId, onBack: openDrawer, backIcon: "line.3.horizontal")
+                .id("room-\(roomId)")
+        } else if let botId = activeChatBotId, store.snapshot.bots.contains(where: { $0.id == botId }) {
+            Group {
+                if store.snapshot.bots.first(where: { $0.id == botId })?.isStandaloneWeb == true {
+                    StandaloneBotWebView(store: store, botId: botId, onBack: openDrawer, backIcon: "line.3.horizontal")
+                } else {
+                    ChatView(
+                        store: store,
+                        botId: botId,
+                        onBack: openDrawer,
+                        onSwitchBot: { newId in
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            openChat(newId)
+                        },
+                        backIcon: "line.3.horizontal"
+                    )
                 }
             }
-            .padding(5)
+            .id(botId)
+        } else {
+            emptyCard
+        }
+    }
+
+    /// Card shown when nothing is selected (e.g. only rooms are synced and none is open yet).
+    private var emptyCard: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            Image(systemName: "sidebar.left")
+                .font(.system(size: 30, weight: .medium))
+                .foregroundStyle(.secondary)
+            Button {
+                openDrawer()
+            } label: {
+                Text(String(localized: "Drawer.Open", defaultValue: "Open List"))
+                    .font(ArkFont.semibold(13.5))
+                    .foregroundStyle(ArkTheme.onInk)
+                    .padding(.horizontal, 18)
+                    .frame(height: 40)
+                    .background(ArkTheme.ink, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topLeading) {
+            Button(action: openDrawer) {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .frame(width: 38, height: 38)
+                    .liquidGlassCircle(interactive: true)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .accessibilityLabel(String(localized: "Drawer.Open", defaultValue: "Open List"))
+        }
+        .background { ArkBackdrop() }
+    }
+
+    // MARK: - Drawer
+
+    private var drawerSidebar: some View {
+        ZStack {
+            ArkBackdrop()
+
+            Group {
+                if drawerSegment == .rooms {
+                    RoomsView(
+                        store: store,
+                        onOpenScanner: { showQRScanner = true },
+                        onSelectRoom: { openRoom($0) },
+                        embedded: true,
+                        selectedRoomId: showingRoom ? activeRoomId : nil,
+                        createRoomRequest: createRoomRequest
+                    )
+                } else {
+                    BotListView(
+                        store: store,
+                        showQRScanner: $showQRScanner,
+                        showAddPicker: $showAddPicker,
+                        onPickPlatform: handlePickPlatform,
+                        onSelectBot: { botId in
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            openChat(botId)
+                        },
+                        embedded: true,
+                        selectedBotId: showingRoom ? nil : activeChatBotId
+                    )
+                }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                drawerHeader
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                drawerBottomBar
+            }
+        }
+    }
+
+    private var drawerHeader: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image("BotLoftLogo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 26, height: 26)
+                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                Text("BotLoft")
+                    .font(ArkFont.bold(20))
+                    .tracking(-0.4)
+                Spacer(minLength: 6)
+                ConnectionStatusChip(store: store, onPair: { showQRScanner = true })
+            }
+
+            DrawerSegmentedControl(selection: $drawerSegment)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
+    }
+
+    private var drawerBottomBar: some View {
+        HStack(spacing: 10) {
+            if drawerSegment == .rooms {
+                if store.canCreateRooms {
+                    primaryPill(
+                        title: String(localized: "Drawer.NewRoom", defaultValue: "New Room"),
+                        icon: "plus.bubble"
+                    ) {
+                        createRoomRequest &+= 1
+                    }
+                }
+            } else {
+                primaryPill(
+                    title: String(localized: "Drawer.AddAgent", defaultValue: "Add Agent"),
+                    icon: "square.and.pencil"
+                ) {
+                    showAddPicker = true
+                }
+            }
+
+            Spacer(minLength: 6)
+
+            LiquidGlassContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    drawerCircleButton(tab: .approvals, badge: store.pendingApprovals.count) {
+                        showApprovals = true
+                    }
+                    drawerCircleButton(tab: .sync, badge: 0) {
+                        showSettings = true
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
+    }
+
+    private func primaryPill(title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .semibold))
+                Text(title)
+                    .font(ArkFont.semibold(14))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(ArkTheme.onInk)
+            .padding(.horizontal, 18)
+            .frame(height: 46)
+            .background(ArkTheme.ink, in: Capsule())
+            .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func drawerCircleButton(tab: BotLoftTab, badge: Int, action: @escaping () -> Void) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            Image(systemName: tab.icon)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(.primary)
+                .frame(width: 46, height: 46)
+                .liquidGlassCircle(interactive: true)
+                .overlay(alignment: .topTrailing) {
+                    if badge > 0 {
+                        Text(badge > 9 ? "9+" : "\(badge)")
+                            .font(ArkFont.mono(9))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 4)
+                            .frame(minWidth: 16, minHeight: 16)
+                            .background(ArkTheme.amber, in: Capsule())
+                            .offset(x: 2, y: -2)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tab.label)
+    }
+
+    // MARK: - Navigation
+
+    private func handlePickPlatform(_ platform: PlatformId) {
+        if platform == .orca || platform == .hermes { return }
+        pendingWebPlatform = platform
+    }
+
+    private func openDrawer() {
+        drawerOpen = true
+    }
+
+    /// Show an agent's conversation in the chat card and slide the drawer closed.
+    private func openChat(_ botId: String) {
+        lastOpenedBotId = botId
+        activeChatBotId = botId
+        showingRoom = false
+        drawerOpen = false
+    }
+
+    private func openRoom(_ roomId: String) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        activeRoomId = roomId
+        showingRoom = true
+        drawerOpen = false
+    }
+
+    /// On launch, open the last-used agent (or the first pinned / first one) directly in the chat
+    /// card. With nothing synced yet, this runs again on the first snapshot.
+    private func autoOpenInitialChatIfNeeded() {
+        guard !didAutoOpenInitialChat else { return }
+        let bots = store.snapshot.bots
+        guard !bots.isEmpty else { return }
+        didAutoOpenInitialChat = true
+        let target = bots.first { $0.id == lastOpenedBotId }
+            ?? bots.first { $0.pinned == true }
+            ?? bots[0]
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            activeChatBotId = target.id
+            showingRoom = false
+            drawerOpen = false
+        }
+    }
+}
+
+// MARK: - Drawer pieces
+
+/// Glass two-way switch at the top of the drawer: 对话 / 群聊.
+private struct DrawerSegmentedControl: View {
+    @Binding var selection: BotLoftTab
+    @Namespace private var namespace
+
+    var body: some View {
+        HStack(spacing: 0) {
+            segment(.chats)
+            segment(.rooms)
+        }
+        .padding(4)
+        .liquidGlassCapsule(interactive: false)
+    }
+
+    private func segment(_ tab: BotLoftTab) -> some View {
+        let active = selection == tab
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+                selection = tab
+            }
+        } label: {
+            Text(tab.label)
+                .font(active ? ArkFont.semibold(14) : ArkFont.medium(14))
+                .foregroundStyle(active ? ArkTheme.accent : Color.secondary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 36)
+                .background {
+                    if active {
+                        Capsule()
+                            .fill(ArkTheme.accent.opacity(0.16))
+                            .matchedGeometryEffect(id: "drawer-segment", in: namespace)
+                    }
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
+/// Paired-computer status chip (like Link Harness's device picker): tap to reconnect or pair.
+struct ConnectionStatusChip: View {
+    @Bindable var store: BotLoftStore
+    let onPair: () -> Void
+
+    var body: some View {
+        let dotColor: Color = {
+            switch store.connectionState {
+            case .connected: return ArkTheme.emerald
+            case .connecting: return ArkTheme.amber
+            case .offline, .unpaired: return store.hasStandaloneBots ? ArkTheme.emerald : .gray
+            }
+        }()
+        let label: String = {
+            switch store.connectionState {
+            case .connected(let host, _): return host
+            case .connecting: return String(localized: "Connecting")
+            case .offline(let host): return store.hasStandaloneBots ? String(localized: "Standalone") : String.localizedStringWithFormat(String(localized: "%@ · Offline"), host)
+            case .unpaired: return store.hasStandaloneBots ? String(localized: "Standalone") : String(localized: "Not Paired")
+            }
+        }()
+
+        return Button {
+            if store.pairedDesktop != nil, !store.connectionState.isBridgeConnected {
+                Task { await store.reconnectDesktop() }
+            } else if store.pairedDesktop == nil {
+                onPair()
+            }
+        } label: {
+            HStack(spacing: 4) {
+                LivingPulseDot(color: dotColor, size: 6, animated: store.connectionState.isBridgeConnected)
+                Text(label)
+                    .font(ArkFont.medium(11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .padding(.leading, 7)
+            .padding(.trailing, 10)
+            .padding(.vertical, 5)
             .liquidGlassCapsule(interactive: true)
         }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Settings in a sheet, with its own QR scanner sheet so the two never fight over presentation.
+private struct SettingsSheetHost: View {
+    @Bindable var store: BotLoftStore
+    @State private var showQRScanner = false
+
+    var body: some View {
+        SyncSettingsView(store: store, showQRScanner: $showQRScanner)
+            .sheet(isPresented: $showQRScanner) {
+                QRScannerSheet(store: store)
+            }
     }
 }
