@@ -65,6 +65,8 @@ public final class BotLoftStore {
     private var pendingDeltas: [String: SyncedMessage] = [:]
     private var deltaFlushTask: Task<Void, Never>?
     private var harkDirectWatchTasks: [String: Task<Void, Never>] = [:]
+    private var harkDirectWatchTokens: [String: UUID] = [:]
+    private var pendingDirectHarkProjects: [String: [HarkPendingProject]] = [:]
 
     private static var cacheUrl: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -413,6 +415,7 @@ public final class BotLoftStore {
     }
 
     public func stopGeneration(for bot: SyncedBot) {
+        harkDirectWatchTokens.removeValue(forKey: bot.id)
         if let watchTask = harkDirectWatchTasks.removeValue(forKey: bot.id) {
             watchTask.cancel()
         }
@@ -450,6 +453,8 @@ public final class BotLoftStore {
             task.cancel()
         }
         harkDirectWatchTasks.removeAll()
+        harkDirectWatchTokens.removeAll()
+        pendingDirectHarkProjects.removeAll()
         harkDirectCredentials = nil
         harkDirectAuthExpired = false
         harkDirectStatusError = nil
@@ -492,7 +497,7 @@ public final class BotLoftStore {
         saveCacheToDisk()
     }
 
-    public func refreshHarkDirectHistory(for bot: SyncedBot) async {
+    public func refreshHarkDirectHistory(for bot: SyncedBot, force: Bool = false) async {
         guard isHarkDirectActive(for: bot),
               let credentials = harkDirectCredentials,
               isHarkDirectSignedIn else { return }
@@ -505,19 +510,15 @@ public final class BotLoftStore {
         }
 
         do {
-            let conversationId = try await resolveDirectHarkConversationId(for: bot, credentials: credentials)
-            let history = try await HarkDirectClient.shared.fetchHistory(
+            let latestBot = snapshot.bots.first(where: { $0.id == bot.id }) ?? bot
+            let conversationId = try await resolveDirectHarkConversationId(for: latestBot, credentials: credentials)
+            try await reconcileHarkDirectHistory(
+                botId: latestBot.id,
+                accountId: latestBot.activeAccountId,
+                conversationId: conversationId,
                 credentials: credentials,
-                conversationId: conversationId
+                force: force
             )
-            // Avoid clobbering an in-flight streaming watch on the same bot.
-            guard harkDirectWatchTasks[bot.id] == nil else { return }
-            let synced = history.map { $0.toSyncedMessage(botId: bot.id, accountId: bot.activeAccountId) }
-            if !synced.isEmpty || (snapshot.messages[bot.id]?.isEmpty ?? true) {
-                snapshot.messages[bot.id] = synced
-                harkDirectStatusError = nil
-                scheduleCacheSave()
-            }
         } catch let err as HarkDirectError where err.isAuthFailure {
             harkDirectAuthExpired = true
             harkDirectStatusError = err.localizedDescription
@@ -525,6 +526,46 @@ public final class BotLoftStore {
             return
         } catch {
             harkDirectStatusError = error.localizedDescription
+        }
+    }
+
+    /// Full transcript reconciliation via `/api/sync/poll?first=1`.
+    /// Called after every watch completion/timeout, on returning to chat, on project switch,
+    /// and on pull-to-refresh so no server reply is ever missed.
+    private func reconcileHarkDirectHistory(
+        botId: String,
+        accountId: String,
+        conversationId: String,
+        credentials: HarkDirectCredentials,
+        force: Bool
+    ) async throws {
+        let history = try await HarkDirectClient.shared.fetchHistory(
+            credentials: credentials,
+            conversationId: conversationId
+        )
+        // Guard against stale response if user switched projects while the poll was in flight.
+        if let currentBot = snapshot.bots.first(where: { $0.id == botId }),
+           let activeCid = currentBot.activeSessionId,
+           !activeCid.isEmpty,
+           activeCid != conversationId {
+            return
+        }
+        // Avoid clobbering an active streaming watch unless explicitly forced (e.g. pull-to-refresh).
+        if !force && harkDirectWatchTasks[botId] != nil {
+            return
+        }
+
+        let synced = history.map { $0.toSyncedMessage(botId: botId, accountId: accountId) }
+        // Preserve any local user message still in `"sending"` state if the server hasn't indexed it yet.
+        let sendingLocal = (snapshot.messages[botId] ?? []).filter { msg in
+            msg.isUser && msg.delivery == "sending" && !synced.contains(where: { $0.id == msg.id })
+        }
+        let merged = synced + sendingLocal
+        if !merged.isEmpty || (snapshot.messages[botId]?.isEmpty ?? true) || force {
+            pendingDeltas.removeValue(forKey: botId)
+            snapshot.messages[botId] = merged
+            harkDirectStatusError = nil
+            scheduleCacheSave()
         }
     }
 
@@ -577,7 +618,8 @@ public final class BotLoftStore {
         let existingIds = Set((snapshot.messages[bot.id] ?? []).map(\.id))
 
         do {
-            let conversationId = try await resolveDirectHarkConversationId(for: bot, credentials: credentials)
+            let latestBot = snapshot.bots.first(where: { $0.id == bot.id }) ?? bot
+            let conversationId = try await resolveDirectHarkConversationId(for: latestBot, credentials: credentials)
             let ack = try await HarkDirectClient.shared.sendMessage(
                 credentials: credentials,
                 conversationId: conversationId,
@@ -591,7 +633,7 @@ public final class BotLoftStore {
                     list[idx] = SyncedMessage(
                         id: serverUserId,
                         botId: bot.id,
-                        accountId: bot.activeAccountId,
+                        accountId: latestBot.activeAccountId,
                         role: "user",
                         text: text,
                         createdAt: optimisticUserMsg.createdAt,
@@ -604,15 +646,20 @@ public final class BotLoftStore {
             }
             scheduleCacheSave()
 
+            // Cancel any prior watch cleanly; tag this watch with a unique token so a cancelled
+            // prior watch can NEVER clear the new watch's task entry or typing indicator.
             harkDirectWatchTasks[bot.id]?.cancel()
+            let watchToken = UUID()
+            harkDirectWatchTokens[bot.id] = watchToken
             typingByBotId[bot.id] = true
 
             let botId = bot.id
-            let accountId = bot.activeAccountId
-            let botName = bot.name
+            let accountId = latestBot.activeAccountId
+            let botName = latestBot.name
 
-            let watchTask = Task { [weak self] in
+            let watchTask = Task { @MainActor [weak self] in
                 guard let self else { return }
+                var shouldReconcile = false
                 do {
                     let result = try await HarkDirectClient.shared.watchReply(
                         credentials: credentials,
@@ -621,6 +668,7 @@ public final class BotLoftStore {
                         afterMessageIds: existingIds
                     ) { msg, isDone in
                         await MainActor.run {
+                            guard self.harkDirectWatchTokens[botId] == watchToken else { return }
                             let synced = msg.toSyncedMessage(botId: botId, accountId: accountId)
                             if isDone {
                                 self.pendingDeltas.removeValue(forKey: botId)
@@ -642,33 +690,59 @@ public final class BotLoftStore {
                         }
                     }
 
-                    await MainActor.run {
-                        self.harkDirectWatchTasks.removeValue(forKey: botId)
-                        self.typingByBotId[botId] = false
-                        switch result.outcome {
-                        case .completed, .cancelled:
-                            self.harkDirectStatusError = nil
-                        case .failed, .timedOut:
-                            self.harkDirectStatusError = result.errorMessage ?? HarkDirectError.timedOut.localizedDescription
-                        }
+                    guard self.harkDirectWatchTokens[botId] == watchToken else { return }
+                    self.harkDirectWatchTokens.removeValue(forKey: botId)
+                    self.harkDirectWatchTasks.removeValue(forKey: botId)
+                    self.typingByBotId[botId] = false
+                    if let reply = result.reply {
+                        let synced = reply.toSyncedMessage(botId: botId, accountId: accountId)
+                        self.pendingDeltas.removeValue(forKey: botId)
+                        self.appendOrUpdateMessage(botId: botId, message: synced)
+                        self.scheduleCacheSave()
+                    }
+                    switch result.outcome {
+                    case .completed:
+                        self.harkDirectStatusError = nil
+                        shouldReconcile = true
+                    case .cancelled:
+                        self.harkDirectStatusError = nil
+                    case .failed, .timedOut:
+                        self.harkDirectStatusError = result.errorMessage ?? HarkDirectError.timedOut.localizedDescription
+                        shouldReconcile = true
                     }
                 } catch let err as HarkDirectError where err.isAuthFailure {
-                    await MainActor.run {
-                        self.harkDirectWatchTasks.removeValue(forKey: botId)
-                        self.typingByBotId[botId] = false
-                        self.harkDirectAuthExpired = true
-                        self.harkDirectStatusError = err.localizedDescription
-                    }
+                    guard self.harkDirectWatchTokens[botId] == watchToken else { return }
+                    self.harkDirectWatchTokens.removeValue(forKey: botId)
+                    self.harkDirectWatchTasks.removeValue(forKey: botId)
+                    self.typingByBotId[botId] = false
+                    self.harkDirectAuthExpired = true
+                    self.harkDirectStatusError = err.localizedDescription
                 } catch is CancellationError {
-                    await MainActor.run {
-                        self.harkDirectWatchTasks.removeValue(forKey: botId)
-                        self.typingByBotId[botId] = false
-                    }
+                    guard self.harkDirectWatchTokens[botId] == watchToken else { return }
+                    self.harkDirectWatchTokens.removeValue(forKey: botId)
+                    self.harkDirectWatchTasks.removeValue(forKey: botId)
+                    self.typingByBotId[botId] = false
                 } catch {
-                    await MainActor.run {
-                        self.harkDirectWatchTasks.removeValue(forKey: botId)
-                        self.typingByBotId[botId] = false
-                        self.harkDirectStatusError = error.localizedDescription
+                    guard self.harkDirectWatchTokens[botId] == watchToken else { return }
+                    self.harkDirectWatchTokens.removeValue(forKey: botId)
+                    self.harkDirectWatchTasks.removeValue(forKey: botId)
+                    self.typingByBotId[botId] = false
+                    self.harkDirectStatusError = error.localizedDescription
+                    shouldReconcile = true
+                }
+
+                // Always reconcile with `/api/sync/poll?first=1` after watch finishes or times out
+                // so any reply missed by SSE/ID matching is pulled cleanly into the chat UI.
+                if shouldReconcile {
+                    try? await self.reconcileHarkDirectHistory(
+                        botId: botId,
+                        accountId: accountId,
+                        conversationId: conversationId,
+                        credentials: credentials,
+                        force: true
+                    )
+                    if let updatedBot = self.snapshot.bots.first(where: { $0.id == botId }) {
+                        self.refreshHarkProjects(for: updatedBot)
                     }
                 }
             }
@@ -683,21 +757,44 @@ public final class BotLoftStore {
         }
     }
 
-    // MARK: - Hark projects (relayed through the desktop)
+    // MARK: - Hark projects (desktop bridge or direct on-device API)
 
     /// Bot whose Hark project switch / create is in flight (drives the header spinner).
     public var harkProjectBusyBotId: String?
     public var harkProjectError: String?
 
     public func canManageHarkProjects(for bot: SyncedBot) -> Bool {
-        bot.platformId == .hark && !isHarkDirectActive(for: bot) && pairedDesktop != nil && connectionState.isBridgeConnected
+        guard bot.platformId == .hark, !bot.isStandaloneWeb else { return false }
+        if isHarkDirectActive(for: bot) {
+            return isHarkDirectSignedIn
+        }
+        return pairedDesktop != nil && connectionState.isBridgeConnected
     }
 
     public func switchHarkProject(for bot: SyncedBot, projectId: String) {
-        guard canManageHarkProjects(for: bot), let desktop = pairedDesktop,
-              bot.activeSessionId != projectId else { return }
+        guard canManageHarkProjects(for: bot), bot.activeSessionId != projectId else { return }
         harkProjectError = nil
         harkProjectBusyBotId = bot.id
+
+        if isHarkDirectActive(for: bot) {
+            harkDirectWatchTokens.removeValue(forKey: bot.id)
+            harkDirectWatchTasks.removeValue(forKey: bot.id)?.cancel()
+            pendingDeltas.removeValue(forKey: bot.id)
+            typingByBotId[bot.id] = false
+            if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
+                snapshot.bots[idx].activeSessionId = projectId
+            }
+            snapshot.messages[bot.id] = []
+            scheduleCacheSave()
+            let updatedBot = snapshot.bots.first(where: { $0.id == bot.id }) ?? bot
+            Task {
+                await refreshHarkDirectHistory(for: updatedBot, force: true)
+                if harkProjectBusyBotId == bot.id { harkProjectBusyBotId = nil }
+            }
+            return
+        }
+
+        guard let desktop = pairedDesktop else { return }
         // Optimistic: the desktop confirms with a snapshot carrying the new activeSessionId and
         // that project's history.
         if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
@@ -716,10 +813,55 @@ public final class BotLoftStore {
     }
 
     public func createHarkProject(for bot: SyncedBot, title: String) {
-        guard canManageHarkProjects(for: bot), let desktop = pairedDesktop else { return }
+        guard canManageHarkProjects(for: bot) else { return }
         harkProjectError = nil
         harkProjectBusyBotId = bot.id
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if isHarkDirectActive(for: bot) {
+            guard let credentials = harkDirectCredentials, isHarkDirectSignedIn else {
+                harkProjectBusyBotId = nil
+                return
+            }
+            harkDirectWatchTokens.removeValue(forKey: bot.id)
+            harkDirectWatchTasks.removeValue(forKey: bot.id)?.cancel()
+            pendingDeltas.removeValue(forKey: bot.id)
+            typingByBotId[bot.id] = false
+            Task {
+                do {
+                    let newId = try await HarkDirectClient.shared.createProject(
+                        credentials: credentials,
+                        title: trimmed
+                    )
+                    let displayTitle = trimmed.isEmpty ? "新项目" : trimmed
+                    var pending = pendingDirectHarkProjects[bot.id] ?? []
+                    pending.insert(HarkPendingProject(id: newId, title: displayTitle), at: 0)
+                    pendingDirectHarkProjects[bot.id] = pending
+
+                    if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
+                        snapshot.bots[idx].activeSessionId = newId
+                        let existingRows = snapshot.bots[idx].harkProjects ?? []
+                        snapshot.bots[idx].harkProjects = HarkProjectsMerge.merge(rows: existingRows, pending: pending)
+                    }
+                    snapshot.messages[bot.id] = []
+                    scheduleCacheSave()
+
+                    if let updatedBot = snapshot.bots.first(where: { $0.id == bot.id }) {
+                        await refreshHarkDirectProjectsNow(for: updatedBot, credentials: credentials)
+                        await refreshHarkDirectHistory(for: updatedBot, force: true)
+                    }
+                } catch let err as HarkDirectError where err.isAuthFailure {
+                    harkDirectAuthExpired = true
+                    harkProjectError = err.localizedDescription
+                } catch {
+                    harkProjectError = error.localizedDescription
+                }
+                if harkProjectBusyBotId == bot.id { harkProjectBusyBotId = nil }
+            }
+            return
+        }
+
+        guard let desktop = pairedDesktop else { return }
         Task {
             do {
                 try await bridge.createHarkProject(desktop: desktop, botId: bot.id, title: trimmed)
@@ -732,8 +874,45 @@ public final class BotLoftStore {
     }
 
     public func refreshHarkProjects(for bot: SyncedBot) {
-        guard canManageHarkProjects(for: bot), let desktop = pairedDesktop else { return }
+        guard canManageHarkProjects(for: bot) else { return }
+        if isHarkDirectActive(for: bot) {
+            guard let credentials = harkDirectCredentials, isHarkDirectSignedIn else { return }
+            Task {
+                await refreshHarkDirectProjectsNow(for: bot, credentials: credentials)
+            }
+            return
+        }
+        guard let desktop = pairedDesktop else { return }
         Task { await bridge.refreshHarkProjects(desktop: desktop, botId: bot.id) }
+    }
+
+    private func refreshHarkDirectProjectsNow(
+        for bot: SyncedBot,
+        credentials: HarkDirectCredentials
+    ) async {
+        do {
+            let rows = try await HarkDirectClient.shared.listProjects(credentials: credentials)
+            let pending = pendingDirectHarkProjects[bot.id] ?? []
+            let merged = HarkProjectsMerge.merge(rows: rows, pending: pending)
+            pendingDirectHarkProjects[bot.id] = HarkProjectsMerge.prune(rows: rows, pending: pending)
+
+            if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
+                snapshot.bots[idx].harkProjects = merged
+                let active = snapshot.bots[idx].activeSessionId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if active.isEmpty, let fallback = merged.first(where: \.isMain) ?? merged.first {
+                    snapshot.bots[idx].activeSessionId = fallback.id
+                }
+                scheduleCacheSave()
+            }
+            harkProjectError = nil
+        } catch let err as HarkDirectError where err.isAuthFailure {
+            harkDirectAuthExpired = true
+            harkProjectError = err.localizedDescription
+        } catch is CancellationError {
+            return
+        } catch {
+            harkProjectError = error.localizedDescription
+        }
     }
 
     public var canSendToRooms: Bool {

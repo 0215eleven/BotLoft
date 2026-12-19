@@ -232,4 +232,146 @@ final class HarkDirectTests: XCTestCase {
         XCTAssertTrue(creds.hasSessionCookie)
         XCTAssertEqual(creds.cookieHeaderValue(at: now), "__Secure-hark.session_token=tok_live")
     }
+
+    // MARK: - Consecutive Two-Message Matching & Upsert Regression Tests
+
+    func testConsecutiveTwoMessagesBothMatchRepliesInSameConversation() {
+        // Turn 1: fresh conversation, server assigns its own IDs.
+        let ack1 = HarkSendAck.parse(
+            responseJSON: ["data": ["messageId": "srv_u1", "responseMessageId": "srv_a1"]],
+            clientIdempotencyKey: "idem_1",
+            clientResponseMessageId: "client_r1"
+        )
+        XCTAssertEqual(ack1.userMessageId, "srv_u1")
+        XCTAssertEqual(ack1.responseMessageId, "srv_a1")
+        XCTAssertTrue(ack1.serverAssignedResponseId)
+
+        let state1 = HarkConversationSyncState()
+        var matcher1 = HarkReplyMatcher(
+            responseMessageId: ack1.responseMessageId,
+            userMessageId: ack1.userMessageId,
+            afterMessageIds: ["idem_1", "srv_u1"],
+            hasAfterBaseline: true,
+            idempotencyKey: ack1.idempotencyKey,
+            serverAssignedResponseId: ack1.serverAssignedResponseId
+        )
+
+        let turn1Frame = """
+        {
+          "type": "snapshot",
+          "shape": "records",
+          "data": {
+            "log": [{"id": "srv_u1"}, {"id": "srv_a1"}],
+            "messages": {
+              "srv_u1": {"role": "user", "content": "First question"},
+              "srv_a1": {"role": "assistant", "content": "First answer", "jobStatus": "completed", "triggeredByMessageId": "srv_u1"}
+            }
+          }
+        }
+        """
+        XCTAssertTrue(state1.applyFrame(turn1Frame))
+        XCTAssertEqual(matcher1.resolveTargetId(in: state1), "srv_a1")
+        XCTAssertEqual(HarkConversationSyncState.replyOutcome(for: state1.messages["srv_a1"]!), .completed)
+
+        // Turn 2 in the SAME conversation:
+        // - Baseline includes desktop-prefixed `hark_srv_a1` and raw `srv_u1`
+        // - Server only echoes `messageId: "srv_u2"` (no responseMessageId)
+        // - Assistant reply `srv_a2` arrives via `message_update` (without prior `entry_add`)
+        //   and carries a mismatched `triggeredByMessageId: "internal_trigger_xyz"`.
+        let ack2 = HarkSendAck.parse(
+            responseJSON: ["messageId": "srv_u2"],
+            clientIdempotencyKey: "idem_2",
+            clientResponseMessageId: "client_r2"
+        )
+        XCTAssertEqual(ack2.userMessageId, "srv_u2")
+        XCTAssertEqual(ack2.responseMessageId, "client_r2")
+        XCTAssertFalse(ack2.serverAssignedResponseId)
+
+        let state2 = HarkConversationSyncState()
+        var matcher2 = HarkReplyMatcher(
+            responseMessageId: ack2.responseMessageId,
+            userMessageId: ack2.userMessageId,
+            afterMessageIds: ["srv_u1", "hark_srv_a1", "ios_msg_local", "idem_2", "srv_u2"],
+            hasAfterBaseline: true,
+            idempotencyKey: ack2.idempotencyKey,
+            serverAssignedResponseId: ack2.serverAssignedResponseId
+        )
+
+        // Initial SSE snapshot has Turn 1 + Turn 2's user message (no reply yet).
+        // Must NOT falsely match `srv_a1` even though baseline carried `hark_srv_a1`.
+        let turn2Snapshot = """
+        {
+          "type": "snapshot",
+          "shape": "records",
+          "data": {
+            "log": [{"id": "srv_u1"}, {"id": "srv_a1"}, {"id": "srv_u2"}],
+            "messages": {
+              "srv_u1": {"role": "user", "content": "First question"},
+              "srv_a1": {"role": "assistant", "content": "First answer", "jobStatus": "completed", "triggeredByMessageId": "srv_u1"},
+              "srv_u2": {"role": "user", "content": "Second question"}
+            }
+          }
+        }
+        """
+        XCTAssertTrue(state2.applyFrame(turn2Snapshot))
+        XCTAssertEqual(matcher2.resolveTargetId(in: state2), "client_r2")
+        XCTAssertNil(state2.messages["client_r2"])
+
+        // Reply arrives via `message_update` upsert with a non-matching triggeredByMessageId.
+        // Matcher must fall back to the first assistant message after `srv_u2`.
+        let turn2ReplyUpdate = """
+        {
+          "type": "patches",
+          "data": [
+            {
+              "op": "message_update",
+              "id": "srv_a2",
+              "fields": {
+                "role": "assistant",
+                "content": "Second answer",
+                "triggeredByMessageId": "internal_trigger_xyz",
+                "jobStatus": "completed"
+              }
+            }
+          ]
+        }
+        """
+        XCTAssertTrue(state2.applyFrame(turn2ReplyUpdate))
+        XCTAssertEqual(matcher2.resolveTargetId(in: state2), "srv_a2")
+        XCTAssertEqual(state2.messages["srv_a2"]?.content, "Second answer")
+        XCTAssertEqual(HarkConversationSyncState.replyOutcome(for: state2.messages["srv_a2"]!), .completed)
+    }
+
+    // MARK: - Direct Hark Projects Parsing & Merge Tests
+
+    func testParseHarkProjectsAndCreateBodyAndPendingMerge() throws {
+        let payload: [String: Any] = [
+            "conversations": [
+                ["id": "c_main", "title": NSNull(), "archivedAt": NSNull()],
+                ["id": "c_proj1", "title": "Research", "archivedAt": NSNull()],
+                ["id": "c_arch", "title": "Old", "archivedAt": "2026-10-01T00:00:00Z"]
+            ]
+        ]
+        let projects = try parseHarkProjects(from: payload)
+        XCTAssertEqual(projects.count, 3)
+        XCTAssertEqual(projects[0].id, "c_main")
+        XCTAssertTrue(projects[0].isMain)
+        XCTAssertFalse(projects[0].isArchived)
+        XCTAssertEqual(projects[1].title, "Research")
+        XCTAssertFalse(projects[1].isMain)
+        XCTAssertTrue(projects[2].isArchived)
+
+        let autoBody = buildHarkCreateProjectBody(title: "   ", timezone: "Asia/Shanghai")
+        XCTAssertEqual(autoBody["autoTitle"] as? Bool, true)
+        XCTAssertEqual(autoBody["timezone"] as? String, "Asia/Shanghai")
+
+        let namedBody = buildHarkCreateProjectBody(title: "Trip Plan", timezone: "Asia/Shanghai")
+        XCTAssertEqual(namedBody["autoTitle"] as? Bool, false)
+        XCTAssertEqual(namedBody["title"] as? String, "Trip Plan")
+
+        let pending = [HarkPendingProject(id: "c_new", title: "Trip Plan", createdAt: 1_000)]
+        let merged = HarkProjectsMerge.merge(rows: projects, pending: pending, now: 1_010)
+        XCTAssertEqual(merged.map(\.id), ["c_main", "c_new", "c_proj1", "c_arch"])
+        XCTAssertEqual(HarkProjectsMerge.prune(rows: merged, pending: pending, now: 1_010).count, 0)
+    }
 }

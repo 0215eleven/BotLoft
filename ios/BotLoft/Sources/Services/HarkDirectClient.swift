@@ -137,6 +137,40 @@ public actor HarkDirectClient {
         return cid
     }
 
+    /// Lists all Hark projects (conversations) directly via `GET /api/conversations`.
+    public func listProjects(credentials: HarkDirectCredentials) async throws -> [SyncedHarkProject] {
+        let data = try await performRequest(
+            path: "/conversations",
+            method: "GET",
+            credentials: credentials
+        )
+        guard !data.isEmpty,
+              let json = try? JSONSerialization.jsonObject(with: data) else {
+            throw HarkDirectError.invalidResponse
+        }
+        return try parseHarkProjects(from: json)
+    }
+
+    /// Creates a new Hark project via `POST /api/conversations` with required `autoTitle` and `timezone`.
+    public func createProject(
+        credentials: HarkDirectCredentials,
+        title: String?
+    ) async throws -> String {
+        let payload = buildHarkCreateProjectBody(title: title, timezone: TimeZone.current.identifier)
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        let data = try await performRequest(
+            path: "/conversations",
+            method: "POST",
+            body: body,
+            credentials: credentials
+        )
+        let json = data.isEmpty ? nil : (try? JSONSerialization.jsonObject(with: data))
+        guard let cid = harkConversationId(from: json, allowMain: false) else {
+            throw HarkDirectError.missingConversation
+        }
+        return cid
+    }
+
     /// Fetches the current project's transcript via `/api/sync/poll?first=1`.
     public func fetchHistory(
         credentials: HarkDirectCredentials,
@@ -210,6 +244,8 @@ public actor HarkDirectClient {
         let watchSession = HarkWatchSession(
             responseMessageId: sendAck.responseMessageId,
             userMessageId: sendAck.userMessageId,
+            idempotencyKey: sendAck.idempotencyKey,
+            serverAssignedResponseId: sendAck.serverAssignedResponseId,
             afterMessageIds: combinedAfterIds,
             turnIdleTimeoutSeconds: turnIdleTimeoutSeconds,
             maxDeadlineSeconds: maxDeadlineSeconds,
@@ -563,6 +599,8 @@ private actor HarkWatchSession {
     init(
         responseMessageId: String?,
         userMessageId: String?,
+        idempotencyKey: String?,
+        serverAssignedResponseId: Bool,
         afterMessageIds: Set<String>,
         turnIdleTimeoutSeconds: TimeInterval,
         maxDeadlineSeconds: TimeInterval,
@@ -572,7 +610,9 @@ private actor HarkWatchSession {
             responseMessageId: responseMessageId,
             userMessageId: userMessageId,
             afterMessageIds: afterMessageIds,
-            hasAfterBaseline: true
+            hasAfterBaseline: true,
+            idempotencyKey: idempotencyKey,
+            serverAssignedResponseId: serverAssignedResponseId
         )
         self.turnIdleTimeoutSeconds = turnIdleTimeoutSeconds
         self.maxDeadlineSeconds = maxDeadlineSeconds

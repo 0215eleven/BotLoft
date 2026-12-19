@@ -36,6 +36,7 @@ struct ChatView: View {
     @State private var chromeHeaderBottomY: CGFloat = 0
     @State private var chromeComposerTopY: CGFloat = 0
     @FocusState private var composerFocused: Bool
+    @Environment(\.scenePhase) private var scenePhase
 
     private var bot: SyncedBot? {
         store.snapshot.bots.first { $0.id == botId }
@@ -128,8 +129,24 @@ struct ChatView: View {
                 } else {
                     attachError = String(localized: "The video is still syncing. Try again in a moment.")
                 }
-            }
+            },
+            onRefresh: (isDirectHark && store.isHarkDirectSignedIn) ? {
+                await store.refreshHarkDirectHistory(for: bot, force: true)
+                store.refreshHarkProjects(for: bot)
+            } : nil
         )
+        .onAppear {
+            if isDirectHark && store.isHarkDirectSignedIn {
+                Task { await store.refreshHarkDirectHistory(for: bot, force: false) }
+                store.refreshHarkProjects(for: bot)
+            }
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active && isDirectHark && store.isHarkDirectSignedIn {
+                Task { await store.refreshHarkDirectHistory(for: bot, force: false) }
+                store.refreshHarkProjects(for: bot)
+            }
+        }
         // Messages fade out under the status bar + header and above the composer.
         .overlay { ChatEdgeScrims(headerBottomY: chromeHeaderBottomY, composerTopY: chromeComposerTopY) }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -697,7 +714,7 @@ private struct HarkProjectBar: View {
                         .padding(.horizontal, 4)
                 }
             }
-            .task(id: bot.id) {
+            .task(id: "\(bot.id)-\(isDirectActive)-\(store.isHarkDirectSignedIn)-\(canManage)") {
                 if canManage { store.refreshHarkProjects(for: bot) }
             }
             .alert(String(localized: "Hark.Projects.New", defaultValue: "New Project"), isPresented: $showNewProject) {
@@ -720,7 +737,11 @@ private struct HarkProjectBar: View {
 
         return Menu {
             if projects == nil {
-                Text(String(localized: "Hark.Projects.Loading", defaultValue: "Loading projects from your computer…"))
+                Text(
+                    isDirectActive
+                        ? String(localized: "Hark.Projects.LoadingDirect", defaultValue: "Loading Hark projects…")
+                        : String(localized: "Hark.Projects.Loading", defaultValue: "Loading projects from your computer…")
+                )
             } else {
                 Section(String(localized: "Hark.Projects.Section", defaultValue: "Hark Projects")) {
                     ForEach(visible) { project in
@@ -761,20 +782,14 @@ private struct HarkProjectBar: View {
             }
             .disabled(!canManage)
             Button {
-                if isDirectActive {
-                    Task { await store.refreshHarkDirectHistory(for: bot) }
-                } else {
-                    store.refreshHarkProjects(for: bot)
+                store.refreshHarkProjects(for: bot)
+                if isDirectActive && store.isHarkDirectSignedIn {
+                    Task { await store.refreshHarkDirectHistory(for: bot, force: true) }
                 }
             } label: {
-                Label(
-                    isDirectActive
-                        ? String(localized: "Hark.Direct.RefreshHistory", defaultValue: "Refresh History")
-                        : String(localized: "Hark.Projects.Refresh", defaultValue: "Refresh List"),
-                    systemImage: "arrow.clockwise"
-                )
+                Label(String(localized: "Hark.Projects.Refresh", defaultValue: "Refresh List"), systemImage: "arrow.clockwise")
             }
-            .disabled(isDirectActive ? !store.isHarkDirectSignedIn : !canManage)
+            .disabled(!canManage)
         } label: {
             HStack(spacing: 6) {
                 if busy {
