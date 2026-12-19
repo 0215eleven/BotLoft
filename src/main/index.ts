@@ -5,6 +5,7 @@ import { registerDispatchMcpIpc, stopDispatchConnector } from './mcp/dispatchIpc
 import { join } from 'node:path'
 import { app, autoUpdater, BrowserWindow, ipcMain, Menu, shell } from 'electron'
 import { SETTINGS_MENU_CHANNEL } from '@shared/settingsMenu'
+import { registerCodexPreviewIpc } from './codexNative/previewIpc'
 import { createSettingsRequestQueue, settingsMenuTemplate } from './settingsMenu'
 import { attachWebViewManager, registerWebViewIpc } from './webViewIpc'
 import { attachMuseSessionManager } from './muse/museIpc'
@@ -278,6 +279,7 @@ app.whenReady().then(async () => {
   registerWorkspaceIpc(() => mainWindow)
   registerDispatchMcpIpc(() => mainWindow)
   registerDisplayIpc()
+  registerCodexPreviewIpc(() => mainWindow)
   mainWindow = createMainWindow()
   readyForDeepLinks = true
   const initialCueCallback = findCueCallbackArg(process.argv)

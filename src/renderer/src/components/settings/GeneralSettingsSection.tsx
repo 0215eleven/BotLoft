@@ -4,6 +4,7 @@ import { Download, FolderPlus, RefreshCw, ShieldAlert, Sparkles, Trash2 } from '
 import { listGrokAuthAccountIds } from '@adapters/grokbot/tokenStore'
 import { adapterRegistry } from '@adapters/registry'
 import { SecurityVaultCenter } from '@/components/info/SecurityVaultCard'
+import { CodexPreviewPanel } from './CodexPreviewPanel'
 import { Button } from '@/components/ui/Button'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { getBridge } from '@/lib/bridge'
@@ -481,6 +482,7 @@ export function GeneralSettingsSection({
       </div>
 
       {/* Live OS Keychain & Security Vault Audit */}
+      <CodexPreviewPanel />
       <SecurityVaultCenter />
 
       {/* Security & Sanitization Center */}
