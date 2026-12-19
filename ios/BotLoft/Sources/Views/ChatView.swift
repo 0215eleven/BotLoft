@@ -31,6 +31,9 @@ struct ChatView: View {
     @State private var attachError: String?
     @State private var previewImageItem: PreviewableImageItem?
     @State private var previewVideoItem: PreviewableVideoItem?
+    /// Global y of the header's bottom edge / composer's top edge, for the edge scrims.
+    @State private var chromeHeaderBottomY: CGFloat = 0
+    @State private var chromeComposerTopY: CGFloat = 0
     @FocusState private var composerFocused: Bool
 
     private var bot: SyncedBot? {
@@ -120,6 +123,8 @@ struct ChatView: View {
                 }
             }
         )
+        // Messages fade out under the status bar + header and above the composer.
+        .overlay { ChatEdgeScrims(headerBottomY: chromeHeaderBottomY, composerTopY: chromeComposerTopY) }
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 // Floating Liquid Glass header bar over scrolling messages
@@ -208,9 +213,7 @@ struct ChatView: View {
                     .padding(.bottom, 6)
                 }
             }
-            // Messages scroll under the header: blur + fade them out instead of letting text sit
-            // under the glass buttons.
-            .background(alignment: .top) { TopChromeScrim() }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { chromeHeaderBottomY = $0 }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
@@ -343,6 +346,7 @@ struct ChatView: View {
                 .padding(.top, 6)
                 .padding(.bottom, 10)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { chromeComposerTopY = $0 }
         }
         .background { ArkBackdrop() }
     }
