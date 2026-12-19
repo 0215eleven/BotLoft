@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import BotLoft
 
@@ -469,5 +470,34 @@ final class SyncProtocolTests: XCTestCase {
             reopenedSheet.clientRequestId(title: "评审", goal: "开始", memberIds: ["b1", "b2"], mode: .auto, turnLimit: 8),
             first
         )
+    }
+
+    func testRenderCacheCachesImagesAndMarkdown() {
+        RenderCache.shared.clearAll()
+        // 1x1 transparent PNG data URI
+        let pngDataUri = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        XCTAssertNil(RenderCache.shared.cachedImage(for: pngDataUri))
+        let firstImage = RenderCache.shared.decodedImage(for: pngDataUri)
+        XCTAssertNotNil(firstImage)
+        let cachedImage = RenderCache.shared.cachedImage(for: pngDataUri)
+        XCTAssertTrue(firstImage === cachedImage)
+        XCTAssertNil(RenderCache.shared.decodedImage(for: "workspace/relative/image.png"))
+
+        let firstMd = RenderCache.shared.markdownAttributedString(
+            for: "Hello **BotLoft** `code`",
+            isUser: false,
+            textColor: .label,
+            linkColor: .systemBlue,
+            colorSignature: "light"
+        )
+        let secondMd = RenderCache.shared.markdownAttributedString(
+            for: "Hello **BotLoft** `code`",
+            isUser: false,
+            textColor: .label,
+            linkColor: .systemBlue,
+            colorSignature: "light"
+        )
+        XCTAssertTrue(firstMd === secondMd)
+        XCTAssertEqual(firstMd.string, "Hello BotLoft code")
     }
 }

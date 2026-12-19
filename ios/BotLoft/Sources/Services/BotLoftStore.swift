@@ -22,6 +22,19 @@ public struct PendingApprovalItem: Identifiable, Equatable {
     public let approval: SyncedApproval
 }
 
+/// Serializes workspace cache JSON encoding and atomic file writes off the main actor.
+private actor DiskCacheWriter {
+    func write(_ snapshot: WorkspaceSnapshot, to url: URL) {
+        if let data = try? JSONEncoder().encode(snapshot) {
+            try? data.write(to: url, options: [.atomic, .completeFileProtection])
+        }
+    }
+
+    func remove(at url: URL) {
+        try? FileManager.default.removeItem(at: url)
+    }
+}
+
 @Observable
 @MainActor
 public final class BotLoftStore {
@@ -34,8 +47,12 @@ public final class BotLoftStore {
     public var pairingBusy = false
 
     private let bridge = DesktopBridgeClient()
+    private let cacheWriter = DiskCacheWriter()
     private var reconnectTask: Task<Void, Never>?
     private var reconnectAttempt: Int = 0
+    private var cacheSaveTask: Task<Void, Never>?
+    private var pendingDeltas: [String: SyncedMessage] = [:]
+    private var deltaFlushTask: Task<Void, Never>?
 
     private static var cacheUrl: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -199,10 +216,20 @@ public final class BotLoftStore {
     public func wipeAllLocalData() {
         unpairDesktop()
         KeychainStore.clearLegacyDirectHermesCredentials()
+        cacheSaveTask?.cancel()
+        cacheSaveTask = nil
+        deltaFlushTask?.cancel()
+        deltaFlushTask = nil
+        pendingDeltas.removeAll()
+        RenderCache.shared.clearAll()
         snapshot = .empty
         typingByBotId = [:]
         desktopCapabilities = []
-        try? FileManager.default.removeItem(at: Self.cacheUrl)
+        let url = Self.cacheUrl
+        let writer = cacheWriter
+        Task.detached(priority: .utility) {
+            await writer.remove(at: url)
+        }
     }
 
     // MARK: - Encrypted AirDrop Offline Bundle Import (.botloft-sync)
@@ -601,50 +628,63 @@ public final class BotLoftStore {
         switch env.type {
         case "snapshot":
             if let capabilities = env.capabilities {
-                desktopCapabilities = Set(capabilities)
+                let nextCaps = Set(capabilities)
+                if nextCaps != desktopCapabilities {
+                    desktopCapabilities = nextCaps
+                }
             }
             if let snap = env.snapshot {
+                pendingDeltas.removeAll()
                 applySnapshot(snap)
             }
         case "message_delta":
             if let botId = env.botId, let msgId = env.messageId {
-                typingByBotId[botId] = true
-                appendOrUpdateMessage(
+                if typingByBotId[botId] != true {
+                    typingByBotId[botId] = true
+                }
+                pendingDeltas[botId] = SyncedMessage(
+                    id: msgId,
                     botId: botId,
-                    message: SyncedMessage(
-                        id: msgId,
-                        botId: botId,
-                        accountId: env.accountId ?? "",
-                        role: "bot",
-                        text: env.text ?? "",
-                        createdAt: Date().timeIntervalSince1970 * 1000,
-                        tools: env.tools,
-                        media: env.media
-                    )
+                    accountId: env.accountId ?? "",
+                    role: "bot",
+                    text: env.text ?? "",
+                    createdAt: Date().timeIntervalSince1970 * 1000,
+                    tools: env.tools,
+                    media: env.media
                 )
+                scheduleDeltaFlush()
             }
         case "message":
             if let botId = env.botId, let msg = env.message {
-                typingByBotId[botId] = false
+                pendingDeltas.removeValue(forKey: botId)
+                if typingByBotId[botId] != false {
+                    typingByBotId[botId] = false
+                }
                 appendOrUpdateMessage(botId: botId, message: msg)
-                saveCacheToDisk()
+                scheduleCacheSave()
                 if !msg.isUser, let botName = snapshot.bots.first(where: { $0.id == botId })?.name {
                     postLocalNotification(title: botName, body: String(msg.text.prefix(120)))
                 }
             }
         case "typing":
             if let botId = env.botId, let isTyping = env.isTyping {
-                typingByBotId[botId] = isTyping
+                if typingByBotId[botId] != isTyping {
+                    typingByBotId[botId] = isTyping
+                }
             }
         case "status":
             if let accountId = env.accountId, let status = env.status, var acc = snapshot.accounts[accountId] {
-                acc.status = status
-                acc.statusDetail = env.detail
-                snapshot.accounts[accountId] = acc
+                if acc.status != status || acc.statusDetail != env.detail {
+                    acc.status = status
+                    acc.statusDetail = env.detail
+                    snapshot.accounts[accountId] = acc
+                }
             }
         case "approvals":
             if let accountId = env.accountId, let pending = env.pending {
-                snapshot.approvals[accountId] = pending
+                if snapshot.approvals[accountId] != pending {
+                    snapshot.approvals[accountId] = pending
+                }
                 if let first = pending.first {
                     let botName = snapshot.bots.first { $0.activeAccountId == accountId }?.name ?? "BotLoft"
                     postLocalNotification(title: String.localizedStringWithFormat(String(localized: "%@ Needs Security Approval"), botName), body: first.title)
@@ -652,6 +692,25 @@ public final class BotLoftStore {
             }
         default:
             break
+        }
+    }
+
+    private func scheduleDeltaFlush() {
+        guard deltaFlushTask == nil else { return }
+        deltaFlushTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 33_000_000) // ~30Hz coalesced commits keep UIKit 120Hz scrolling fluid
+            guard let self, !Task.isCancelled else { return }
+            self.flushPendingDeltas()
+        }
+    }
+
+    private func flushPendingDeltas() {
+        deltaFlushTask = nil
+        guard !pendingDeltas.isEmpty else { return }
+        let batch = pendingDeltas
+        pendingDeltas.removeAll(keepingCapacity: true)
+        for (botId, message) in batch {
+            appendOrUpdateMessage(botId: botId, message: message)
         }
     }
 
@@ -682,13 +741,15 @@ public final class BotLoftStore {
                 }
             }
         }
+        guard merged != snapshot else { return }
         self.snapshot = merged
-        saveCacheToDisk()
+        scheduleCacheSave()
     }
 
     private func appendOrUpdateMessage(botId: String, message: SyncedMessage) {
         var list = snapshot.messages[botId] ?? []
         if let idx = list.firstIndex(where: { $0.id == message.id }) {
+            guard list[idx] != message else { return }
             list[idx] = message
         } else {
             list.append(message)
@@ -704,9 +765,36 @@ public final class BotLoftStore {
         snapshot.messages[botId] = list
     }
 
+    /// Flushes any pending debounced workspace cache write immediately on a background utility task.
+    public func flushCacheToDisk() {
+        flushPendingDeltas()
+        scheduleCacheSave(immediate: true)
+    }
+
     private func saveCacheToDisk() {
-        if let data = try? JSONEncoder().encode(snapshot.withoutLocalRelayMessages) {
-            try? data.write(to: Self.cacheUrl, options: [.atomic, .completeFileProtection])
+        scheduleCacheSave(immediate: false)
+    }
+
+    private func scheduleCacheSave(immediate: Bool = false) {
+        cacheSaveTask?.cancel()
+        let url = Self.cacheUrl
+        let writer = cacheWriter
+        if immediate {
+            cacheSaveTask = nil
+            let payload = snapshot.withoutLocalRelayMessages
+            Task.detached(priority: .utility) {
+                await writer.write(payload, to: url)
+            }
+            return
+        }
+        cacheSaveTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard let self, !Task.isCancelled else { return }
+            let payload = self.snapshot.withoutLocalRelayMessages
+            self.cacheSaveTask = nil
+            Task.detached(priority: .utility) {
+                await writer.write(payload, to: url)
+            }
         }
     }
 

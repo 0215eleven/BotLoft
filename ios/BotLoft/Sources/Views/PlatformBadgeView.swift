@@ -70,6 +70,42 @@ enum ArkTheme {
     static let prismTeal = Color(red: 0.12, green: 0.76, blue: 0.68)
 
     static let cardShadow = Color(red: 0.11, green: 0.10, blue: 0.09).opacity(0.05)
+
+    // MARK: - UIKit Dynamic Color Counterparts (for 120Hz UIKit chat & room cells)
+
+    static let uiSurface = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0.086, green: 0.094, blue: 0.125, alpha: 1)
+            : UIColor.white
+    }
+
+    static let uiSubtleFill = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(white: 1.0, alpha: 0.065)
+            : UIColor(red: 0.11, green: 0.10, blue: 0.09, alpha: 0.048)
+    }
+
+    static let uiHairline = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(white: 1.0, alpha: 0.10)
+            : UIColor(red: 0.11, green: 0.10, blue: 0.09, alpha: 0.085)
+    }
+
+    static let uiInk = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0.973, green: 0.969, blue: 0.957, alpha: 1)
+            : UIColor(red: 0.078, green: 0.082, blue: 0.102, alpha: 1)
+    }
+
+    static let uiOnInk = UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0.078, green: 0.082, blue: 0.102, alpha: 1)
+            : UIColor(red: 0.988, green: 0.984, blue: 0.976, alpha: 1)
+    }
+
+    static let uiAccent = UIColor(red: 0.231, green: 0.357, blue: 1.0, alpha: 1)
+    static let uiEmerald = UIColor(red: 0.063, green: 0.725, blue: 0.506, alpha: 1)
+    static let uiRose = UIColor(red: 0.937, green: 0.267, blue: 0.267, alpha: 1)
 }
 
 /// Shared, static page backdrop. Not layered behind each row or message.
@@ -119,9 +155,41 @@ enum ArkFont {
     static func mono(_ size: CGFloat) -> Font {
         .custom("JetBrainsMono-Medium", size: size)
     }
+
+    static func uiBold(_ size: CGFloat) -> UIFont {
+        UIFont(name: "PlusJakartaSans-Bold", size: size) ?? UIFont.systemFont(ofSize: size, weight: .bold)
+    }
+
+    static func uiSemibold(_ size: CGFloat) -> UIFont {
+        UIFont(name: "PlusJakartaSans-SemiBold", size: size) ?? UIFont.systemFont(ofSize: size, weight: .semibold)
+    }
+
+    static func uiMedium(_ size: CGFloat) -> UIFont {
+        UIFont(name: "PlusJakartaSans-Medium", size: size) ?? UIFont.systemFont(ofSize: size, weight: .medium)
+    }
+
+    static func uiRegular(_ size: CGFloat) -> UIFont {
+        UIFont(name: "PlusJakartaSans-Regular", size: size) ?? UIFont.systemFont(ofSize: size, weight: .regular)
+    }
+
+    static func uiMono(_ size: CGFloat) -> UIFont {
+        UIFont(name: "JetBrainsMono-Medium", size: size) ?? UIFont.monospacedSystemFont(ofSize: size, weight: .medium)
+    }
 }
 
 extension PlatformId {
+    var brandUIColor: UIColor {
+        switch self {
+        case .grok: return UIColor(red: 0.16, green: 0.18, blue: 0.24, alpha: 1)
+        case .metaMuse: return UIColor(red: 0.11, green: 0.45, blue: 0.96, alpha: 1)
+        case .dot: return UIColor(red: 0.05, green: 0.60, blue: 0.48, alpha: 1)
+        case .hark: return UIColor(red: 0.91, green: 0.40, blue: 0.16, alpha: 1)
+        case .hermes: return UIColor(red: 0.47, green: 0.31, blue: 0.94, alpha: 1)
+        case .antigravity: return UIColor(red: 0.25, green: 0.52, blue: 0.96, alpha: 1)
+        case .cue: return UIColor(red: 0.26, green: 0.62, blue: 0.98, alpha: 1)
+        case .orca: return UIColor(red: 0.13, green: 0.13, blue: 0.14, alpha: 1)
+        }
+    }
     var brandColor: Color {
         switch self {
         case .grok: return Color(red: 0.16, green: 0.18, blue: 0.24)
@@ -241,19 +309,7 @@ struct BotAvatarView: View {
     }
 
     static func decodeBase64Image(_ raw: String) -> UIImage? {
-        if !raw.hasPrefix("data:") && raw.count < 512 && (raw.contains("/") || raw.contains(".")) {
-            return nil
-        }
-        let base64Part: String
-        if let commaRange = raw.range(of: ",") {
-            base64Part = String(raw[commaRange.upperBound...])
-        } else {
-            base64Part = raw
-        }
-        guard let data = Data(base64Encoded: base64Part, options: .ignoreUnknownCharacters) else {
-            return nil
-        }
-        return UIImage(data: data)
+        RenderCache.shared.decodedImage(for: raw)
     }
 }
 

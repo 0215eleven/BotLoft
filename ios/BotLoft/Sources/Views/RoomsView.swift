@@ -434,59 +434,7 @@ struct RoomChatView: View {
                 .padding(.vertical, 2)
             }
 
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 12) {
-                        if room.messages.isEmpty {
-                            VStack(spacing: 8) {
-                                RoomAvatarCluster(members: room.members, size: 42)
-                                Text(room.title)
-                                    .font(ArkFont.semibold(15))
-                                Text(
-                                    room.mode == "manual"
-                                        ? String(localized: "Manual mode: @mention a member below to assign a task.")
-                                        : String(localized: "Send a brief to start the collaboration round.")
-                                )
-                                .font(ArkFont.regular(12))
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 28)
-                            }
-                            .padding(.top, 48)
-                        } else {
-                            ForEach(room.messages) { message in
-                                RoomMessageRow(message: message, members: room.members)
-                                    .id(message.id)
-                            }
-                        }
-
-                        if let live = room.liveReply, !live.text.isEmpty {
-                            RoomMessageRow(message: live, members: room.members)
-                                .id("live-reply")
-                        } else if room.running {
-                            HStack(spacing: 8) {
-                                ProgressView().controlSize(.small)
-                                Text(
-                                    room.speaker != nil
-                                        ? String.localizedStringWithFormat(String(localized: "%@ is thinking…"), room.speaker!)
-                                        : String(localized: "Coordinating…")
-                                )
-                                .font(ArkFont.medium(12))
-                                .foregroundStyle(.secondary)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 6)
-                            .id("room-typing")
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                }
-                .scrollDismissesKeyboard(.interactively)
-                .onChange(of: room.messages.count) { _, _ in scrollToBottom(proxy: proxy, room: room) }
-                .onChange(of: room.liveReply?.text) { _, _ in scrollToBottom(proxy: proxy, room: room) }
-                .onAppear { scrollToBottom(proxy: proxy, room: room) }
-            }
+            UIKitRoomCollectionView(room: room)
 
             if let sendError, !sendError.isEmpty {
                 HStack {
@@ -652,16 +600,6 @@ struct RoomChatView: View {
         }
         return String.localizedStringWithFormat(String(localized: "Offline · %lld members"), room.members.count)
     }
-
-    private func scrollToBottom(proxy: ScrollViewProxy, room: SyncedRoom) {
-        withAnimation(.easeOut(duration: 0.18)) {
-            if room.running {
-                proxy.scrollTo(room.liveReply != nil ? "live-reply" : "room-typing", anchor: .bottom)
-            } else if let lastId = room.messages.last?.id {
-                proxy.scrollTo(lastId, anchor: .bottom)
-            }
-        }
-    }
 }
 
 struct RoomAvatarCluster: View {
@@ -824,137 +762,6 @@ struct RoomTaskRow: View {
             }
             Spacer(minLength: 4)
         }
-    }
-}
-
-private struct RoomMessageRow: View {
-    let message: SyncedRoomMessage
-    let members: [SyncedRoomMember]
-
-    private var platform: PlatformId? {
-        guard let botId = message.authorBotId else { return nil }
-        return members.first { $0.botId == botId }?.platform
-    }
-
-    var body: some View {
-        if message.notice == true {
-            Text(message.text)
-                .font(ArkFont.regular(11))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5)
-                .background(ArkTheme.subtleFill, in: Capsule())
-                .frame(maxWidth: .infinity)
-        } else {
-            HStack(alignment: .top, spacing: 8) {
-                if message.isUser { Spacer(minLength: 44) }
-
-                if !message.isUser {
-                    if let authorId = message.authorBotId,
-                       let member = members.first(where: { $0.botId == authorId }) {
-                        RoomMemberAvatar(member: member, size: 28)
-                    } else {
-                        Image(systemName: "wrench.and.screwdriver.fill")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 28, height: 28)
-                            .background(ArkTheme.subtleFill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    }
-                }
-
-                VStack(alignment: message.isUser ? .trailing : .leading, spacing: 5) {
-                    if !message.isUser {
-                        HStack(spacing: 6) {
-                            Text(message.author)
-                                .font(ArkFont.semibold(11.5))
-                                .foregroundStyle(.secondary)
-                            if let platform {
-                                PlatformBadgePill(platform: platform)
-                            }
-                            if message.final == true {
-                                Text(String(localized: "Final"))
-                                    .font(ArkFont.semibold(9.5))
-                                    .foregroundStyle(ArkTheme.emerald)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(ArkTheme.emerald.opacity(0.12), in: Capsule())
-                            }
-                        }
-                    }
-
-                    if let media = message.media, !media.isEmpty {
-                        ForEach(Array(media.enumerated()), id: \.offset) { _, part in
-                            if let img = BotAvatarView.decodeBase64Image(part.path) {
-                                Image(uiImage: img)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(maxWidth: 220, maxHeight: 220)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            } else {
-                                Label(part.name ?? String(localized: "Attachment"), systemImage: "paperclip")
-                                    .font(ArkFont.regular(11))
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-
-                    if !message.text.isEmpty {
-                        let bubbleShape = UnevenRoundedRectangle(
-                            topLeadingRadius: 16,
-                            bottomLeadingRadius: message.isUser ? 16 : 5,
-                            bottomTrailingRadius: message.isUser ? 5 : 16,
-                            topTrailingRadius: 16,
-                            style: .continuous
-                        )
-                        markdownText(displayBody(message.text))
-                            .font(ArkFont.regular(13.5))
-                            .lineSpacing(3)
-                            .foregroundStyle(message.isUser ? ArkTheme.onInk : .primary)
-                            .textSelection(.enabled)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 9)
-                            .background(message.isUser ? ArkTheme.ink : ArkTheme.surface, in: bubbleShape)
-                            .overlay(
-                                bubbleShape.strokeBorder(
-                                    message.final == true ? ArkTheme.emerald.opacity(0.45) : (message.isUser ? .clear : ArkTheme.hairline),
-                                    lineWidth: 0.9
-                                )
-                            )
-                    }
-
-                    if let error = message.error, !error.isEmpty {
-                        Label(error, systemImage: "exclamationmark.circle.fill")
-                            .font(ArkFont.medium(11))
-                            .foregroundStyle(ArkTheme.rose)
-                    } else if message.isUser && message.delivery == "sending" {
-                        Text(String(localized: "Sending"))
-                            .font(ArkFont.mono(10))
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-
-                if !message.isUser { Spacer(minLength: 28) }
-            }
-        }
-    }
-
-    private func displayBody(_ raw: String) -> String {
-        raw.replacingOccurrences(
-            of: #"^\s*\[FINAL\]\s*"#,
-            with: "",
-            options: [.regularExpression, .caseInsensitive]
-        )
-    }
-
-    private func markdownText(_ raw: String) -> Text {
-        if let attr = try? AttributedString(
-            markdown: raw,
-            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        ) {
-            return Text(attr)
-        }
-        return Text(raw)
     }
 }
 

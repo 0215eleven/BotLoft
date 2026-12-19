@@ -168,66 +168,23 @@ struct ChatView: View {
                 .padding(.bottom, 6)
             }
 
-            // Messages canvas
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 12) {
-                        if messages.isEmpty {
-                            VStack(spacing: 8) {
-                                BotAvatarView(bot: bot, status: store.status(for: bot), size: 52)
-                                Text(bot.name)
-                                    .font(ArkFont.semibold(15))
-                                PlatformBadgePill(platform: bot.platformId)
-                            }
-                            .padding(.top, 72)
-                        } else {
-                            ForEach(messages) { message in
-                                MessageBubbleRow(
-                                    message: message,
-                                    platform: bot.platformId,
-                                    onOpenImage: { img in
-                                        previewImageItem = PreviewableImageItem(image: img)
-                                    },
-                                    onOpenVideo: { part in
-                                        if let url = materializeTempVideo(part) {
-                                            previewVideoItem = PreviewableVideoItem(url: url)
-                                        } else {
-                                            attachError = String(localized: "The video is still syncing. Try again in a moment.")
-                                        }
-                                    }
-                                )
-                                .id(message.id)
-                            }
-                        }
-
-                        if isTyping {
-                            HStack {
-                                TypingIndicatorBubble()
-                                Spacer(minLength: 60)
-                            }
-                            .id("typing-indicator")
-                        }
+            // Messages canvas (native 120Hz UIKit UICollectionView)
+            UIKitChatCollectionView(
+                bot: bot,
+                botStatus: store.status(for: bot),
+                messages: messages,
+                isTyping: isTyping,
+                onOpenImage: { img in
+                    previewImageItem = PreviewableImageItem(image: img)
+                },
+                onOpenVideo: { part in
+                    if let url = materializeTempVideo(part) {
+                        previewVideoItem = PreviewableVideoItem(url: url)
+                    } else {
+                        attachError = String(localized: "The video is still syncing. Try again in a moment.")
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
                 }
-                .scrollDismissesKeyboard(.interactively)
-                .onChange(of: messages.count) { _, _ in
-                    scrollToBottom(proxy: proxy, isTyping: isTyping)
-                }
-                .onChange(of: messages.last?.text) { _, _ in
-                    scrollToBottom(proxy: proxy, isTyping: isTyping)
-                }
-                .onChange(of: messages.last?.media?.count) { _, _ in
-                    scrollToBottom(proxy: proxy, isTyping: isTyping)
-                }
-                .onChange(of: isTyping) { _, newVal in
-                    if newVal { scrollToBottom(proxy: proxy, isTyping: true) }
-                }
-                .onAppear {
-                    scrollToBottom(proxy: proxy, isTyping: isTyping)
-                }
-            }
+            )
 
             if let attachError, !attachError.isEmpty {
                 HStack {
@@ -456,16 +413,6 @@ struct ChatView: View {
         }
         return String(localized: "Offline")
     }
-
-    private func scrollToBottom(proxy: ScrollViewProxy, isTyping: Bool) {
-        withAnimation(.easeOut(duration: 0.18)) {
-            if isTyping {
-                proxy.scrollTo("typing-indicator", anchor: .bottom)
-            } else if let lastId = messages.last?.id {
-                proxy.scrollTo(lastId, anchor: .bottom)
-            }
-        }
-    }
 }
 
 private struct PendingAttachmentChipView: View {
@@ -510,259 +457,6 @@ private struct PendingAttachmentChipView: View {
             }
             .buttonStyle(.plain)
             .padding(3)
-        }
-    }
-}
-
-private struct MessageBubbleRow: View {
-    let message: SyncedMessage
-    let platform: PlatformId
-    let onOpenImage: (UIImage) -> Void
-    let onOpenVideo: (SyncedMediaPart) -> Void
-
-    var body: some View {
-        HStack(alignment: .bottom) {
-            if message.isUser { Spacer(minLength: 48) }
-
-            VStack(alignment: message.isUser ? .trailing : .leading, spacing: 6) {
-                if let tools = message.tools, !tools.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(tools) { tool in
-                            ToolCallPill(tool: tool)
-                        }
-                    }
-                }
-
-                if let media = message.media, !media.isEmpty {
-                    ForEach(Array(media.enumerated()), id: \.offset) { _, part in
-                        let lowerPath = part.path.lowercased()
-                        let isVideoPart = part.kind == "video"
-                            || (part.mimeType?.hasPrefix("video/") == true)
-                            || lowerPath.hasPrefix("data:video/")
-                            || lowerPath.hasSuffix(".mp4")
-                            || lowerPath.hasSuffix(".mov")
-                            || lowerPath.hasSuffix(".webm")
-                        if part.kind == "image" || (!isVideoPart && lowerPath.hasPrefix("data:image/")) {
-                            if let img = BotAvatarView.decodeBase64Image(part.path) {
-                                Button {
-                                    onOpenImage(img)
-                                } label: {
-                                    Image(uiImage: img)
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(maxWidth: 232, maxHeight: 240)
-                                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                                .strokeBorder(ArkTheme.hairline, lineWidth: 0.8)
-                                        )
-                                }
-                                .buttonStyle(.plain)
-                            } else {
-                                let syncing = !part.path.hasPrefix("data:")
-                                MediaAttachmentPill(
-                                    title: part.name ?? (part.path as NSString).lastPathComponent,
-                                    subtitle: syncing ? String(localized: "Syncing image from workspace…") : String(localized: "Image Attachment"),
-                                    isSyncing: syncing,
-                                    isVideo: false,
-                                    isImage: true,
-                                    action: nil
-                                )
-                            }
-                        } else if isVideoPart {
-                            let ready = part.path.hasPrefix("data:video/")
-                            MediaAttachmentPill(
-                                title: part.name ?? (part.path as NSString).lastPathComponent,
-                                subtitle: ready ? String(localized: "Tap to Play Video") : String(localized: "Syncing video…"),
-                                isSyncing: !ready,
-                                isVideo: true,
-                                isImage: false,
-                                action: ready ? { onOpenVideo(part) } : nil
-                            )
-                        } else {
-                            MediaAttachmentPill(
-                                title: part.name ?? (part.path as NSString).lastPathComponent,
-                                subtitle: part.mimeType ?? String(localized: "File Attachment"),
-                                isSyncing: false,
-                                isVideo: false,
-                                isImage: false,
-                                action: nil
-                            )
-                        }
-                    }
-                }
-
-                if !message.text.isEmpty {
-                    let bubbleShape = UnevenRoundedRectangle(
-                        topLeadingRadius: 18,
-                        bottomLeadingRadius: message.isUser ? 18 : 6,
-                        bottomTrailingRadius: message.isUser ? 6 : 18,
-                        topTrailingRadius: 18,
-                        style: .continuous
-                    )
-                    markdownText(message.text)
-                        .font(ArkFont.regular(13.8))
-                        .lineSpacing(3.5)
-                        .foregroundStyle(message.isUser ? ArkTheme.onInk : .primary)
-                        .textSelection(.enabled)
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 10)
-                        .background(message.isUser ? ArkTheme.ink : ArkTheme.surface, in: bubbleShape)
-                        .overlay(
-                            bubbleShape.strokeBorder(message.isUser ? .clear : ArkTheme.hairline, lineWidth: 0.8)
-                        )
-                        .shadow(color: ArkTheme.cardShadow, radius: message.isUser ? 10 : 8, y: 3)
-                }
-
-                if let error = message.error, !error.isEmpty {
-                    Label(error, systemImage: "exclamationmark.circle.fill")
-                        .font(ArkFont.medium(11))
-                        .foregroundStyle(ArkTheme.rose)
-                } else if message.isUser && message.delivery == "sending" {
-                    Text(String(localized: "Sending"))
-                        .font(ArkFont.mono(10))
-                        .foregroundStyle(.tertiary)
-                }
-            }
-
-            if !message.isUser { Spacer(minLength: 36) }
-        }
-    }
-
-    private func markdownText(_ raw: String) -> Text {
-        if let attr = try? AttributedString(
-            markdown: raw,
-            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        ) {
-            return Text(attr)
-        }
-        return Text(raw)
-    }
-}
-
-private struct MediaAttachmentPill: View {
-    let title: String
-    let subtitle: String
-    let isSyncing: Bool
-    let isVideo: Bool
-    let isImage: Bool
-    let action: (() -> Void)?
-
-    var body: some View {
-        let content = HStack(spacing: 9) {
-            ZStack {
-                Circle()
-                    .fill(isVideo ? ArkTheme.ink : ArkTheme.subtleFill)
-                    .frame(width: 30, height: 30)
-                if isSyncing {
-                    ProgressView().controlSize(.mini)
-                } else if isVideo {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(ArkTheme.onInk)
-                } else if isImage {
-                    Image(systemName: "photo")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary)
-                } else {
-                    Image(systemName: "doc.fill")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            VStack(alignment: .leading, spacing: 1.5) {
-                Text(title.isEmpty ? String(localized: "Media Attachment") : title)
-                    .font(ArkFont.medium(12))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                Text(subtitle)
-                    .font(ArkFont.regular(10.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 8.5)
-        .frame(maxWidth: 240, alignment: .leading)
-        .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(ArkTheme.hairline, lineWidth: 0.8)
-        )
-
-        if let action {
-            Button(action: action) { content }.buttonStyle(.plain)
-        } else {
-            content
-        }
-    }
-}
-
-private struct ToolCallPill: View {
-    let tool: SyncedToolCall
-
-    var body: some View {
-        HStack(spacing: 5) {
-            statusIcon
-            Text(tool.name)
-                .font(ArkFont.mono(10.5))
-                .foregroundStyle(.primary)
-            if let summary = tool.summary, !summary.isEmpty {
-                Text(summary)
-                    .font(ArkFont.regular(11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4.5)
-        .background(ArkTheme.surface, in: Capsule())
-        .overlay(Capsule().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
-    }
-
-    @ViewBuilder
-    private var statusIcon: some View {
-        switch tool.status {
-        case "running":
-            ProgressView().controlSize(.mini)
-        case "completed":
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 11))
-                .foregroundStyle(ArkTheme.emerald)
-        case "errored", "failed":
-            Image(systemName: "xmark.circle.fill")
-                .font(.system(size: 11))
-                .foregroundStyle(ArkTheme.rose)
-        default:
-            Image(systemName: "terminal.fill")
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
-        }
-    }
-}
-
-private struct TypingIndicatorBubble: View {
-    @State private var phase = 0
-
-    var body: some View {
-        HStack(spacing: 4.5) {
-            ForEach(0..<3, id: \.self) { idx in
-                Circle()
-                    .fill(Color.secondary.opacity(phase == idx ? 0.85 : 0.25))
-                    .frame(width: 6, height: 6)
-            }
-        }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 10)
-        .background(ArkTheme.surface, in: Capsule())
-        .overlay(Capsule().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
-        .task {
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 340_000_000)
-                withAnimation(.easeInOut(duration: 0.22)) {
-                    phase = (phase + 1) % 3
-                }
-            }
         }
     }
 }
