@@ -74,6 +74,15 @@ struct RoomsView: View {
                                     roomRow(room, selected: room.id == selectedRoomId)
                                 }
                                 .buttonStyle(.plain)
+                                .contextMenu {
+                                    if room.isLocalRoom {
+                                        Button(role: .destructive) {
+                                            store.deleteLocalRoom(roomId: room.id)
+                                        } label: {
+                                            Label(String(localized: "Room.Local.Delete", defaultValue: "Delete Room"), systemImage: "trash")
+                                        }
+                                    }
+                                }
                             }
                         }
                         .padding(.horizontal, 8)
@@ -94,9 +103,9 @@ struct RoomsView: View {
                         .tracking(-0.4)
 
                     LivingPulseDot(
-                        color: store.connectionState.isBridgeConnected ? ArkTheme.emerald : .gray,
+                        color: store.canSendToRooms ? ArkTheme.emerald : .gray,
                         size: 6,
-                        animated: store.connectionState.isBridgeConnected
+                        animated: store.canSendToRooms
                     )
 
                     Spacer()
@@ -158,13 +167,13 @@ struct RoomsView: View {
                 Text(String(localized: "Rooms.Empty.Title", defaultValue: "No Rooms Yet"))
                     .font(ArkFont.bold(17))
 
-                Text(String(localized: "Rooms.Empty.Subtitle", defaultValue: "Rooms from your computer show up here."))
+                Text(String(localized: "Rooms.Empty.OnDeviceSubtitle", defaultValue: "Create a group chat with your signed-in AI agents right on this iPhone."))
                     .font(ArkFont.regular(13))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 28)
 
-                if !embedded, store.canCreateRooms {
+                if !embedded {
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         createRoomSession = CreateRoomSession()
@@ -178,29 +187,6 @@ struct RoomsView: View {
                         .padding(.horizontal, 18)
                         .frame(height: 40)
                         .background(ArkTheme.ink, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.top, 6)
-                }
-
-                if store.pairedDesktop == nil {
-                    Button(action: onOpenScanner) {
-                        HStack(spacing: 7) {
-                            Image(systemName: "qrcode.viewfinder")
-                            Text(String(localized: "Scan to Pair"))
-                        }
-                        .font(ArkFont.semibold(13))
-                        .foregroundStyle(embedded ? Color.primary : ArkTheme.onInk)
-                        .padding(.horizontal, 18)
-                        .frame(height: 40)
-                        .background {
-                            if embedded {
-                                Capsule().fill(ArkTheme.subtleFill)
-                                    .overlay(Capsule().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
-                            } else {
-                                Capsule().fill(ArkTheme.ink)
-                            }
-                        }
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 6)
@@ -366,16 +352,28 @@ struct RoomChatView: View {
         }
         .sheet(isPresented: $showInspector) {
             if let room {
-                RoomInspectorSheet(room: room) { member in
-                    showInspector = false
-                    draft = RoomMentionAutocomplete.insertingMention(member: member, into: draft)
-                }
+                RoomInspectorSheet(
+                    room: room,
+                    onMention: { member in
+                        showInspector = false
+                        draft = RoomMentionAutocomplete.insertingMention(member: member, into: draft)
+                    },
+                    onClearMessages: room.isLocalRoom ? {
+                        store.clearLocalRoomMessages(roomId: room.id)
+                        showInspector = false
+                    } : nil,
+                    onDeleteRoom: room.isLocalRoom ? {
+                        showInspector = false
+                        store.deleteLocalRoom(roomId: room.id)
+                        onBack()
+                    } : nil
+                )
             }
         }
     }
 
     private func roomCanvas(_ room: SyncedRoom) -> some View {
-        let canSend = store.canSendToRooms
+        let canSend = store.canSendToRoom(room)
 
         return UIKitRoomCollectionView(room: room)
             .overlay { ChatEdgeScrims(headerBottomY: chromeHeaderBottomY, composerTopY: chromeComposerTopY) }
@@ -539,7 +537,9 @@ struct RoomChatView: View {
                             .accessibilityLabel(String(localized: "Mention Member"))
 
                             TextField(
-                                canSend ? String(localized: "Message room · @ to mention…") : String(localized: "Offline · Read Only"),
+                                canSend
+                                    ? String(localized: "Message room · @ to mention…")
+                                    : String(localized: "Room.Local.SignInPrompt", defaultValue: "Sign in to room agents in Settings"),
                                 text: $draft,
                                 axis: .vertical
                             )
@@ -632,8 +632,14 @@ struct RoomChatView: View {
         if room.running, let turn = room.turn {
             return String.localizedStringWithFormat(String(localized: "Turn %lld/%lld · %lld members"), turn, room.turnLimit, room.members.count)
         }
-        if case .connected(let host, _) = store.connectionState {
-            return String.localizedStringWithFormat(String(localized: "%@ · %lld members"), host, room.members.count)
+        if room.isLocalRoom || store.canSendToRoom(room) {
+            if !room.isLocalRoom, case .connected(let host, _) = store.connectionState {
+                return String.localizedStringWithFormat(String(localized: "%@ · %lld members"), host, room.members.count)
+            }
+            return String.localizedStringWithFormat(
+                String(localized: "Room.Local.HeaderDirect", defaultValue: "Direct · %lld members"),
+                room.members.count
+            )
         }
         return String.localizedStringWithFormat(String(localized: "Offline · %lld members"), room.members.count)
     }
@@ -787,6 +793,8 @@ struct RoomTaskRow: View {
 private struct RoomInspectorSheet: View {
     let room: SyncedRoom
     let onMention: (SyncedRoomMember) -> Void
+    var onClearMessages: (() -> Void)? = nil
+    var onDeleteRoom: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -825,6 +833,25 @@ private struct RoomInspectorSheet: View {
                         ForEach(room.tasks) { task in
                             RoomTaskRow(task: task)
                                 .padding(.vertical, 2)
+                        }
+                    }
+                }
+
+                if onClearMessages != nil || onDeleteRoom != nil {
+                    Section {
+                        if let onClearMessages {
+                            Button {
+                                onClearMessages()
+                            } label: {
+                                Label(String(localized: "Room.Local.ClearMessages", defaultValue: "Clear Chat History"), systemImage: "eraser")
+                            }
+                        }
+                        if let onDeleteRoom {
+                            Button(role: .destructive) {
+                                onDeleteRoom()
+                            } label: {
+                                Label(String(localized: "Room.Local.Delete", defaultValue: "Delete Room"), systemImage: "trash")
+                            }
                         }
                     }
                 }
@@ -983,14 +1010,15 @@ struct CreateRoomSheet: View {
                                     .foregroundStyle(.secondary)
                             }
 
-                            if eligibleBots.isEmpty {
-                                Text(String(localized: "No connected room-eligible desktop bots found. Connect at least two bots in BotLoft Desktop (Orca bots are 1-1 only)."))
+                            if eligibleBots.count < CreateRoomRequest.minMembers {
+                                Text(String(localized: "Room.Local.NeedTwoDirectAgents", defaultValue: "Sign in to at least two native direct agents (Gemini, Dot, Muse, or Hark) to create an on-device room."))
                                     .font(ArkFont.regular(12.5))
                                     .foregroundStyle(.secondary)
                                     .padding(14)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            } else {
+                            }
+                            if !eligibleBots.isEmpty {
                                 ForEach(eligibleBots) { bot in
                                     let orderIndex = selectedIds.firstIndex(of: bot.id)
                                     let checked = orderIndex != nil

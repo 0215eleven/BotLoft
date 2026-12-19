@@ -364,3 +364,24 @@
 "Muse.Direct.ExpiredBannerTitle" = "Meta Muse 直连登录已过期";
 "Muse.Direct.ExpiredBannerSubtitle" = "请重新登录以继续在手机上直连对话。";
 "Muse.Direct.SessionsSection" = "Muse 会话历史";
+
+/* Mobile-First Standalone & On-Device Rooms */
+"Platform.Tag.NativeDirect" = "原生直连";
+"Platform.Tag.WebSession" = "网页会话";
+"Platform.Tag.SignedIn" = "已登录";
+"Status.OnDevice" = "本机直连";
+"Status.DirectCount" = "直连 · %lld";
+"AddAgent.Sheet.Title" = "添加 AI 助手";
+"AddAgent.Sheet.Subtitle" = "标记「原生直连」的平台可直接在手机上原生聊天，其余平台打开独立网页会话。";
+"Settings.DirectAgents.Section" = "本机直连账号";
+"Settings.DesktopBridge.Title" = "桌面端桥接（可选）";
+"Settings.DesktopBridge.Subtitle" = "手机端可独立运行；仅在需要配对电脑端时展开。";
+"Rooms.Empty.OnDeviceSubtitle" = "直接在手机上拉起已登录的多个 AI 助手，组建本机协作群聊。";
+"Room.Local.NeedTwoDirectAgents" = "请先登录至少两个原生直连助手（Gemini、Dot、Muse 或 Hark），即可创建本机群聊。";
+"Room.Local.HeaderDirect" = "本机直连 · %lld 位成员";
+"Room.Local.SignInPrompt" = "请先在设置中登录群成员账号";
+"Room.Local.Delete" = "删除群聊";
+"Room.Local.ClearMessages" = "清空聊天记录";
+"Room.Local.UnsupportedPlatform" = "%@ 暂不支持手机端原生直连群聊。";
+"Room.Local.NotSignedIn" = "请先在设置中登录 %@ 才能在群聊中调用。";
+"Room.Local.EmptyReply" = "%@ 返回了空内容。";

@@ -21,33 +21,11 @@ struct AddBotPickerSheet: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        Button {
-                            dismiss()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                                onOpenScanner()
-                            }
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "qrcode.viewfinder")
-                                    .font(.system(size: 14, weight: .semibold))
-                                Text(String(localized: "Pair Desktop for Native Chat"))
-                                    .font(ArkFont.semibold(13.5))
-                            }
-                            .foregroundStyle(ArkTheme.onInk)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 46)
-                            .background(ArkTheme.ink, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        Text(String(localized: "Scan the desktop QR code to use supported bots in BotLoft’s native chat."))
-                            .font(ArkFont.regular(12.5))
-                            .foregroundStyle(.secondary)
-
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(String(localized: "Add Standalone Agent"))
+                            Text(String(localized: "AddAgent.Sheet.Title", defaultValue: "Add AI Agent"))
                                 .font(ArkFont.bold(20))
                                 .tracking(-0.4)
-                            Text(String(localized: "Opens an isolated web session on this device without needing the desktop app."))
+                            Text(String(localized: "AddAgent.Sheet.Subtitle", defaultValue: "Native Direct connects straight from this iPhone. Other platforms open an isolated in-app session."))
                                 .font(ArkFont.regular(12.5))
                                 .foregroundStyle(.secondary)
                         }
@@ -55,7 +33,10 @@ struct AddBotPickerSheet: View {
 
                         LazyVGrid(columns: columns, spacing: 10) {
                             ForEach(PlatformId.pickerOrder) { platform in
-                                PlatformPickerCard(platform: platform) {
+                                PlatformPickerCard(
+                                    platform: platform,
+                                    isSignedIn: store.isNativeDirectSignedIn(for: platform)
+                                ) {
                                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                     dismiss()
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
@@ -83,6 +64,7 @@ struct AddBotPickerSheet: View {
 /// Reusable tactile 2-column card used both right at launch AND inside AddBotPickerSheet.
 struct PlatformPickerCard: View {
     let platform: PlatformId
+    var isSignedIn: Bool = false
     let onTap: () -> Void
 
     var body: some View {
@@ -93,12 +75,21 @@ struct PlatformPickerCard: View {
 
                     Spacer(minLength: 4)
 
-                    Text(platform.standaloneTag)
-                        .font(ArkFont.medium(9.5))
-                        .foregroundStyle(platform.brandColor)
-                        .padding(.horizontal, 6.5)
-                        .padding(.vertical, 2.5)
-                        .background(platform.brandColor.opacity(0.10), in: Capsule())
+                    if isSignedIn {
+                        Text(String(localized: "Platform.Tag.SignedIn", defaultValue: "Signed In"))
+                            .font(ArkFont.medium(9.5))
+                            .foregroundStyle(ArkTheme.emerald)
+                            .padding(.horizontal, 6.5)
+                            .padding(.vertical, 2.5)
+                            .background(ArkTheme.emerald.opacity(0.12), in: Capsule())
+                    } else {
+                        Text(platform.standaloneTag)
+                            .font(ArkFont.medium(9.5))
+                            .foregroundStyle(platform.brandColor)
+                            .padding(.horizontal, 6.5)
+                            .padding(.vertical, 2.5)
+                            .background(platform.brandColor.opacity(0.10), in: Capsule())
+                    }
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -212,19 +203,6 @@ struct AddStandaloneWebBotSheet: View {
                             .frame(height: 48)
                             .background(ArkTheme.ink, in: Capsule())
                             .shadow(color: .black.opacity(0.14), radius: 12, y: 5)
-                        }
-                        .buttonStyle(.plain)
-
-                        Button {
-                            dismiss()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                                onSwitchToQR()
-                            }
-                        } label: {
-                            Text(String(localized: "Already using the desktop app? Scan to sync"))
-                                .font(ArkFont.medium(12.5))
-                                .foregroundStyle(.secondary)
-                                .padding(.vertical, 6)
                         }
                         .buttonStyle(.plain)
                     }

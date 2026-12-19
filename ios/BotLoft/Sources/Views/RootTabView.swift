@@ -127,6 +127,14 @@ struct RootTabView: View {
                     },
                     onSwitchToQR: { present(.qrScanner) }
                 )
+            case .directLogin(let platform):
+                DirectLoginSheetRouter(store: store, platform: platform) {
+                    activeSheet = nil
+                    if let readyBot = store.ensureLocalNativeBot(for: platform) {
+                        drawerSegment = .chats
+                        openChat(readyBot.id)
+                    }
+                }
             }
         }
         .onChange(of: activeSheet) { old, new in
@@ -274,7 +282,7 @@ struct RootTabView: View {
                     .font(ArkFont.bold(20))
                     .tracking(-0.4)
                 Spacer(minLength: 6)
-                ConnectionStatusChip(store: store, onPair: { present(.qrScanner) })
+                ConnectionStatusChip(store: store, onOpenSettings: { present(.settings) })
             }
 
             DrawerSegmentedControl(selection: $drawerSegment)
@@ -310,8 +318,10 @@ struct RootTabView: View {
             // interactive `.glassEffect` swallowed the tap (the button's hit area collapsed to the
             // bare SF Symbol and the action never fired), so these two never opened anything.
             HStack(spacing: 8) {
-                drawerCircleButton(tab: .approvals, badge: store.pendingApprovals.count) {
-                    present(.approvals)
+                if store.pairedDesktop != nil || !store.pendingApprovals.isEmpty {
+                    drawerCircleButton(tab: .approvals, badge: store.pendingApprovals.count) {
+                        present(.approvals)
+                    }
                 }
                 drawerCircleButton(tab: .sync, badge: 0) {
                     present(.settings)
@@ -376,6 +386,15 @@ struct RootTabView: View {
 
     private func handlePickPlatform(_ platform: PlatformId) {
         if platform == .orca || platform == .hermes { return }
+        if platform.supportsNativeMobileDirect {
+            if let existing = store.ensureLocalNativeBot(for: platform) {
+                drawerSegment = .chats
+                openChat(existing.id)
+            } else {
+                present(.directLogin(platform))
+            }
+            return
+        }
         present(.addWebBot(platform))
     }
 
@@ -464,6 +483,7 @@ private enum RootSheet: Identifiable, Equatable {
     case approvals
     case settings
     case addWebBot(PlatformId)
+    case directLogin(PlatformId)
 
     var id: String {
         switch self {
@@ -472,6 +492,28 @@ private enum RootSheet: Identifiable, Equatable {
         case .approvals: return "approvals"
         case .settings: return "settings"
         case .addWebBot(let platform): return "web-\(platform.rawValue)"
+        case .directLogin(let platform): return "direct-\(platform.rawValue)"
+        }
+    }
+}
+
+private struct DirectLoginSheetRouter: View {
+    @Bindable var store: BotLoftStore
+    let platform: PlatformId
+    let onDismiss: () -> Void
+
+    var body: some View {
+        switch platform {
+        case .hark:
+            HarkDirectLoginSheet(store: store, onDismiss: onDismiss)
+        case .geminiWeb:
+            GeminiWebDirectLoginSheet(store: store, onDismiss: onDismiss)
+        case .dot:
+            DotDirectLoginSheet(store: store, onDismiss: onDismiss)
+        case .metaMuse:
+            MuseDirectLoginSheet(store: store, onDismiss: onDismiss)
+        default:
+            EmptyView()
         }
     }
 }
@@ -527,37 +569,53 @@ private struct DrawerSegmentedControl: View {
     }
 }
 
-/// Paired-computer status chip (like Link Harness's device picker): tap to reconnect or pair.
+/// On-device direct status chip (falls back to desktop status only if a desktop is paired).
 struct ConnectionStatusChip: View {
     @Bindable var store: BotLoftStore
-    let onPair: () -> Void
+    let onOpenSettings: () -> Void
 
     var body: some View {
         let dotColor: Color = {
-            switch store.connectionState {
-            case .connected: return ArkTheme.emerald
-            case .connecting: return ArkTheme.amber
-            case .offline, .unpaired: return store.hasStandaloneBots ? ArkTheme.emerald : .gray
+            if store.pairedDesktop != nil {
+                switch store.connectionState {
+                case .connected: return ArkTheme.emerald
+                case .connecting: return ArkTheme.amber
+                case .offline, .unpaired: return store.hasStandaloneBots ? ArkTheme.emerald : .gray
+                }
             }
+            return store.signedInDirectCount > 0 || store.hasStandaloneBots ? ArkTheme.emerald : ArkTheme.accent
         }()
         let label: String = {
-            switch store.connectionState {
-            case .connected(let host, _): return host
-            case .connecting: return String(localized: "Connecting")
-            case .offline(let host): return store.hasStandaloneBots ? String(localized: "Standalone") : String.localizedStringWithFormat(String(localized: "%@ · Offline"), host)
-            case .unpaired: return store.hasStandaloneBots ? String(localized: "Standalone") : String(localized: "Not Paired")
+            if store.pairedDesktop != nil {
+                switch store.connectionState {
+                case .connected(let host, _): return host
+                case .connecting: return String(localized: "Connecting")
+                case .offline(let host):
+                    return store.hasStandaloneBots
+                        ? String(localized: "Status.OnDevice", defaultValue: "On-Device")
+                        : String.localizedStringWithFormat(String(localized: "%@ · Offline"), host)
+                case .unpaired:
+                    return String(localized: "Status.OnDevice", defaultValue: "On-Device")
+                }
             }
+            if store.signedInDirectCount > 0 {
+                return String.localizedStringWithFormat(
+                    String(localized: "Status.DirectCount", defaultValue: "Direct · %lld"),
+                    store.signedInDirectCount
+                )
+            }
+            return String(localized: "Status.OnDevice", defaultValue: "On-Device")
         }()
 
         return Button {
             if store.pairedDesktop != nil, !store.connectionState.isBridgeConnected {
                 Task { await store.reconnectDesktop() }
-            } else if store.pairedDesktop == nil {
-                onPair()
+            } else {
+                onOpenSettings()
             }
         } label: {
             HStack(spacing: 4) {
-                LivingPulseDot(color: dotColor, size: 6, animated: store.connectionState.isBridgeConnected)
+                LivingPulseDot(color: dotColor, size: 6, animated: store.signedInDirectCount > 0 || store.connectionState.isBridgeConnected)
                 Text(label)
                     .font(ArkFont.medium(11))
                     .foregroundStyle(.secondary)

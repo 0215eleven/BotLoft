@@ -59,6 +59,8 @@
 		F1A2B3C4D5E6071829308007 /* MuseDirectClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E6071829308008 /* MuseDirectClient.swift */; };
 		F1A2B3C4D5E6071829308009 /* MuseDirectLoginSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E607182930800A /* MuseDirectLoginSheet.swift */; };
 		F1A2B3C4D5E607182930800B /* MuseDirectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E607182930800C /* MuseDirectTests.swift */; };
+		A2B3C4D5E6F7081920319001 /* LocalRoomOrchestrator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3C4D5E6F7081920319002 /* LocalRoomOrchestrator.swift */; };
+		A2B3C4D5E6F7081920319003 /* LocalRoomOrchestratorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3C4D5E6F7081920319004 /* LocalRoomOrchestratorTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -129,6 +131,8 @@
 		F1A2B3C4D5E6071829308008 /* MuseDirectClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuseDirectClient.swift; sourceTree = "<group>"; };
 		F1A2B3C4D5E607182930800A /* MuseDirectLoginSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuseDirectLoginSheet.swift; sourceTree = "<group>"; };
 		F1A2B3C4D5E607182930800C /* MuseDirectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuseDirectTests.swift; sourceTree = "<group>"; };
+		A2B3C4D5E6F7081920319002 /* LocalRoomOrchestrator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalRoomOrchestrator.swift; sourceTree = "<group>"; };
+		A2B3C4D5E6F7081920319004 /* LocalRoomOrchestratorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalRoomOrchestratorTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -147,6 +151,7 @@
 				C9D1E2F3A4B5061728395006 /* HarkDirectClient.swift */,
 				C9D1E2F3A4B5061728395004 /* HarkSyncEngine.swift */,
 				6DAD3586F316948194631689 /* KeychainStore.swift */,
+				A2B3C4D5E6F7081920319002 /* LocalRoomOrchestrator.swift */,
 				F1A2B3C4D5E6071829308002 /* MuseDirectAuth.swift */,
 				F1A2B3C4D5E6071829308008 /* MuseDirectClient.swift */,
 				F1A2B3C4D5E6071829308004 /* MuseDirectNoise.swift */,
@@ -245,6 +250,7 @@
 				D1E2F3A4B5C607182930600A /* GeminiWebDirectTests.swift */,
 				E1F2A3B4C5D607182930700A /* DotDirectTests.swift */,
 				F1A2B3C4D5E607182930800C /* MuseDirectTests.swift */,
+				A2B3C4D5E6F7081920319004 /* LocalRoomOrchestratorTests.swift */,
 			);
 			path = BotLoftTests;
 			sourceTree = "<group>";
@@ -390,6 +396,7 @@
 				F1A2B3C4D5E6071829308005 /* MuseDirectProtocol.swift in Sources */,
 				F1A2B3C4D5E6071829308007 /* MuseDirectClient.swift in Sources */,
 				F1A2B3C4D5E6071829308009 /* MuseDirectLoginSheet.swift in Sources */,
+				A2B3C4D5E6F7081920319001 /* LocalRoomOrchestrator.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -402,6 +409,7 @@
 				D1E2F3A4B5C6071829306009 /* GeminiWebDirectTests.swift in Sources */,
 				E1F2A3B4C5D6071829307009 /* DotDirectTests.swift in Sources */,
 				F1A2B3C4D5E607182930800B /* MuseDirectTests.swift in Sources */,
+				A2B3C4D5E6F7081920319003 /* LocalRoomOrchestratorTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

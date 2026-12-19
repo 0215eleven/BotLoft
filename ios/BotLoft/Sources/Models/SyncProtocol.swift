@@ -96,12 +96,15 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 
     public var standaloneTag: String {
-        String(localized: "Standalone Sign-In")
+        if supportsNativeMobileDirect {
+            return String(localized: "Platform.Tag.NativeDirect", defaultValue: "Native Direct")
+        }
+        return String(localized: "Platform.Tag.WebSession", defaultValue: "Web Session")
     }
 
-    /// Standalone add-bot picker order (personal web agents only).
+    /// Platform picker order: on-device native direct agents first, followed by isolated web agents.
     public static let pickerOrder: [PlatformId] = [
-        .geminiWeb, .antigravity, .metaMuse, .grok, .dot, .hark, .cue
+        .geminiWeb, .dot, .metaMuse, .hark, .grok, .antigravity, .cue
     ]
 }
 
@@ -370,8 +373,8 @@ public struct SyncedRoomMember: Codable, Identifiable, Equatable, Sendable {
     /// Raw platform wire ID kept as String so unknown platforms never break snapshot decoding.
     public let platformId: String?
     public let role: String
-    public let state: String
-    public let detail: String?
+    public var state: String
+    public var detail: String?
 
     public var id: String { botId }
     public var platform: PlatformId? { platformId.flatMap(PlatformId.init(rawValue:)) }
@@ -489,23 +492,28 @@ public struct SyncedRoomTaskCounts: Codable, Equatable, Sendable {
 
 public struct SyncedRoom: Codable, Identifiable, Equatable, Sendable {
     public let id: String
-    public let title: String
-    public let pinned: Bool?
-    public let mode: String
+    public var title: String
+    public var pinned: Bool?
+    public var mode: String
     public let coordinatorId: String?
-    public let goal: String
-    public let isFinal: Bool
-    public let running: Bool
-    public let speaker: String?
-    public let turn: Int?
-    public let turnLimit: Int
-    public let error: String?
+    public var goal: String
+    public var isFinal: Bool
+    public var running: Bool
+    public var speaker: String?
+    public var turn: Int?
+    public var turnLimit: Int
+    public var error: String?
     public let taskCounts: SyncedRoomTaskCounts
-    public let members: [SyncedRoomMember]
+    public var members: [SyncedRoomMember]
     public let tasks: [SyncedRoomTask]
     public var messages: [SyncedRoomMessage]
-    public let liveReply: SyncedRoomMessage?
-    public let updatedAtMs: Double
+    public var liveReply: SyncedRoomMessage?
+    public var updatedAtMs: Double
+
+    /// True when this collaboration room is orchestrated locally on this iPhone (no desktop bridge).
+    public var isLocalRoom: Bool {
+        id.hasPrefix("room_ios_")
+    }
 
     public init(
         id: String,

@@ -135,6 +135,9 @@ public final class BotLoftStore {
     private var dotDirectActiveDotIdByBotId: [String: String] = [:]
     private var museDirectTasks: [String: Task<Void, Never>] = [:]
     private var museDirectGeneration: [String: UInt64] = [:]
+    private var localRoomTasks: [String: Task<Void, Never>] = [:]
+    private var localRoomGeneration: [String: UInt64] = [:]
+    private var localRoomSessionMap: [String: [String: String]] = [:]
 
     private static var cacheUrl: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -157,6 +160,10 @@ public final class BotLoftStore {
         self.preferDirectMuse = UserDefaults.standard.bool(forKey: MuseDirectAuth.preferDirectDefaultsKey)
         let savedHidden = UserDefaults.standard.stringArray(forKey: Self.hiddenBotIdsDefaultsKey) ?? []
         self.hiddenBotIds = Set(savedHidden)
+        if let rawData = UserDefaults.standard.data(forKey: LocalRoomOrchestrator.sessionMapDefaultsKey),
+           let decoded = try? JSONDecoder().decode([String: [String: String]].self, from: rawData) {
+            self.localRoomSessionMap = decoded
+        }
         loadCacheFromDisk()
         if let desktop = pairedDesktop {
             connectionState = .offline(hostName: desktop.hostName)
@@ -267,6 +274,48 @@ public final class BotLoftStore {
     public func isMuseDirectActive(for bot: SyncedBot) -> Bool {
         guard bot.platformId == .metaMuse, !bot.isStandaloneWeb else { return false }
         return preferDirectMuse || !connectionState.isBridgeConnected
+    }
+
+    public func isNativeDirectSignedIn(for platform: PlatformId) -> Bool {
+        switch platform {
+        case .hark: return isHarkDirectSignedIn
+        case .geminiWeb: return isGeminiWebDirectSignedIn
+        case .dot: return isDotDirectSignedIn
+        case .metaMuse: return isMuseDirectSignedIn
+        default: return false
+        }
+    }
+
+    public func isNativeDirectReady(for bot: SyncedBot) -> Bool {
+        !bot.isStandaloneWeb && isNativeDirectSignedIn(for: bot.platformId)
+    }
+
+    public var signedInDirectCount: Int {
+        var count = 0
+        if isGeminiWebDirectSignedIn { count += 1 }
+        if isDotDirectSignedIn { count += 1 }
+        if isMuseDirectSignedIn { count += 1 }
+        if isHarkDirectSignedIn { count += 1 }
+        return count
+    }
+
+    /// Returns the existing native direct bot for `platform`, creating it if the user is already
+    /// signed in on this device. Returns `nil` when the user has not signed in yet.
+    public func ensureLocalNativeBot(for platform: PlatformId) -> SyncedBot? {
+        guard isNativeDirectSignedIn(for: platform) else { return nil }
+        switch platform {
+        case .geminiWeb:
+            if let creds = geminiWebDirectCredentials { ensureNativeGeminiWebBotIfNeeded(credentials: creds) }
+        case .dot:
+            if let creds = dotDirectCredentials { ensureNativeDotBotIfNeeded(credentials: creds) }
+        case .metaMuse:
+            if let creds = museDirectCredentials { ensureNativeMuseBotIfNeeded(credentials: creds) }
+        case .hark:
+            if let creds = harkDirectCredentials { ensureNativeHarkBotIfNeeded(credentials: creds) }
+        default:
+            return nil
+        }
+        return snapshot.bots.first { $0.platformId == platform && !$0.isStandaloneWeb }
     }
 
     public func status(for bot: SyncedBot) -> ConnectionStatus {
@@ -457,6 +506,11 @@ public final class BotLoftStore {
         signOutGeminiWebDirect()
         signOutDotDirect()
         signOutMuseDirect()
+        for (_, task) in localRoomTasks { task.cancel() }
+        localRoomTasks.removeAll()
+        localRoomGeneration.removeAll()
+        localRoomSessionMap.removeAll()
+        UserDefaults.standard.removeObject(forKey: LocalRoomOrchestrator.sessionMapDefaultsKey)
         KeychainStore.clearLegacyDirectHermesCredentials()
         cacheSaveTask?.cancel()
         cacheSaveTask = nil
@@ -2597,23 +2651,52 @@ public final class BotLoftStore {
     }
 
     public var canSendToRooms: Bool {
-        connectionState.isBridgeConnected
+        signedInDirectCount > 0 || connectionState.isBridgeConnected
     }
 
-    public var canCreateRooms: Bool {
-        connectionState.isBridgeConnected &&
-        desktopCapabilities.contains(DesktopBridgeClient.roomCreateCapability)
-    }
-
-    /// Synced desktop bots eligible for new collaboration rooms: excludes Orca
-    /// (1-1 only on desktop), phone-local standalone bots, and offline bots.
-    public var eligibleRoomBots: [SyncedBot] {
-        snapshot.bots.filter { bot in
-            bot.platformId.supportsCollabRooms &&
-            !bot.isStandaloneWeb &&
-            !bot.id.hasPrefix("bot_ios_") &&
-            status(for: bot).isLive
+    public func canSendToRoom(_ room: SyncedRoom) -> Bool {
+        if room.isLocalRoom {
+            return room.members.contains { member in
+                guard let platform = member.platform else { return false }
+                return isNativeDirectSignedIn(for: platform)
+            }
         }
+        if connectionState.isBridgeConnected {
+            return true
+        }
+        return room.members.contains { member in
+            guard let platform = member.platform else { return false }
+            return isNativeDirectSignedIn(for: platform)
+        }
+    }
+
+    /// Users can always create on-device rooms with signed-in direct agents, or desktop rooms if paired.
+    public var canCreateRooms: Bool {
+        true
+    }
+
+    /// Agents eligible for Collaboration Rooms: signed-in on-device native direct bots first,
+    /// plus any connected desktop bots when a desktop bridge is active.
+    public var eligibleRoomBots: [SyncedBot] {
+        var result: [SyncedBot] = []
+        var seen = Set<String>()
+        for bot in snapshot.bots where !bot.isStandaloneWeb && isNativeDirectReady(for: bot) {
+            if seen.insert(bot.id).inserted {
+                result.append(bot)
+            }
+        }
+        if connectionState.isBridgeConnected {
+            for bot in snapshot.bots where
+                bot.platformId.supportsCollabRooms &&
+                !bot.isStandaloneWeb &&
+                !bot.id.hasPrefix("bot_ios_") &&
+                status(for: bot).isLive {
+                if seen.insert(bot.id).inserted {
+                    result.append(bot)
+                }
+            }
+        }
+        return result
     }
 
     public static func validateRoomCreation(
@@ -2675,7 +2758,67 @@ public final class BotLoftStore {
         ) {
             throw DesktopBridgeError.serverError(validationError)
         }
-        guard canCreateRooms, let desktop = pairedDesktop else {
+
+        let selectedBots = memberIds.compactMap { id in snapshot.bots.first(where: { $0.id == id }) }
+        let allDirectReady = selectedBots.count == memberIds.count && selectedBots.allSatisfy { isNativeDirectReady(for: $0) }
+        let useDesktopBridge = !allDirectReady
+            && connectionState.isBridgeConnected
+            && desktopCapabilities.contains(DesktopBridgeClient.roomCreateCapability)
+            && pairedDesktop != nil
+
+        if !useDesktopBridge {
+            guard allDirectReady else {
+                throw DesktopBridgeError.serverError(
+                    String(
+                        localized: "Room.Local.NeedTwoDirectAgents",
+                        defaultValue: "Sign in to at least two native direct agents (Gemini, Dot, Muse, or Hark) to create an on-device room."
+                    )
+                )
+            }
+            let members = selectedBots.map { bot in
+                SyncedRoomMember(
+                    botId: bot.id,
+                    name: BotDisplayName.dedupe(bot.name),
+                    platformId: bot.platformId.rawValue,
+                    role: "member",
+                    state: "idle",
+                    detail: nil
+                )
+            }
+            let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolvedTitle = trimmedTitle.isEmpty
+                ? members.map(\.name).joined(separator: " · ")
+                : trimmedTitle
+            let roomId = LocalRoomOrchestrator.makeLocalRoomId()
+            let now = Date().timeIntervalSince1970 * 1000
+            let room = SyncedRoom(
+                id: roomId,
+                title: resolvedTitle,
+                pinned: false,
+                mode: mode.rawValue,
+                coordinatorId: nil,
+                goal: goal.trimmingCharacters(in: .whitespacesAndNewlines),
+                isFinal: false,
+                running: false,
+                speaker: nil,
+                turn: nil,
+                turnLimit: turnLimit,
+                error: nil,
+                taskCounts: SyncedRoomTaskCounts(),
+                members: members,
+                tasks: [],
+                messages: [],
+                liveReply: nil,
+                updatedAtMs: now
+            )
+            var rooms = snapshot.rooms ?? []
+            rooms.insert(room, at: 0)
+            snapshot.rooms = rooms
+            saveCacheToDisk()
+            return roomId
+        }
+
+        guard let desktop = pairedDesktop else {
             throw DesktopBridgeError.serverError(
                 String(localized: "This desktop does not support creating rooms yet. Update BotLoft Desktop and reconnect.")
             )
@@ -2704,9 +2847,39 @@ public final class BotLoftStore {
         return roomId
     }
 
+    public func deleteLocalRoom(roomId: String) {
+        stopRoom(roomId: roomId)
+        snapshot.rooms?.removeAll { $0.id == roomId }
+        localRoomSessionMap.removeValue(forKey: roomId)
+        persistLocalRoomSessionMap()
+        saveCacheToDisk()
+    }
+
+    public func clearLocalRoomMessages(roomId: String) {
+        stopRoom(roomId: roomId)
+        mutateRoom(roomId: roomId) { room in
+            room.messages = []
+            room.liveReply = nil
+            room.error = nil
+            room.turn = nil
+            room.updatedAtMs = Date().timeIntervalSince1970 * 1000
+        }
+        localRoomSessionMap.removeValue(forKey: roomId)
+        persistLocalRoomSessionMap()
+        saveCacheToDisk()
+    }
+
     public func sendRoomMessage(roomId: String, text: String) async {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+
+        guard let targetRoom = snapshot.collaborationRooms.first(where: { $0.id == roomId }) else { return }
+        let shouldRunLocally = targetRoom.isLocalRoom || !connectionState.isBridgeConnected
+        if shouldRunLocally {
+            await sendLocalRoomMessage(roomId: roomId, text: trimmed)
+            return
+        }
+
         guard let desktop = pairedDesktop, connectionState.isBridgeConnected else {
             lastError = String(localized: "Connect to the desktop app to message collaboration rooms.")
             return
@@ -2740,8 +2913,383 @@ public final class BotLoftStore {
     }
 
     public func stopRoom(roomId: String) {
-        guard let desktop = pairedDesktop, connectionState.isBridgeConnected else { return }
-        Task { await bridge.stopRoom(desktop: desktop, roomId: roomId) }
+        bumpLocalRoomGeneration(for: roomId)
+        if let task = localRoomTasks.removeValue(forKey: roomId) {
+            task.cancel()
+        }
+        mutateRoom(roomId: roomId) { room in
+            room.running = false
+            room.speaker = nil
+            room.liveReply = nil
+            room.messages.removeAll {
+                $0.delivery == "sending" && $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            for idx in room.messages.indices where room.messages[idx].delivery == "sending" {
+                room.messages[idx].delivery = "sent"
+            }
+            for idx in room.members.indices {
+                if room.members[idx].state == "working" || room.members[idx].state == "waiting" {
+                    room.members[idx].state = "idle"
+                    room.members[idx].detail = nil
+                }
+            }
+        }
+        scheduleCacheSave()
+        if let room = snapshot.collaborationRooms.first(where: { $0.id == roomId }),
+           !room.isLocalRoom,
+           let desktop = pairedDesktop,
+           connectionState.isBridgeConnected {
+            Task { await bridge.stopRoom(desktop: desktop, roomId: roomId) }
+        }
+    }
+
+    @discardableResult
+    private func bumpLocalRoomGeneration(for roomId: String) -> UInt64 {
+        let next = (localRoomGeneration[roomId] ?? 0) &+ 1
+        localRoomGeneration[roomId] = next
+        return next
+    }
+
+    private func persistLocalRoomSessionMap() {
+        if let data = try? JSONEncoder().encode(localRoomSessionMap) {
+            UserDefaults.standard.set(data, forKey: LocalRoomOrchestrator.sessionMapDefaultsKey)
+        }
+    }
+
+    private func buildLocalRoomDirectContext() -> LocalRoomDirectContext {
+        let primaryDotProfile = dotProfiles.first(where: \.isPrimary) ?? dotProfiles.first
+        return LocalRoomDirectContext(
+            geminiCredentials: geminiWebDirectCredentials,
+            geminiModel: selectedGeminiWebModel,
+            dotCredentials: dotDirectCredentials,
+            dotModelId: selectedDotModelId,
+            dotProfile: primaryDotProfile,
+            museCredentials: museDirectCredentials,
+            harkCredentials: harkDirectCredentials
+        )
+    }
+
+    private func mutateRoom(roomId: String, _ mutate: (inout SyncedRoom) -> Void) {
+        guard var currentRooms = snapshot.rooms,
+              let idx = currentRooms.firstIndex(where: { $0.id == roomId }) else { return }
+        var room = currentRooms[idx]
+        mutate(&room)
+        currentRooms[idx] = room
+        snapshot.rooms = currentRooms
+    }
+
+    private func setRoomMemberState(roomId: String, botId: String, state: String, detail: String? = nil) {
+        mutateRoom(roomId: roomId) { room in
+            if let mIdx = room.members.firstIndex(where: { $0.botId == botId }) {
+                room.members[mIdx].state = state
+                room.members[mIdx].detail = detail
+            }
+        }
+    }
+
+    private func sendLocalRoomMessage(roomId: String, text: String) async {
+        guard let initialRoom = snapshot.collaborationRooms.first(where: { $0.id == roomId }) else { return }
+        let generation = bumpLocalRoomGeneration(for: roomId)
+        localRoomTasks.removeValue(forKey: roomId)?.cancel()
+
+        let now = Date().timeIntervalSince1970 * 1000
+        let userMsg = SyncedRoomMessage(
+            id: "ios_room_user_\(UUID().uuidString.lowercased().prefix(12))",
+            author: "User",
+            text: text,
+            createdAt: now,
+            delivery: "sent"
+        )
+        mutateRoom(roomId: roomId) { room in
+            room.messages.append(userMsg)
+            room.error = nil
+            room.running = true
+            room.turn = 0
+            room.liveReply = nil
+            room.updatedAtMs = now
+            for idx in room.members.indices {
+                room.members[idx].state = "idle"
+                room.members[idx].detail = nil
+            }
+        }
+        scheduleCacheSave()
+
+        let plan = LocalRoomOrchestrator.initialSpeakerPlan(
+            text: text,
+            mode: initialRoom.mode,
+            members: initialRoom.members
+        )
+        guard !plan.targets.isEmpty else {
+            mutateRoom(roomId: roomId) { room in
+                room.running = false
+            }
+            return
+        }
+
+        let context = buildLocalRoomDirectContext()
+        let task = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                Task { @MainActor [weak self] in
+                    guard let self, (self.localRoomGeneration[roomId] ?? 0) == generation else { return }
+                    self.mutateRoom(roomId: roomId) { room in
+                        room.running = false
+                        room.speaker = nil
+                        room.liveReply = nil
+                        for idx in room.members.indices {
+                            if room.members[idx].state == "working" || room.members[idx].state == "waiting" {
+                                room.members[idx].state = "idle"
+                            }
+                        }
+                    }
+                    self.localRoomTasks.removeValue(forKey: roomId)
+                    self.scheduleCacheSave()
+                }
+            }
+
+            if plan.runConcurrently {
+                // Manual / parallel fan-out: invoke all target members simultaneously.
+                guard let roomSnap = self.snapshot.collaborationRooms.first(where: { $0.id == roomId }) else { return }
+                let baseHistory = roomSnap.messages
+                let speakerNames = plan.targets.map(\.name).joined(separator: ", ")
+                self.mutateRoom(roomId: roomId) { room in
+                    room.speaker = speakerNames
+                    room.turn = 1
+                    for target in plan.targets {
+                        if let mIdx = room.members.firstIndex(where: { $0.botId == target.botId }) {
+                            room.members[mIdx].state = "working"
+                        }
+                    }
+                }
+
+                await withTaskGroup(of: Void.self) { group in
+                    for member in plan.targets {
+                        let existingSid = self.localRoomSessionMap[roomId]?[member.botId]
+                        let prompt = LocalRoomOrchestrator.buildMemberPrompt(
+                            room: roomSnap,
+                            member: member,
+                            history: baseHistory,
+                            triggerText: text,
+                            isFollowUpRelay: false
+                        )
+                        let replyId = "ios_room_bot_\(UUID().uuidString.lowercased().prefix(12))"
+                        let startTs = Date().timeIntervalSince1970 * 1000
+                        let placeholder = SyncedRoomMessage(
+                            id: replyId,
+                            author: member.name,
+                            authorBotId: member.botId,
+                            text: "",
+                            createdAt: startTs,
+                            delivery: "sending"
+                        )
+                        self.upsertRoomMessage(roomId: roomId, message: placeholder)
+
+                        group.addTask { [weak self] in
+                            guard let self else { return }
+                            do {
+                                let reply = try await LocalRoomOrchestrator.invokeDirectMember(
+                                    member: member,
+                                    prompt: prompt,
+                                    existingSessionId: existingSid,
+                                    context: context
+                                ) { partial in
+                                    await MainActor.run {
+                                        guard (self.localRoomGeneration[roomId] ?? 0) == generation else { return }
+                                        let live = SyncedRoomMessage(
+                                            id: replyId,
+                                            author: member.name,
+                                            authorBotId: member.botId,
+                                            text: partial,
+                                            createdAt: startTs,
+                                            delivery: "sending"
+                                        )
+                                        self.upsertRoomMessage(roomId: roomId, message: live)
+                                    }
+                                }
+                                await MainActor.run {
+                                    guard (self.localRoomGeneration[roomId] ?? 0) == generation else { return }
+                                    if let sid = reply.updatedSessionId, !sid.isEmpty {
+                                        var map = self.localRoomSessionMap[roomId] ?? [:]
+                                        map[member.botId] = sid
+                                        self.localRoomSessionMap[roomId] = map
+                                        self.persistLocalRoomSessionMap()
+                                    }
+                                    let finalMsg = SyncedRoomMessage(
+                                        id: replyId,
+                                        author: member.name,
+                                        authorBotId: member.botId,
+                                        text: reply.text,
+                                        createdAt: Date().timeIntervalSince1970 * 1000,
+                                        media: reply.media.isEmpty ? nil : reply.media,
+                                        delivery: "sent"
+                                    )
+                                    self.upsertRoomMessage(roomId: roomId, message: finalMsg)
+                                    self.setRoomMemberState(roomId: roomId, botId: member.botId, state: "done")
+                                    self.mutateRoom(roomId: roomId) { $0.updatedAtMs = Date().timeIntervalSince1970 * 1000 }
+                                    self.scheduleCacheSave()
+                                }
+                            } catch is CancellationError {
+                                await MainActor.run {
+                                    self.setRoomMemberState(roomId: roomId, botId: member.botId, state: "idle")
+                                }
+                            } catch {
+                                await MainActor.run {
+                                    guard (self.localRoomGeneration[roomId] ?? 0) == generation else { return }
+                                    let errMsg = SyncedRoomMessage(
+                                        id: replyId,
+                                        author: member.name,
+                                        authorBotId: member.botId,
+                                        text: "",
+                                        createdAt: startTs,
+                                        delivery: "failed",
+                                        error: error.localizedDescription
+                                    )
+                                    self.upsertRoomMessage(roomId: roomId, message: errMsg)
+                                    self.setRoomMemberState(roomId: roomId, botId: member.botId, state: "failed", detail: error.localizedDescription)
+                                }
+                            }
+                        }
+                    }
+                }
+                return
+            }
+
+            // Sequential / Auto Collaboration Relay mode: each member sees prior replies and can @mention teammates.
+            var queue: [(member: SyncedRoomMember, isRelay: Bool)] = plan.targets.map { ($0, false) }
+            for item in queue {
+                self.setRoomMemberState(roomId: roomId, botId: item.member.botId, state: "waiting")
+            }
+
+            var completedTurns = 0
+            let turnLimit = max(1, initialRoom.turnLimit)
+
+            while !queue.isEmpty && completedTurns < turnLimit {
+                if Task.isCancelled { break }
+                guard (self.localRoomGeneration[roomId] ?? 0) == generation else { break }
+
+                let nextItem = queue.removeFirst()
+                let member = nextItem.member
+                completedTurns += 1
+
+                guard let currentRoom = self.snapshot.collaborationRooms.first(where: { $0.id == roomId }) else { break }
+                let replyId = "ios_room_bot_\(UUID().uuidString.lowercased().prefix(12))"
+                let startTs = Date().timeIntervalSince1970 * 1000
+
+                self.mutateRoom(roomId: roomId) { room in
+                    room.speaker = member.name
+                    room.turn = completedTurns
+                    room.liveReply = SyncedRoomMessage(
+                        id: replyId,
+                        author: member.name,
+                        authorBotId: member.botId,
+                        text: "",
+                        createdAt: startTs
+                    )
+                    if let mIdx = room.members.firstIndex(where: { $0.botId == member.botId }) {
+                        room.members[mIdx].state = "working"
+                        room.members[mIdx].detail = nil
+                    }
+                }
+
+                let existingSid = self.localRoomSessionMap[roomId]?[member.botId]
+                let prompt = LocalRoomOrchestrator.buildMemberPrompt(
+                    room: currentRoom,
+                    member: member,
+                    history: currentRoom.messages,
+                    triggerText: text,
+                    isFollowUpRelay: nextItem.isRelay
+                )
+
+                do {
+                    let reply = try await LocalRoomOrchestrator.invokeDirectMember(
+                        member: member,
+                        prompt: prompt,
+                        existingSessionId: existingSid,
+                        context: context
+                    ) { partial in
+                        await MainActor.run {
+                            guard (self.localRoomGeneration[roomId] ?? 0) == generation else { return }
+                            self.mutateRoom(roomId: roomId) { room in
+                                room.liveReply = SyncedRoomMessage(
+                                    id: replyId,
+                                    author: member.name,
+                                    authorBotId: member.botId,
+                                    text: partial,
+                                    createdAt: startTs
+                                )
+                            }
+                        }
+                    }
+
+                    guard (self.localRoomGeneration[roomId] ?? 0) == generation else { break }
+                    if let sid = reply.updatedSessionId, !sid.isEmpty {
+                        var map = self.localRoomSessionMap[roomId] ?? [:]
+                        map[member.botId] = sid
+                        self.localRoomSessionMap[roomId] = map
+                        self.persistLocalRoomSessionMap()
+                    }
+
+                    let relayTargets = currentRoom.mode == "auto"
+                        ? LocalRoomOrchestrator.nextRelayTargets(
+                            replyText: reply.text,
+                            speakerBotId: member.botId,
+                            members: currentRoom.members,
+                            completedTurns: completedTurns,
+                            turnLimit: turnLimit
+                        )
+                        : []
+
+                    let finalMsg = SyncedRoomMessage(
+                        id: replyId,
+                        author: member.name,
+                        authorBotId: member.botId,
+                        text: reply.text,
+                        createdAt: Date().timeIntervalSince1970 * 1000,
+                        handoffBotIds: relayTargets.isEmpty ? nil : relayTargets.map(\.botId),
+                        media: reply.media.isEmpty ? nil : reply.media,
+                        delivery: "sent"
+                    )
+                    self.mutateRoom(roomId: roomId) { room in
+                        room.liveReply = nil
+                        room.messages.append(finalMsg)
+                        room.updatedAtMs = Date().timeIntervalSince1970 * 1000
+                        if let mIdx = room.members.firstIndex(where: { $0.botId == member.botId }) {
+                            room.members[mIdx].state = "done"
+                        }
+                    }
+                    self.scheduleCacheSave()
+
+                    for target in relayTargets {
+                        if !queue.contains(where: { $0.member.botId == target.botId }) {
+                            queue.append((target, true))
+                            self.setRoomMemberState(roomId: roomId, botId: target.botId, state: "waiting")
+                        }
+                    }
+                } catch is CancellationError {
+                    break
+                } catch {
+                    guard (self.localRoomGeneration[roomId] ?? 0) == generation else { break }
+                    let errMsg = SyncedRoomMessage(
+                        id: replyId,
+                        author: member.name,
+                        authorBotId: member.botId,
+                        text: "",
+                        createdAt: startTs,
+                        delivery: "failed",
+                        error: error.localizedDescription
+                    )
+                    self.mutateRoom(roomId: roomId) { room in
+                        room.liveReply = nil
+                        room.messages.append(errMsg)
+                        if let mIdx = room.members.firstIndex(where: { $0.botId == member.botId }) {
+                            room.members[mIdx].state = "failed"
+                            room.members[mIdx].detail = error.localizedDescription
+                        }
+                    }
+                }
+            }
+        }
+        localRoomTasks[roomId] = task
     }
 
     private func upsertRoomMessage(roomId: String, message: SyncedRoomMessage) {
@@ -2996,6 +3544,15 @@ public final class BotLoftStore {
                     merged.messages[bot.id] = msgs
                 }
             }
+        }
+        // Preserve on-device local collaboration rooms (`room_ios_*`) across incoming desktop snapshots.
+        let localRooms = snapshot.collaborationRooms.filter(\.isLocalRoom)
+        if !localRooms.isEmpty {
+            var rooms = merged.rooms ?? []
+            for local in localRooms where !rooms.contains(where: { $0.id == local.id }) {
+                rooms.append(local)
+            }
+            merged.rooms = rooms
         }
         guard merged != snapshot else { return }
         self.snapshot = merged

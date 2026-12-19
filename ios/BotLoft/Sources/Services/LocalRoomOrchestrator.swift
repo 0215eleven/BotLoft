@@ -1,0 +1,435 @@
+import Foundation
+
+/// Immutable snapshot of credentials & model preferences needed to invoke any signed-in
+/// on-device direct agent from a local multi-agent Collaboration Room.
+public struct LocalRoomDirectContext: Sendable {
+    public let geminiCredentials: GeminiWebDirectCredentials?
+    public let geminiModel: GeminiWebModelOption?
+    public let dotCredentials: DotDirectCredentials?
+    public let dotModelId: String
+    public let dotProfile: DotDirectProfile?
+    public let museCredentials: MuseDirectCredentials?
+    public let harkCredentials: HarkDirectCredentials?
+
+    public init(
+        geminiCredentials: GeminiWebDirectCredentials?,
+        geminiModel: GeminiWebModelOption?,
+        dotCredentials: DotDirectCredentials?,
+        dotModelId: String,
+        dotProfile: DotDirectProfile?,
+        museCredentials: MuseDirectCredentials?,
+        harkCredentials: HarkDirectCredentials?
+    ) {
+        self.geminiCredentials = geminiCredentials
+        self.geminiModel = geminiModel
+        self.dotCredentials = dotCredentials
+        self.dotModelId = dotModelId
+        self.dotProfile = dotProfile
+        self.museCredentials = museCredentials
+        self.harkCredentials = harkCredentials
+    }
+}
+
+public struct LocalRoomMemberReply: Equatable, Sendable {
+    public let text: String
+    public let media: [SyncedMediaPart]
+    public let updatedSessionId: String?
+
+    public init(text: String, media: [SyncedMediaPart] = [], updatedSessionId: String? = nil) {
+        self.text = text
+        self.media = media
+        self.updatedSessionId = updatedSessionId
+    }
+}
+
+public enum LocalRoomError: LocalizedError, Sendable {
+    case unsupportedPlatform(String)
+    case notSignedIn(String)
+    case emptyReply(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .unsupportedPlatform(let name):
+            return String.localizedStringWithFormat(
+                String(localized: "Room.Local.UnsupportedPlatform", defaultValue: "%@ does not support on-device direct chat yet."),
+                name
+            )
+        case .notSignedIn(let name):
+            return String.localizedStringWithFormat(
+                String(localized: "Room.Local.NotSignedIn", defaultValue: "Sign in to %@ in Settings to use it in on-device rooms."),
+                name
+            )
+        case .emptyReply(let name):
+            return String.localizedStringWithFormat(
+                String(localized: "Room.Local.EmptyReply", defaultValue: "%@ returned an empty reply."),
+                name
+            )
+        }
+    }
+}
+
+/// Pure routing, prompt construction, and direct-client invocation helpers for on-device
+/// multi-agent Collaboration Rooms (no desktop bridge required).
+public enum LocalRoomOrchestrator {
+    public static let localRoomPrefix = "room_ios_"
+    public static let sessionMapDefaultsKey = "botloft.localRoomSessions.v1"
+
+    public static func makeLocalRoomId() -> String {
+        "\(localRoomPrefix)\(UUID().uuidString.lowercased().prefix(12))"
+    }
+
+    // MARK: - @Mention Parsing & Speaker Routing
+
+    /// Parses `@MemberName` (ASCII `@` or fullwidth `＠`) references in order of appearance.
+    /// Matches full member names (including spaces like `@Gemini Web` or `@ChatGPT Dot`) first,
+    /// then falls back to platform short labels (`@Gemini`, `@Dot`, `@Muse`, `@Hark`).
+    public static func parseMentionedMemberIds(
+        in text: String,
+        members: [SyncedRoomMember]
+    ) -> [String] {
+        guard !text.isEmpty, !members.isEmpty else { return [] }
+        let normalized = text.replacingOccurrences(of: "＠", with: "@")
+        let lowerText = normalized.lowercased()
+
+        // Build candidate (aliasLower, botId) pairs sorted longest-first so "Gemini Web" matches before "Gemini".
+        var aliases: [(alias: String, botId: String)] = []
+        for m in members {
+            let cleanName = m.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !cleanName.isEmpty {
+                aliases.append((cleanName.lowercased(), m.botId))
+            }
+            if let platform = m.platform {
+                let short = platform.shortLabel.lowercased()
+                if short != cleanName.lowercased() {
+                    aliases.append((short, m.botId))
+                }
+                let display = platform.displayName.lowercased()
+                if display != cleanName.lowercased() && display != short {
+                    aliases.append((display, m.botId))
+                }
+            }
+        }
+        aliases.sort { $0.alias.count > $1.alias.count }
+
+        var matched: [(pos: String.Index, botId: String)] = []
+        var searchStart = lowerText.startIndex
+        while searchStart < lowerText.endIndex,
+              let atIdx = lowerText[searchStart...].firstIndex(of: "@") {
+            let validBoundary: Bool
+            if atIdx == lowerText.startIndex {
+                validBoundary = true
+            } else {
+                let prev = lowerText[lowerText.index(before: atIdx)]
+                validBoundary = prev.isWhitespace || prev.isNewline || prev.isPunctuation
+            }
+            let afterAt = lowerText.index(after: atIdx)
+            if validBoundary && afterAt < lowerText.endIndex {
+                let remainder = lowerText[afterAt...]
+                for candidate in aliases {
+                    guard remainder.hasPrefix(candidate.alias) else { continue }
+                    let endIdx = lowerText.index(afterAt, offsetBy: candidate.alias.count)
+                    let validEnd: Bool
+                    if endIdx == lowerText.endIndex {
+                        validEnd = true
+                    } else {
+                        let nextCh = lowerText[endIdx]
+                        validEnd = nextCh.isWhitespace || nextCh.isNewline || nextCh.isPunctuation || nextCh == ":" || nextCh == "："
+                    }
+                    if validEnd {
+                        matched.append((atIdx, candidate.botId))
+                        break
+                    }
+                }
+            }
+            searchStart = afterAt
+        }
+
+        var ordered: [String] = []
+        var seen = Set<String>()
+        for item in matched.sorted(by: { $0.pos < $1.pos }) {
+            if seen.insert(item.botId).inserted {
+                ordered.append(item.botId)
+            }
+        }
+        return ordered
+    }
+
+    /// Resolves which members should respond to a user message and whether they run concurrently.
+    /// - Explicit `@mentions`: only the mentioned members respond.
+    /// - No `@mentions` in `manual` mode: all members respond concurrently.
+    /// - No `@mentions` in `auto` mode: all members respond sequentially (seeing each other's replies),
+    ///   with `@mention` handoff relays up to `turnLimit`.
+    public static func initialSpeakerPlan(
+        text: String,
+        mode: String,
+        members: [SyncedRoomMember]
+    ) -> (targets: [SyncedRoomMember], runConcurrently: Bool) {
+        let mentionedIds = parseMentionedMemberIds(in: text, members: members)
+        if !mentionedIds.isEmpty {
+            let targets = mentionedIds.compactMap { id in members.first(where: { $0.botId == id }) }
+            return (targets, mode == "manual" && targets.count > 1)
+        }
+        if mode == "manual" {
+            return (members, members.count > 1)
+        }
+        return (members, false)
+    }
+
+    /// In `auto` relay mode, inspects an assistant's reply for `@teammate` handoffs.
+    /// Excludes self and caps the returned queue to stay strictly within `turnLimit`.
+    public static func nextRelayTargets(
+        replyText: String,
+        speakerBotId: String,
+        members: [SyncedRoomMember],
+        completedTurns: Int,
+        turnLimit: Int
+    ) -> [SyncedRoomMember] {
+        let remaining = max(0, turnLimit - completedTurns)
+        guard remaining > 0 else { return [] }
+        let ids = parseMentionedMemberIds(in: replyText, members: members)
+            .filter { $0 != speakerBotId }
+        let resolved = ids.compactMap { id in members.first(where: { $0.botId == id }) }
+        return Array(resolved.prefix(remaining))
+    }
+
+    // MARK: - Context Prompt Builder
+
+    public static func buildMemberPrompt(
+        room: SyncedRoom,
+        member: SyncedRoomMember,
+        history: [SyncedRoomMessage],
+        triggerText: String,
+        isFollowUpRelay: Bool
+    ) -> String {
+        let teammates = room.members
+            .filter { $0.botId != member.botId }
+            .map(\.name)
+            .joined(separator: ", ")
+
+        var lines: [String] = []
+        lines.append("[Group Chat: \(room.title)]")
+        if !room.goal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            lines.append("Goal: \(room.goal)")
+        }
+        lines.append("You are \(member.name). Other agents in this room: \(teammates.isEmpty ? "none" : teammates).")
+        if room.mode == "auto" {
+            lines.append("Reply concisely as \(member.name). Only @mention another agent if you genuinely need them to follow up; otherwise conclude directly.")
+        } else {
+            lines.append("Reply concisely and helpfully as \(member.name).")
+        }
+
+        let recent = history
+            .filter { $0.notice != true && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .suffix(14)
+
+        if !recent.isEmpty {
+            lines.append("")
+            lines.append("Recent conversation:")
+            for msg in recent {
+                let speaker = msg.isUser ? "User" : msg.author
+                let clean = msg.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let snippet = clean.count > 1200 ? String(clean.prefix(1200)) + "…" : clean
+                lines.append("[\(speaker)]: \(snippet)")
+            }
+        }
+
+        lines.append("")
+        if isFollowUpRelay {
+            lines.append("You were just mentioned in the group chat. Respond to the latest point above.")
+        } else {
+            lines.append("Respond to the user's latest message: \(triggerText)")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    // MARK: - On-Device Direct Client Invocation
+
+    public static func invokeDirectMember(
+        member: SyncedRoomMember,
+        prompt: String,
+        existingSessionId: String?,
+        context: LocalRoomDirectContext,
+        onPartialText: @escaping @Sendable (String) async -> Void
+    ) async throws -> LocalRoomMemberReply {
+        guard let platform = member.platform else {
+            throw LocalRoomError.unsupportedPlatform(member.name)
+        }
+
+        switch platform {
+        case .geminiWeb:
+            guard let creds = context.geminiCredentials, creds.hasAuthCookies else {
+                throw LocalRoomError.notSignedIn(member.name)
+            }
+            let snap = try await GeminiWebDirectClient.shared.streamMessage(
+                credentials: creds,
+                text: prompt,
+                conversationId: existingSessionId,
+                explicitCursor: nil,
+                model: context.geminiModel,
+                attachments: []
+            ) { partial in
+                await onPartialText(partial.renderedTextWithCitations)
+            }
+            let media: [SyncedMediaPart]
+            if snap.media.isEmpty {
+                media = []
+            } else {
+                media = await GeminiWebDirectClient.shared.resolveMediaParts(
+                    credentials: creds,
+                    parts: snap.media
+                )
+            }
+            let text = snap.renderedTextWithCitations.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty || !media.isEmpty else {
+                throw LocalRoomError.emptyReply(member.name)
+            }
+            let nextSid = snap.conversationId.isEmpty
+                ? existingSessionId
+                : GeminiWebDirectProtocol.normalizeConversationId(snap.conversationId)
+            return LocalRoomMemberReply(text: text, media: media, updatedSessionId: nextSid)
+
+        case .dot:
+            guard let creds = context.dotCredentials, creds.hasAccessToken, !creds.isAccessTokenExpired() else {
+                throw LocalRoomError.notSignedIn(member.name)
+            }
+            if !context.dotModelId.isEmpty {
+                let update = try await DotDirectClient.shared.streamNativeTurn(
+                    credentials: creds,
+                    text: prompt,
+                    threadId: existingSessionId,
+                    model: context.dotModelId,
+                    effort: "medium"
+                ) { partial in
+                    await onPartialText(partial.text)
+                }
+                let text = update.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !text.isEmpty else {
+                    throw LocalRoomError.emptyReply(member.name)
+                }
+                return LocalRoomMemberReply(
+                    text: text,
+                    media: [],
+                    updatedSessionId: update.threadId.isEmpty ? existingSessionId : update.threadId
+                )
+            }
+
+            // Dot Room (Calpico) mode
+            let profile: DotDirectProfile
+            if let existing = context.dotProfile {
+                profile = existing
+            } else {
+                let list = try await DotDirectClient.shared.listProfiles(credentials: creds)
+                guard let primary = list.first(where: \.isPrimary) ?? list.first else {
+                    throw LocalRoomError.notSignedIn(member.name)
+                }
+                profile = primary
+            }
+            let replies = try await DotDirectClient.shared.sendAndWatchRoomReply(
+                credentials: creds,
+                dotId: profile.id,
+                roomId: profile.messagingRoomId,
+                text: prompt,
+                attachments: [],
+                onReply: { partials in
+                    let joined = partials.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n\n")
+                    if !joined.isEmpty {
+                        await onPartialText(joined)
+                    }
+                },
+                onActivity: { _ in }
+            )
+            let combinedText = replies.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n\n")
+            let rawMedia = replies.flatMap { msg in
+                DotDirectProtocol.toSyncedMessages(roomMessages: [msg], botId: member.botId, accountId: "local")
+                    .compactMap(\.media)
+                    .flatMap { $0 }
+            }
+            let resolvedMedia: [SyncedMediaPart]
+            if rawMedia.isEmpty {
+                resolvedMedia = []
+            } else {
+                resolvedMedia = await DotDirectClient.shared.resolveMediaParts(credentials: creds, parts: rawMedia)
+            }
+            guard !combinedText.isEmpty || !resolvedMedia.isEmpty else {
+                throw LocalRoomError.emptyReply(member.name)
+            }
+            return LocalRoomMemberReply(
+                text: combinedText,
+                media: resolvedMedia,
+                updatedSessionId: profile.messagingRoomId
+            )
+
+        case .metaMuse:
+            guard let creds = context.museCredentials, creds.hasHatchSession else {
+                throw LocalRoomError.notSignedIn(member.name)
+            }
+            let finalUpdate = try await MuseDirectClient.shared.streamChat(
+                credentials: creds,
+                text: prompt,
+                sessionId: existingSessionId,
+                attachments: [],
+                knownAssistantIds: [],
+                onAck: { _ in },
+                onUpdate: { partial in
+                    if !partial.text.isEmpty {
+                        await onPartialText(partial.text)
+                    }
+                }
+            )
+            let resolvedMedia: [SyncedMediaPart]
+            if finalUpdate.media.isEmpty {
+                resolvedMedia = []
+            } else {
+                resolvedMedia = await MuseDirectClient.shared.resolveMediaParts(
+                    credentials: creds,
+                    parts: finalUpdate.media
+                )
+            }
+            let text = finalUpdate.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty || !resolvedMedia.isEmpty else {
+                throw LocalRoomError.emptyReply(member.name)
+            }
+            return LocalRoomMemberReply(
+                text: text,
+                media: resolvedMedia,
+                updatedSessionId: finalUpdate.sessionId.isEmpty ? existingSessionId : finalUpdate.sessionId
+            )
+
+        case .hark:
+            guard let creds = context.harkCredentials, creds.hasAuthCookies else {
+                throw LocalRoomError.notSignedIn(member.name)
+            }
+            let conversationId: String
+            if let existing = existingSessionId, !existing.isEmpty {
+                conversationId = existing
+            } else {
+                conversationId = try await HarkDirectClient.shared.resolveMainConversationId(credentials: creds)
+            }
+            let beforeHistory = (try? await HarkDirectClient.shared.fetchHistory(credentials: creds, conversationId: conversationId)) ?? []
+            let beforeIds = Set(beforeHistory.map(\.id))
+            let ack = try await HarkDirectClient.shared.sendMessage(
+                credentials: creds,
+                conversationId: conversationId,
+                text: prompt
+            )
+            let result = try await HarkDirectClient.shared.watchReply(
+                credentials: creds,
+                conversationId: conversationId,
+                sendAck: ack,
+                afterMessageIds: beforeIds
+            ) { partialMsg, _ in
+                if !partialMsg.content.isEmpty {
+                    await onPartialText(partialMsg.content)
+                }
+            }
+            let text = (result.reply?.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else {
+                throw LocalRoomError.emptyReply(member.name)
+            }
+            return LocalRoomMemberReply(text: text, media: [], updatedSessionId: conversationId)
+
+        default:
+            throw LocalRoomError.unsupportedPlatform(member.name)
+        }
+    }
+}
