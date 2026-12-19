@@ -64,7 +64,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 
     public var supportsNativeMobileDirect: Bool {
-        self == .hark || self == .geminiWeb || self == .dot
+        self == .hark || self == .geminiWeb || self == .dot || self == .metaMuse
     }
 
     public var defaultHomeUrl: String {

@@ -107,6 +107,10 @@ struct BotListView: View {
                 DotDirectLoginSheet(store: store) {
                     pendingDirectLoginPlatform = nil
                 }
+            case .metaMuse:
+                MuseDirectLoginSheet(store: store) {
+                    pendingDirectLoginPlatform = nil
+                }
             default:
                 EmptyView()
             }
