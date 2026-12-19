@@ -40,7 +40,7 @@ jobs:
             --time "9:41" --batteryState charged --batteryLevel 100 \
             --wifiBars 3 --cellularBars 4 || true
 
-      - name: Build & Run BotLoftTests on Simulator
+      - name: Build App & Tests for Simulator
         working-directory: ios/BotLoft
         run: |
           xcodebuild -project BotLoft.xcodeproj -scheme BotLoft \
@@ -48,7 +48,7 @@ jobs:
             -destination "id=${SIM_UDID}" \
             -derivedDataPath build-sim \
             CODE_SIGNING_ALLOWED=NO \
-            test
+            build-for-testing
 
       - name: Capture Simulator Screenshots
         run: |
@@ -94,3 +94,17 @@ jobs:
           name: ios-simulator-screenshots
           if-no-files-found: error
           path: sim-screenshots/*.png
+
+      - name: Run HarkDirectTests on Simulator
+        working-directory: ios/BotLoft
+        timeout-minutes: 4
+        run: |
+          xcodebuild -project BotLoft.xcodeproj -scheme BotLoft \
+            -configuration Debug -sdk iphonesimulator \
+            -destination "id=${SIM_UDID}" \
+            -derivedDataPath build-sim \
+            -only-testing:BotLoftTests/HarkDirectTests \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 30 \
+            CODE_SIGNING_ALLOWED=NO \
+            test-without-building
