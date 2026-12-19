@@ -53,7 +53,33 @@ struct RoomsView: View {
         ZStack(alignment: .top) {
             ArkBackdrop()
 
-            VStack(spacing: 0) {
+            Group {
+                if rooms.isEmpty {
+                    emptyState
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 10) {
+                            ForEach(rooms) { room in
+                                Button {
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    onSelectRoom(room.id)
+                                } label: {
+                                    roomCard(room)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.top, 4)
+                        .padding(.bottom, 24)
+                    }
+                    .liquidGlassScrollEdge()
+                    .refreshable {
+                        await store.reconnectDesktop()
+                    }
+                }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
                 HStack(spacing: 10) {
                     Text(String(localized: "Rooms"))
                         .font(ArkFont.bold(21))
@@ -99,29 +125,6 @@ struct RoomsView: View {
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
                 .padding(.bottom, 10)
-
-                if rooms.isEmpty {
-                    emptyState
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 10) {
-                            ForEach(rooms) { room in
-                                Button {
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                    onSelectRoom(room.id)
-                                } label: {
-                                    roomCard(room)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.horizontal, 18)
-                        .padding(.bottom, 92)
-                    }
-                    .refreshable {
-                        await store.reconnectDesktop()
-                    }
-                }
             }
         }
         .sheet(item: $createRoomSession) { session in
@@ -340,205 +343,208 @@ struct RoomChatView: View {
     private func roomCanvas(_ room: SyncedRoom) -> some View {
         let canSend = store.canSendToRooms
 
-        return VStack(spacing: 0) {
-            LiquidGlassContainer(spacing: 10) {
-                HStack(spacing: 10) {
-                    Button(action: onBack) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.primary)
-                            .frame(width: 38, height: 38)
-                            .liquidGlassCircle(interactive: true)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(String(localized: "Back"))
-
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(room.title)
-                            .font(ArkFont.semibold(14.5))
-                            .lineLimit(1)
-                        Text(headerSubtitle(for: room))
-                            .font(ArkFont.medium(10.5))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
-                    .liquidGlassCapsule(interactive: false)
-
-                    Spacer(minLength: 4)
-
-                    if room.running {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                            store.stopRoom(roomId: room.id)
-                        } label: {
-                            Image(systemName: "stop.fill")
-                                .font(.system(size: 11.5, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 36, height: 36)
-                                .liquidGlassCircle(interactive: true, tint: ArkTheme.rose)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(String(localized: "Stop Room"))
-                    }
-
-                    Button {
-                        showInspector = true
-                    } label: {
-                        Image(systemName: "person.2.fill")
-                            .font(.system(size: 13.5, weight: .medium))
-                            .foregroundStyle(.primary)
-                            .frame(width: 38, height: 38)
-                            .liquidGlassCircle(interactive: true)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(String(localized: "Members and Tasks"))
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-
-            if !room.goal.isEmpty || room.taskCounts.total > 0 {
-                goalStrip(room)
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 6)
-            }
-
-            if let error = room.error, !error.isEmpty {
-                HStack(spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 11))
-                    Text(error)
-                        .font(ArkFont.medium(11))
-                        .lineLimit(2)
-                    Spacer()
-                }
-                .foregroundStyle(ArkTheme.rose)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 4)
-            }
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(room.members) { member in
-                        Button {
-                            draft = RoomMentionAutocomplete.insertingMention(member: member, into: draft)
-                        } label: {
-                            RoomMemberChip(member: member)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!canSend)
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 2)
-            }
-
-            UIKitRoomCollectionView(room: room)
-
-            if let sendError, !sendError.isEmpty {
-                HStack {
-                    Text(sendError)
-                        .font(ArkFont.medium(11.5))
-                        .foregroundStyle(ArkTheme.rose)
-                    Spacer()
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 2)
-            }
-
-            if !mentionSuggestions.isEmpty && canSend {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(mentionSuggestions) { member in
-                            Button {
-                                draft = RoomMentionAutocomplete.insertingMention(member: member, into: draft)
-                            } label: {
-                                HStack(spacing: 5) {
-                                    RoomMemberAvatar(member: member, size: 18)
-                                    Text(member.name)
-                                        .font(ArkFont.medium(12))
-                                        .foregroundStyle(.primary)
-                                    if member.isCoordinator {
-                                        Text(String(localized: "Admin"))
-                                            .font(ArkFont.semibold(9.5))
-                                            .foregroundStyle(ArkTheme.prismViolet)
-                                    }
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(ArkTheme.surface, in: Capsule())
-                                .overlay(Capsule().strokeBorder(ArkTheme.accent.opacity(0.35), lineWidth: 0.8))
+        return UIKitRoomCollectionView(room: room)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    LiquidGlassContainer(spacing: 10) {
+                        HStack(spacing: 10) {
+                            Button(action: onBack) {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                    .frame(width: 38, height: 38)
+                                    .liquidGlassCircle(interactive: true)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel(String(localized: "Back"))
+
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(room.title)
+                                    .font(ArkFont.semibold(14.5))
+                                    .lineLimit(1)
+                                Text(headerSubtitle(for: room))
+                                    .font(ArkFont.medium(10.5))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
+                            .liquidGlassCapsule(interactive: false)
+
+                            Spacer(minLength: 4)
+
+                            if room.running {
+                                Button {
+                                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                    store.stopRoom(roomId: room.id)
+                                } label: {
+                                    Image(systemName: "stop.fill")
+                                        .font(.system(size: 11.5, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 36, height: 36)
+                                        .liquidGlassCircle(interactive: true, tint: ArkTheme.rose)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(String(localized: "Stop Room"))
+                            }
+
+                            Button {
+                                showInspector = true
+                            } label: {
+                                Image(systemName: "person.2.fill")
+                                    .font(.system(size: 13.5, weight: .medium))
+                                    .foregroundStyle(.primary)
+                                    .frame(width: 38, height: 38)
+                                    .liquidGlassCircle(interactive: true)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(String(localized: "Members and Tasks"))
                         }
                     }
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 4)
-                }
-            }
+                    .padding(.vertical, 8)
 
-            LiquidGlassContainer(spacing: 10) {
-                HStack(alignment: .bottom, spacing: 6) {
-                    Button {
-                        let prefix = draft.isEmpty || draft.hasSuffix(" ") || draft.hasSuffix("\n") ? "" : " "
-                        draft += prefix + "@"
-                    } label: {
-                        Image(systemName: "at")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.primary)
-                            .frame(width: 34, height: 34)
-                            .background(ArkTheme.subtleFill, in: Circle())
+                    if !room.goal.isEmpty || room.taskCounts.total > 0 {
+                        goalStrip(room)
+                            .padding(.horizontal, 14)
+                            .padding(.bottom, 6)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(!canSend)
-                    .padding(.leading, 6)
-                    .padding(.vertical, 5)
-                    .accessibilityLabel(String(localized: "Mention Member"))
 
-                    TextField(
-                        canSend ? String(localized: "Message room · @ to mention…") : String(localized: "Offline · Read Only"),
-                        text: $draft,
-                        axis: .vertical
-                    )
-                    .font(ArkFont.regular(15))
-                    .lineLimit(1...5)
-                    .disabled(!canSend)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 10)
+                    if let error = room.error, !error.isEmpty {
+                        HStack(spacing: 6) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 11))
+                            Text(error)
+                                .font(ArkFont.medium(11))
+                                .lineLimit(2)
+                            Spacer()
+                        }
+                        .foregroundStyle(ArkTheme.rose)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 4)
+                    }
 
-                    let ready = canSend && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    Button {
-                        let textToSend = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !textToSend.isEmpty else { return }
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        draft = ""
-                        sendError = nil
-                        Task {
-                            await store.sendRoomMessage(roomId: room.id, text: textToSend)
-                            if let err = store.lastError {
-                                sendError = err
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(room.members) { member in
+                                Button {
+                                    draft = RoomMentionAutocomplete.insertingMention(member: member, into: draft)
+                                } label: {
+                                    RoomMemberChip(member: member)
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(!canSend)
                             }
                         }
-                    } label: {
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(ready ? ArkTheme.onInk : .secondary)
-                            .frame(width: 34, height: 34)
-                            .background(ready ? ArkTheme.ink : ArkTheme.subtleFill, in: Circle())
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 2)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(!ready)
-                    .padding(5)
                 }
-                .liquidGlassRect(cornerRadius: 26, interactive: true)
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 6)
-            .padding(.bottom, 10)
-        }
-        .background { ArkBackdrop() }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    if let sendError, !sendError.isEmpty {
+                        HStack {
+                            Text(sendError)
+                                .font(ArkFont.medium(11.5))
+                                .foregroundStyle(ArkTheme.rose)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 2)
+                    }
+
+                    if !mentionSuggestions.isEmpty && canSend {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(mentionSuggestions) { member in
+                                    Button {
+                                        draft = RoomMentionAutocomplete.insertingMention(member: member, into: draft)
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            RoomMemberAvatar(member: member, size: 18)
+                                            Text(member.name)
+                                                .font(ArkFont.medium(12))
+                                                .foregroundStyle(.primary)
+                                            if member.isCoordinator {
+                                                Text(String(localized: "Admin"))
+                                                    .font(ArkFont.semibold(9.5))
+                                                    .foregroundStyle(ArkTheme.prismViolet)
+                                            }
+                                        }
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .liquidGlassCapsule(interactive: true)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 4)
+                        }
+                    }
+
+                    LiquidGlassContainer(spacing: 10) {
+                        HStack(alignment: .bottom, spacing: 6) {
+                            Button {
+                                let prefix = draft.isEmpty || draft.hasSuffix(" ") || draft.hasSuffix("\n") ? "" : " "
+                                draft += prefix + "@"
+                            } label: {
+                                Image(systemName: "at")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                    .frame(width: 34, height: 34)
+                                    .background(ArkTheme.subtleFill, in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!canSend)
+                            .padding(.leading, 6)
+                            .padding(.vertical, 5)
+                            .accessibilityLabel(String(localized: "Mention Member"))
+
+                            TextField(
+                                canSend ? String(localized: "Message room · @ to mention…") : String(localized: "Offline · Read Only"),
+                                text: $draft,
+                                axis: .vertical
+                            )
+                            .font(ArkFont.regular(15))
+                            .lineLimit(1...5)
+                            .disabled(!canSend)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 10)
+
+                            let ready = canSend && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            Button {
+                                let textToSend = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard !textToSend.isEmpty else { return }
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                draft = ""
+                                sendError = nil
+                                Task {
+                                    await store.sendRoomMessage(roomId: room.id, text: textToSend)
+                                    if let err = store.lastError {
+                                        sendError = err
+                                    }
+                                }
+                            } label: {
+                                Image(systemName: "arrow.up")
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundStyle(ready ? ArkTheme.onInk : .secondary)
+                                    .frame(width: 34, height: 34)
+                                    .background(ready ? ArkTheme.ink : ArkTheme.subtleFill, in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!ready)
+                            .padding(5)
+                        }
+                        .liquidGlassRect(cornerRadius: 26, interactive: true)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 6)
+                    .padding(.bottom, 10)
+                }
+            }
+            .background { ArkBackdrop() }
     }
 
     private func goalStrip(_ room: SyncedRoom) -> some View {

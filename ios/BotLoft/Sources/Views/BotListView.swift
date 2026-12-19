@@ -31,14 +31,16 @@ struct BotListView: View {
         ZStack(alignment: .top) {
             ArkBackdrop()
 
-            VStack(spacing: 0) {
-                topBar
-
+            Group {
                 if store.snapshot.bots.isEmpty {
                     signatureOnboarding
                 } else {
                     workspaceFeed
                 }
+            }
+            .liquidGlassScrollEdge()
+            .safeAreaInset(edge: .top, spacing: 0) {
+                topBar
             }
         }
     }
@@ -296,7 +298,7 @@ struct BotListView: View {
                 }
             }
             .padding(.horizontal, 18)
-            .padding(.bottom, 86) // clear floating dock cleanly
+            .padding(.bottom, 28)
         }
         .refreshable {
             await store.reconnectDesktop()

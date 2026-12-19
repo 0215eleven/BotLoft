@@ -59,31 +59,41 @@ struct RootTabView: View {
     }
 
     @ViewBuilder
+    private var chatsRootView: some View {
+        BotListView(
+            store: store,
+            showQRScanner: $showQRScanner,
+            showAddPicker: $showAddPicker,
+            onPickPlatform: handlePickPlatform,
+            onSelectBot: { botId in
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                    activeChatBotId = botId
+                }
+            }
+        )
+    }
+
+    @ViewBuilder
+    private var roomsRootView: some View {
+        RoomsView(
+            store: store,
+            onOpenScanner: { showQRScanner = true },
+            onSelectRoom: { roomId in
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                    activeRoomId = roomId
+                }
+            }
+        )
+    }
+
+    @ViewBuilder
     private var tabContent: some View {
         switch selectedTab {
         case .chats:
-            BotListView(
-                store: store,
-                showQRScanner: $showQRScanner,
-                showAddPicker: $showAddPicker,
-                onPickPlatform: handlePickPlatform,
-                onSelectBot: { botId in
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                        activeChatBotId = botId
-                    }
-                }
-            )
+            chatsRootView
         case .rooms:
-            RoomsView(
-                store: store,
-                onOpenScanner: { showQRScanner = true },
-                onSelectRoom: { roomId in
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                        activeRoomId = roomId
-                    }
-                }
-            )
+            roomsRootView
         case .approvals:
             ApprovalsView(store: store)
         case .sync:
@@ -91,16 +101,43 @@ struct RootTabView: View {
         }
     }
 
+    @available(iOS 26.0, *)
+    private var nativeLiquidGlassTabView: some View {
+        TabView(selection: $selectedTab) {
+            Tab(BotLoftTab.chats.label, systemImage: BotLoftTab.chats.icon, value: BotLoftTab.chats) {
+                chatsRootView
+            }
+            Tab(BotLoftTab.rooms.label, systemImage: BotLoftTab.rooms.icon, value: BotLoftTab.rooms) {
+                roomsRootView
+            }
+            Tab(BotLoftTab.approvals.label, systemImage: BotLoftTab.approvals.icon, value: BotLoftTab.approvals) {
+                ApprovalsView(store: store)
+            }
+            .badge(store.pendingApprovals.count)
+            Tab(BotLoftTab.sync.label, systemImage: BotLoftTab.sync.icon, value: BotLoftTab.sync) {
+                SyncSettingsView(store: store, showQRScanner: $showQRScanner)
+            }
+        }
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .tint(ArkTheme.accent)
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             ArkTheme.canvas.ignoresSafeArea()
 
             // Keep the source list mounted, so closing a detail returns to the same scroll position and filters.
-            tabContent
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .allowsHitTesting(!showingDetail)
-                .accessibilityHidden(showingDetail)
-                .opacity(showingDetail ? 0 : 1)
+            Group {
+                if #available(iOS 26.0, *) {
+                    nativeLiquidGlassTabView
+                } else {
+                    tabContent
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(!showingDetail)
+            .accessibilityHidden(showingDetail)
+            .opacity(showingDetail ? 0 : 1)
 
             if let botId = activeChatBotId, selectedTab == .chats {
                 Group {
@@ -119,9 +156,11 @@ struct RootTabView: View {
             }
 
             if !showingDetail {
-                floatingDock
-                    .padding(.bottom, 10)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                if #unavailable(iOS 26.0) {
+                    floatingDock
+                        .padding(.bottom, 10)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
         }
         .sheet(isPresented: $showQRScanner) {

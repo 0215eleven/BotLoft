@@ -5,25 +5,7 @@ struct ApprovalsView: View {
     @Bindable var store: BotLoftStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(String(localized: "Approvals"))
-                    .font(ArkFont.bold(19))
-                    .tracking(-0.4)
-                if !store.pendingApprovals.isEmpty {
-                    Text("\(store.pendingApprovals.count)")
-                        .font(ArkFont.mono(11))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(ArkTheme.amber, in: Capsule())
-                }
-                Spacer()
-            }
-            .padding(.horizontal, 18)
-            .padding(.top, 10)
-            .padding(.bottom, 12)
-
+        Group {
             if store.pendingApprovals.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "checkmark.shield")
@@ -43,9 +25,30 @@ struct ApprovalsView: View {
                         }
                     }
                     .padding(.horizontal, 18)
-                    .padding(.bottom, 86)
+                    .padding(.top, 4)
+                    .padding(.bottom, 24)
                 }
+                .liquidGlassScrollEdge()
             }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            HStack {
+                Text(String(localized: "Approvals"))
+                    .font(ArkFont.bold(19))
+                    .tracking(-0.4)
+                if !store.pendingApprovals.isEmpty {
+                    Text("\(store.pendingApprovals.count)")
+                        .font(ArkFont.mono(11))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(ArkTheme.amber, in: Capsule())
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 12)
         }
         .background { ArkBackdrop() }
     }

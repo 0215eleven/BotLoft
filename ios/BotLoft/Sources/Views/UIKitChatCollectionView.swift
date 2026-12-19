@@ -303,11 +303,17 @@ final class ChatCollectionContainerView: UIView {
         super.init(frame: frame)
 
         backgroundColor = .clear
+        clipsToBounds = false
         collectionView.backgroundColor = .clear
+        collectionView.clipsToBounds = false
         collectionView.alwaysBounceVertical = true
         collectionView.keyboardDismissMode = .interactive
         collectionView.showsVerticalScrollIndicator = true
         collectionView.contentInsetAdjustmentBehavior = .automatic
+        if #available(iOS 26.0, *) {
+            collectionView.topEdgeEffect.style = .soft
+            collectionView.bottomEdgeEffect.style = .soft
+        }
         collectionView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(collectionView)
 
@@ -338,8 +344,8 @@ final class ChatCollectionContainerView: UIView {
 
             jumpGlassView.widthAnchor.constraint(equalToConstant: 40),
             jumpGlassView.heightAnchor.constraint(equalToConstant: 40),
-            jumpGlassView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
-            jumpGlassView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
+            jumpGlassView.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            jumpGlassView.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -12),
 
             jumpButton.topAnchor.constraint(equalTo: jumpGlassView.contentView.topAnchor),
             jumpButton.bottomAnchor.constraint(equalTo: jumpGlassView.contentView.bottomAnchor),

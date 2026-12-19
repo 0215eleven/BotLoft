@@ -132,6 +132,17 @@ private struct LiquidGlassCardModifier: ViewModifier {
     }
 }
 
+/// Enables iOS 26 native soft scroll-edge glass refraction behind floating headers/composers/tab bars.
+private struct LiquidGlassScrollEdgeModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectStyle(.soft, for: .all)
+        } else {
+            content
+        }
+    }
+}
+
 extension View {
     func liquidGlassCapsule(interactive: Bool = true, tint: Color? = nil) -> some View {
         modifier(LiquidGlassCapsuleModifier(interactive: interactive, tint: tint))
@@ -147,6 +158,10 @@ extension View {
 
     func liquidGlassCard(cornerRadius: CGFloat = 20, accentBorder: Color? = nil) -> some View {
         modifier(LiquidGlassCardModifier(cornerRadius: cornerRadius, accentBorder: accentBorder))
+    }
+
+    func liquidGlassScrollEdge() -> some View {
+        modifier(LiquidGlassScrollEdgeModifier())
     }
 }
 
