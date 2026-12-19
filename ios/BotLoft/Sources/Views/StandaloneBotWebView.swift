@@ -12,7 +12,6 @@ struct StandaloneBotWebView: View {
     var backIcon: String = "chevron.left"
 
     @State private var confirmDelete = false
-    @State private var safeInsets = EdgeInsets()
     @Environment(\.openURL) private var openURL
 
     private var bot: SyncedBot? {
@@ -31,25 +30,25 @@ struct StandaloneBotWebView: View {
 
     var body: some View {
         let session = self.session
-        // Pages that declare `viewport-fit=cover` lay themselves out around the notch / home
-        // indicator with env(safe-area-inset-*): give them the whole screen. Others get the
-        // safe-area strips painted in the page's own top / bottom colour instead of a band.
-        let cover = session.pageHandlesSafeArea
+        // Web agents NEVER draw under the status bar or the home indicator, whatever the page's
+        // viewport says: the web view is laid out inside the safe area (no container
+        // ignoresSafeArea), and the two strips are painted in the page's own top / bottom colour.
+        // (#17 tried to detect pages that pad themselves with env(safe-area-inset-*); on device
+        // Meta Muse passed that check without padding its header, so detection is gone for good.)
         ZStack(alignment: .top) {
-            (session.topColor ?? ArkTheme.canvas)
-                .ignoresSafeArea()
             VStack(spacing: 0) {
-                Color.clear.frame(height: cover ? 0 : safeInsets.top)
-                WebBotContainer(session: session)
-                Color.clear.frame(height: cover ? 0 : safeInsets.bottom)
-                    .background((session.bottomColor ?? session.topColor ?? ArkTheme.canvas))
+                (session.topColor ?? ArkTheme.canvas)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                (session.bottomColor ?? session.topColor ?? ArkTheme.canvas)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .ignoresSafeArea(.container)
-            .ignoresSafeArea(.keyboard) // WKWebView handles the keyboard itself: no jump.
+            .ignoresSafeArea()
+
+            WebBotContainer(session: session)
+                .ignoresSafeArea(.keyboard) // WKWebView handles the keyboard itself: no jump.
 
             if session.estimatedProgress < 0.999 && session.isLoading {
                 WebLoadingBar(progress: session.estimatedProgress, color: bot?.platformId.brandColor ?? ArkTheme.accent)
-                    .padding(.top, cover ? safeInsets.top : 0)
                     .frame(maxHeight: .infinity, alignment: .top)
                     .allowsHitTesting(false)
             }
@@ -59,14 +58,12 @@ struct StandaloneBotWebView: View {
             }
 
             FloatingDrawerButton(
-                safeInsets: safeInsets,
                 onTap: onBack,
                 menu: { menuItems(session: session) }
             )
         }
         // Measure container insets only (status bar / home indicator), never the keyboard.
         .ignoresSafeArea(.keyboard)
-        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { safeInsets = $0 }
         .onAppear { DrawerGestureGate.shared.contentOwnsLeftEdge = session.canGoBack }
         .onChange(of: session.canGoBack) { _, canGoBack in
             DrawerGestureGate.shared.contentOwnsLeftEdge = canGoBack
@@ -155,12 +152,13 @@ struct StandaloneBotWebView: View {
 /// Reload / Back / Safari / Remove. Drag it anywhere; it snaps to the nearer side edge so it never
 /// sits on the page's own top-left control. Position is remembered.
 private struct FloatingDrawerButton<MenuItems: View>: View {
-    let safeInsets: EdgeInsets
     let onTap: () -> Void
     @ViewBuilder let menu: () -> MenuItems
 
-    @AppStorage("botloft.webFab.side") private var onRight = false
-    @AppStorage("botloft.webFab.y") private var storedY: Double = 0.24
+    // v2 keys: the old default (24% down, left) sat on page text / the page's own menu.
+    // Default now left side, lower-middle; old stored positions are dropped once.
+    @AppStorage("botloft.webFab2.side") private var onRight = false
+    @AppStorage("botloft.webFab2.y") private var storedY: Double = 0.64
     @State private var drag: CGSize = .zero
     @State private var dragging = false
     private let size: CGFloat = 36
@@ -168,8 +166,9 @@ private struct FloatingDrawerButton<MenuItems: View>: View {
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
-            let minY = safeInsets.top + 52           // below the page's own top bar
-            let maxY = h - safeInsets.bottom - 90    // above composer / home indicator
+            // Laid out inside the safe area (no ignoresSafeArea): never over the clock / home bar.
+            let minY: CGFloat = 52                   // below the page's own top bar
+            let maxY = h - 90                        // above the page's composer / tab bar
             let baseX = onRight ? w - size / 2 - 4 : size / 2 + 4
             let baseY = min(max(h * storedY, minY), max(minY, maxY))
             Image(systemName: "line.3.horizontal")
@@ -201,7 +200,10 @@ private struct FloatingDrawerButton<MenuItems: View>: View {
                 .accessibilityLabel(String(localized: "Drawer.Open", defaultValue: "Open List"))
                 .accessibilityAddTraits(.isButton)
         }
-        .ignoresSafeArea()
+        .onAppear {
+            UserDefaults.standard.removeObject(forKey: "botloft.webFab.side")
+            UserDefaults.standard.removeObject(forKey: "botloft.webFab.y")
+        }
     }
 }
 
@@ -292,13 +294,6 @@ final class WebBotSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// The page's theme-color / top background, painted behind the status bar.
     var topColor: Color?
     var bottomColor: Color?
-    /// Full-screen (under the status bar) only when the page really lays itself out around the
-    /// notch: it declared `viewport-fit=cover` AND its CSS uses env(safe-area-inset-top) AND, once
-    /// full-screen, WebKit actually reports a non-zero top inset to it. Anything else (e.g. a page
-    /// that declares cover but never pads its header) starts below the status bar. Default: below.
-    var pageHandlesSafeArea = false
-    /// Sticky per session: full-screen was tried and env(safe-area-inset-top) came back 0.
-    @ObservationIgnored private var envInsetBroken = false
 
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     private let refresh = UIRefreshControl()
@@ -317,7 +312,7 @@ final class WebBotSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         let controller = WKUserContentController()
         controller.addUserScript(WKUserScript(source: WebBotSession.nativeFeelScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         config.userContentController = controller
-        webView = WKWebView(frame: .zero, configuration: config)
+        webView = SafeAreaFreeWebView(frame: .zero, configuration: config)
         super.init()
 
         let proxy = WebMessageProxy { [weak self] body in self?.handlePageInfo(body) }
@@ -388,21 +383,6 @@ final class WebBotSession: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     private func handlePageInfo(_ body: Any) {
         guard let info = body as? [String: Any] else { return }
-        let declared = (info["cover"] as? Bool) ?? false
-        let usesEnvTop = (info["usesSafeTop"] as? Bool) ?? false
-        let envTop = (info["envTop"] as? Double) ?? 0
-        if pageHandlesSafeArea && envTop < 1 { envInsetBroken = true }
-        let wantsCover = declared && usesEnvTop && !envInsetBroken
-        if wantsCover != pageHandlesSafeArea {
-            pageHandlesSafeArea = wantsCover
-            if wantsCover {
-                // Re-check once the web view spans the status bar: if WebKit still reports a 0
-                // top inset the page would draw under the clock, so fall back for good.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-                    self?.webView.evaluateJavaScript("window.__botloftReport && window.__botloftReport()")
-                }
-            }
-        }
         if webView.themeColor == nil, let top = info["top"] as? String, let c = UIColor(cssRGB: top) {
             topColor = Color(uiColor: c)
         }
@@ -412,15 +392,15 @@ final class WebBotSession: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     /// Native-feel tweaks: no zoom (pinch or double-tap), no tap highlight, no long-press callout
-    /// outside editable fields; reports whether the page handles safe areas and its edge colours.
+    /// outside editable fields; reports the page's top / bottom edge colours.
+    /// `viewport-fit` is stripped: the web view always sits inside the safe area, so env() is 0.
     static let nativeFeelScript = #"""
     (function () {
       var vp = document.querySelector('meta[name=viewport]');
       var original = vp ? (vp.getAttribute('content') || '') : '';
-      var cover = /viewport-fit\s*=\s*cover/i.test(original);
       if (!vp) { vp = document.createElement('meta'); vp.name = 'viewport'; document.head.appendChild(vp); }
       var parts = original.split(',').map(function (s) { return s.trim(); })
-        .filter(function (s) { return s && !/^(maximum-scale|minimum-scale|user-scalable)\b/i.test(s); });
+        .filter(function (s) { return s && !/^(maximum-scale|minimum-scale|user-scalable|viewport-fit)\b/i.test(s); });
       if (!parts.some(function (s) { return /^width/i.test(s); })) parts.unshift('width=device-width');
       if (!parts.some(function (s) { return /^initial-scale/i.test(s); })) parts.push('initial-scale=1');
       parts.push('maximum-scale=1', 'minimum-scale=1', 'user-scalable=no');
@@ -439,38 +419,10 @@ final class WebBotSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
         return getComputedStyle(document.body).backgroundColor || '';
       }
-      var usesSafeTop = false;
-      function scanSafeTop() {
-        if (usesSafeTop) return true;
-        var re = /safe-area-inset-top/i;
-        try { if (re.test(document.documentElement.innerHTML)) return (usesSafeTop = true); } catch (e) {}
-        try {
-          for (var i = 0; i < document.styleSheets.length; i++) {
-            var rules; try { rules = document.styleSheets[i].cssRules; } catch (e) { continue; }
-            for (var j = 0; rules && j < rules.length; j++) {
-              if (re.test(rules[j].cssText)) return (usesSafeTop = true);
-            }
-          }
-        } catch (e) {}
-        return false;
-      }
-      function envTop() {
-        try {
-          var p = document.createElement('div');
-          p.style.cssText = 'position:fixed;top:0;left:0;width:1px;visibility:hidden;pointer-events:none;height:env(safe-area-inset-top,0px)';
-          document.documentElement.appendChild(p);
-          var v = p.getBoundingClientRect().height;
-          p.remove();
-          return v;
-        } catch (e) { return 0; }
-      }
       function report() {
         try {
           var w = window.innerWidth, h = window.innerHeight;
           window.webkit.messageHandlers.botloftPage.postMessage({
-            cover: cover,
-            usesSafeTop: cover && scanSafeTop(),
-            envTop: envTop(),
             top: bg(document.elementFromPoint(w / 2, 2)),
             bottom: bg(document.elementFromPoint(w / 2, h - 2))
           });
@@ -522,6 +474,12 @@ final class WebBotSession: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
         return nil
     }
+}
+
+/// The web view is always placed inside the safe area, so it must never report insets of its own
+/// to the page (env(safe-area-inset-*) == 0) even if a parent momentarily overlaps the bars.
+private final class SafeAreaFreeWebView: WKWebView {
+    override var safeAreaInsets: UIEdgeInsets { .zero }
 }
 
 /// Breaks the WKUserContentController → handler retain cycle.
