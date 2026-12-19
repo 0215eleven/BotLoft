@@ -8,6 +8,7 @@ public enum KeychainStore {
     private static let legacyService = "com.qybaihe.botark.ios"
     private static let pairedDesktopKey = "paired_desktop_info_v1"
     private static let legacyDirectHermesKey = "direct_hermes_credentials_v1"
+    private static let harkDirectCredentialsKey = "direct_hark_credentials_v1"
 
     private static func simulatorFallbackUrl(forKey account: String) -> URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -98,5 +99,17 @@ public enum KeychainStore {
 
     public static func clearLegacyDirectHermesCredentials() {
         delete(forKey: legacyDirectHermesKey)
+    }
+
+    public static func saveHarkDirectCredentials(_ credentials: HarkDirectCredentials) {
+        save(credentials, forKey: harkDirectCredentialsKey)
+    }
+
+    public static func loadHarkDirectCredentials() -> HarkDirectCredentials? {
+        load(HarkDirectCredentials.self, forKey: harkDirectCredentialsKey)
+    }
+
+    public static func clearHarkDirectCredentials() {
+        delete(forKey: harkDirectCredentialsKey)
     }
 }

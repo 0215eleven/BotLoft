@@ -31,6 +31,7 @@ struct ChatView: View {
     @State private var attachError: String?
     @State private var previewImageItem: PreviewableImageItem?
     @State private var previewVideoItem: PreviewableVideoItem?
+    @State private var showHarkDirectLogin = false
     /// Global y of the header's bottom edge / composer's top edge, for the edge scrims.
     @State private var chromeHeaderBottomY: CGFloat = 0
     @State private var chromeComposerTopY: CGFloat = 0
@@ -100,12 +101,18 @@ struct ChatView: View {
                     }
             }
         }
+        .sheet(isPresented: $showHarkDirectLogin) {
+            HarkDirectLoginSheet(store: store) {
+                showHarkDirectLogin = false
+            }
+        }
     }
 
     private func studioCanvas(for bot: SyncedBot) -> some View {
         let isTyping = store.typingByBotId[bot.id] == true
+        let isDirectHark = store.isHarkDirectActive(for: bot)
         let canSend = store.canSend(to: bot)
-        let canAttach = store.connectionState.isBridgeConnected
+        let canAttach = store.connectionState.isBridgeConnected && !isDirectHark
 
         return UIKitChatCollectionView(
             bot: bot,
@@ -199,6 +206,38 @@ struct ChatView: View {
                         .padding(.bottom, 6)
                 }
 
+                if isDirectHark && !store.isHarkDirectSignedIn {
+                    HarkDirectAuthBanner(expired: store.harkDirectAuthExpired) {
+                        showHarkDirectLogin = true
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
+                } else if isDirectHark, let err = store.harkDirectStatusError, !err.isEmpty {
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(ArkTheme.rose)
+                        Text(err)
+                            .font(ArkFont.medium(11.5))
+                            .foregroundStyle(ArkTheme.rose)
+                            .lineLimit(2)
+                        Spacer()
+                        Button {
+                            store.harkDirectStatusError = nil
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .liquidGlassCard(cornerRadius: 14, accentBorder: ArkTheme.rose.opacity(0.35))
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
+                }
+
                 // Floating editorial approval card(s)
                 if !botApprovals.isEmpty {
                     VStack(spacing: 6) {
@@ -214,6 +253,11 @@ struct ChatView: View {
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { chromeHeaderBottomY = $0 }
+            .task(id: "\(bot.id)-\(bot.activeSessionId ?? "")-\(isDirectHark)-\(store.isHarkDirectSignedIn)") {
+                if isDirectHark && store.isHarkDirectSignedIn {
+                    await store.refreshHarkDirectHistory(for: bot)
+                }
+            }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
@@ -481,6 +525,15 @@ struct ChatView: View {
     }
 
     private func shortTransportLabel(for bot: SyncedBot) -> String {
+        if store.isHarkDirectActive(for: bot) {
+            if store.isHarkDirectSignedIn {
+                return String(localized: "Hark.Direct.Badge", defaultValue: "Direct")
+            }
+            if store.harkDirectAuthExpired {
+                return String(localized: "Hark.Direct.ExpiredBadge", defaultValue: "Direct · Expired")
+            }
+            return String(localized: "Hark.Direct.SignInBadge", defaultValue: "Direct · Sign In")
+        }
         if case .connected(let host, _) = store.connectionState {
             if store.pairedDesktop?.isRelayActive == true {
                 return String.localizedStringWithFormat(String(localized: "%@ · HTTPS Relay"), host)
@@ -615,7 +668,10 @@ private struct HarkProjectBar: View {
 
     private var projects: [SyncedHarkProject]? { bot.harkProjects }
     private var canManage: Bool { store.canManageHarkProjects(for: bot) }
-    private var busy: Bool { store.harkProjectBusyBotId == bot.id }
+    private var isDirectActive: Bool { store.isHarkDirectActive(for: bot) }
+    private var busy: Bool {
+        store.harkProjectBusyBotId == bot.id || store.harkDirectHistoryLoadingBotId == bot.id
+    }
 
     private func title(_ project: SyncedHarkProject) -> String {
         project.isMain ? String(localized: "Hark.Projects.Main", defaultValue: "Main Chat") : project.title
@@ -705,11 +761,20 @@ private struct HarkProjectBar: View {
             }
             .disabled(!canManage)
             Button {
-                store.refreshHarkProjects(for: bot)
+                if isDirectActive {
+                    Task { await store.refreshHarkDirectHistory(for: bot) }
+                } else {
+                    store.refreshHarkProjects(for: bot)
+                }
             } label: {
-                Label(String(localized: "Hark.Projects.Refresh", defaultValue: "Refresh List"), systemImage: "arrow.clockwise")
+                Label(
+                    isDirectActive
+                        ? String(localized: "Hark.Direct.RefreshHistory", defaultValue: "Refresh History")
+                        : String(localized: "Hark.Projects.Refresh", defaultValue: "Refresh List"),
+                    systemImage: "arrow.clockwise"
+                )
             }
-            .disabled(!canManage)
+            .disabled(isDirectActive ? !store.isHarkDirectSignedIn : !canManage)
         } label: {
             HStack(spacing: 6) {
                 if busy {
@@ -736,5 +801,59 @@ private struct HarkProjectBar: View {
         }
         .accessibilityLabel(String(localized: "Hark.Projects.Switch", defaultValue: "Switch Hark Project"))
         .accessibilityValue(currentTitle)
+    }
+}
+
+private struct HarkDirectAuthBanner: View {
+    let expired: Bool
+    let onSignIn: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: expired ? "exclamationmark.triangle.fill" : "bolt.horizontal.circle.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(expired ? ArkTheme.amber : PlatformId.hark.brandColor)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(
+                    expired
+                        ? String(localized: "Hark.Direct.ExpiredBannerTitle", defaultValue: "Hark Sign-In Expired")
+                        : String(localized: "Hark.Direct.SignInBannerTitle", defaultValue: "Chat Directly with Hark")
+                )
+                .font(ArkFont.semibold(12.5))
+                .foregroundStyle(.primary)
+
+                Text(
+                    expired
+                        ? String(localized: "Hark.Direct.ExpiredBannerSubtitle", defaultValue: "Sign in again to keep chatting while your computer is offline.")
+                        : String(localized: "Hark.Direct.SignInBannerSubtitle", defaultValue: "Sign in on this iPhone to chat with Hark even when your computer is offline.")
+                )
+                .font(ArkFont.regular(11))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+            }
+
+            Spacer(minLength: 4)
+
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                onSignIn()
+            } label: {
+                Text(
+                    expired
+                        ? String(localized: "Hark.Direct.SignInAgain", defaultValue: "Sign In Again")
+                        : String(localized: "Hark.Direct.SignIn", defaultValue: "Sign In")
+                )
+                .font(ArkFont.semibold(12))
+                .foregroundStyle(ArkTheme.onInk)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(ArkTheme.ink, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .liquidGlassCard(cornerRadius: 18, accentBorder: (expired ? ArkTheme.amber : PlatformId.hark.brandColor).opacity(0.35))
     }
 }
