@@ -333,6 +333,8 @@ struct RoomChatView: View {
     @State private var showInspector = false
     @State private var showTasks = false
     @State private var sendError: String?
+    @State private var chromeHeaderBottomY: CGFloat = 0
+    @State private var chromeComposerTopY: CGFloat = 0
 
     private var room: SyncedRoom? {
         store.snapshot.collaborationRooms.first { $0.id == roomId }
@@ -376,6 +378,7 @@ struct RoomChatView: View {
         let canSend = store.canSendToRooms
 
         return UIKitRoomCollectionView(room: room)
+            .overlay { ChatEdgeScrims(headerBottomY: chromeHeaderBottomY, composerTopY: chromeComposerTopY) }
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     LiquidGlassContainer(spacing: 10) {
@@ -472,7 +475,7 @@ struct RoomChatView: View {
                         .padding(.vertical, 2)
                     }
                 }
-                .background(alignment: .top) { TopChromeScrim() }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { chromeHeaderBottomY = $0 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
@@ -576,6 +579,7 @@ struct RoomChatView: View {
                     .padding(.top, 6)
                     .padding(.bottom, 10)
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { chromeComposerTopY = $0 }
             }
             .background { ArkBackdrop() }
     }

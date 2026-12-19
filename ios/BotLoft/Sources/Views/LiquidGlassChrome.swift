@@ -179,27 +179,59 @@ struct FilterPillGlassStyle: ViewModifier {
     }
 }
 
-/// Backdrop for a floating top bar over scrolling content (chat / room messages). Blurs and
-/// tints what scrolls beneath the bar, then fades out a little below it, so text never shows
-/// crisp under the glass buttons. Extends into the top safe area; never takes touches.
-struct TopChromeScrim: View {
-    var fadeExtent: CGFloat = 22
+/// Top and bottom fades for a chat over the themed backdrop. Messages scroll edge to edge, so
+/// without this they run through the status bar, the floating header and the composer.
+///
+/// Draws a full-screen copy of `ArkBackdrop` (so the colors line up exactly with the page in
+/// every theme, light or dark) plus a light blur, masked to two bands: solid-ish from the screen
+/// top to the header's bottom edge and fading out `fadeExtent` below it; mirrored from the
+/// screen bottom up to the composer's top edge and `fadeExtent` beyond. Edges are given in
+/// global coordinates; never takes touches.
+struct ChatEdgeScrims: View {
+    let headerBottomY: CGFloat
+    let composerTopY: CGFloat
+    var topFadeExtent: CGFloat = 26
+    var bottomFadeExtent: CGFloat = 20
+    /// Opacity right at the header / composer edge (1 at the screen edge itself).
+    var edgeOpacity: Double = 0.9
 
     var body: some View {
-        ZStack {
-            Rectangle().fill(.ultraThinMaterial)
-            ArkTheme.canvas.opacity(0.62)
-        }
-        .mask {
-            VStack(spacing: 0) {
-                Rectangle()
-                LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: fadeExtent)
+        GeometryReader { geo in
+            let frame = geo.frame(in: .global)
+            let height = max(frame.height, 1)
+            let top = min(max(headerBottomY - frame.minY, 0), height)
+            let bottom = composerTopY > 0 ? min(max(composerTopY - frame.minY, 0), height) : height
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                ArkBackdrop()
+            }
+            .mask {
+                ZStack(alignment: .top) {
+                    if top > 0 {
+                        band(solid: top, fade: topFadeExtent, fromTop: true)
+                    }
+                    if bottom < height {
+                        band(solid: height - bottom, fade: bottomFadeExtent, fromTop: false)
+                            .frame(maxHeight: .infinity, alignment: .bottom)
+                    }
+                }
+                .frame(width: frame.width, height: height, alignment: .top)
             }
         }
-        .padding(.bottom, -fadeExtent)
-        .ignoresSafeArea(edges: .top)
+        .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private func band(solid: CGFloat, fade: CGFloat, fromTop: Bool) -> some View {
+        let total = solid + fade
+        let edge = solid / total
+        let stops: [Gradient.Stop] = [
+            .init(color: .black, location: 0),
+            .init(color: .black.opacity(edgeOpacity), location: edge),
+            .init(color: .black.opacity(0), location: 1)
+        ]
+        return LinearGradient(stops: stops, startPoint: fromTop ? .top : .bottom, endPoint: fromTop ? .bottom : .top)
+            .frame(height: total)
     }
 }
