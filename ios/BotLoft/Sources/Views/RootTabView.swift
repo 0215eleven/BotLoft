@@ -117,6 +117,13 @@ struct RootTabView: View {
                         activeSheet = nil
                         drawerSegment = .chats
                         openChat(existingWeb.id)
+                    } else if let existingNative = store.visibleBots.first(where: { $0.platformId == platform && !$0.isStandaloneWeb }),
+                              let converted = store.convertNativeDirectToWebSession(botId: existingNative.id) {
+                        // Reuse the current row so selecting Web cannot leave the user on
+                        // the old native chat while a second Web row is created beside it.
+                        activeSheet = nil
+                        drawerSegment = .chats
+                        openChat(converted.id)
                     } else {
                         present(.addWebBot(platform))
                     }
