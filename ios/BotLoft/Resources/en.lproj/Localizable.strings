@@ -150,7 +150,6 @@
 "Continue Desktop Rooms Here" = "Continue Desktop Rooms Here";
 "Coordinating…" = "Coordinating…";
 "Create a collaboration room or turn on Administrator Dispatch in BotLoft on your computer. Pair over Mobile Sync to see members, tasks and replies here." = "Create a collaboration room or turn on Administrator Dispatch in BotLoft on your computer. Pair over Mobile Sync to see members, tasks and replies here.";
-"Done" = "Done";
 "Failed" = "Failed";
 "Final" = "Final";
 "Idle" = "Idle";
@@ -385,3 +384,10 @@
 "Room.Local.UnsupportedPlatform" = "%@ does not support on-device direct chat yet.";
 "Room.Local.NotSignedIn" = "Sign in to %@ in Settings to use it in on-device rooms.";
 "Room.Local.EmptyReply" = "%@ returned an empty reply.";
+"Local Codex" = "Local Codex";
+"Desktop preview only" = "Desktop preview only";
+"Open Add Agent → Local Codex in BotLoft on your computer. This previews existing sessions there. iPhone chat and history sync are not available yet." = "Open Add Agent → Local Codex in BotLoft on your computer. This previews existing sessions there. iPhone chat and history sync are not available yet.";
+"Local Antigravity" = "Local Antigravity";
+"Not connected yet" = "Not connected yet";
+"Local Antigravity is not connected yet. Agy Cloud under More platforms opens the web version." = "Local Antigravity is not connected yet. Agy Cloud under More platforms opens the web version.";
+"More platforms" = "More platforms";

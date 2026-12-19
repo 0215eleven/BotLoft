@@ -150,7 +150,6 @@
 "Continue Desktop Rooms Here" = "在手机上接续电脑端协作群";
 "Coordinating…" = "正在协调…";
 "Create a collaboration room or turn on Administrator Dispatch in BotLoft on your computer. Pair over Mobile Sync to see members, tasks and replies here." = "在电脑端 BotLoft 创建协作群或开启「管理员调度」，扫码配对后即可在这里查看成员、任务进度并接续讨论。";
-"Done" = "已完成";
 "Failed" = "失败";
 "Final" = "最终结论";
 "Idle" = "待命";
@@ -385,3 +384,10 @@
 "Room.Local.UnsupportedPlatform" = "%@ 暂不支持手机端原生直连群聊。";
 "Room.Local.NotSignedIn" = "请先在设置中登录 %@ 才能在群聊中调用。";
 "Room.Local.EmptyReply" = "%@ 返回了空内容。";
+"Local Codex" = "本机 Codex";
+"Desktop preview only" = "仅限电脑预览";
+"Open Add Agent → Local Codex in BotLoft on your computer. This previews existing sessions there. iPhone chat and history sync are not available yet." = "在电脑上的 BotLoft 打开「添加 Agent → 本机 Codex」，就能预览已有会话。iPhone 暂不支持续聊和同步历史。";
+"Local Antigravity" = "本机 Antigravity";
+"Not connected yet" = "暂未接入";
+"Local Antigravity is not connected yet. Agy Cloud under More platforms opens the web version." = "本机 Antigravity 暂未接入。「更多平台」里的 Agy Cloud 是网页版。";
+"More platforms" = "更多平台";
