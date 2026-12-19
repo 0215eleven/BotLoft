@@ -233,3 +233,15 @@
 "Drawer.NewRoom" = "新建群聊";
 "Rooms.Empty.Title" = "还没有群聊";
 "Rooms.Empty.Subtitle" = "电脑端的群聊会显示在这里。";
+"Hark.Projects.Main" = "主会话";
+"Hark.Projects.Label" = "项目";
+"Hark.Projects.New" = "新建项目";
+"Hark.Projects.NamePlaceholder" = "名称（可选）";
+"Hark.Projects.Create" = "创建";
+"Hark.Projects.NewHint" = "名称留空时，Hark 会根据第一条消息自动命名。";
+"Hark.Projects.Loading" = "正在从电脑获取项目列表…";
+"Hark.Projects.Section" = "Hark 项目";
+"Hark.Projects.Archived" = "已归档（%lld）";
+"Hark.Projects.Refresh" = "刷新列表";
+"Hark.Projects.Switch" = "切换 Hark 项目";
+"Hark.Projects.UpdateDesktop" = "请先更新电脑端 BotLoft，才能在手机上切换 Hark 项目。";
