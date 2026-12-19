@@ -449,10 +449,10 @@ struct ChatView: View {
 
     private func shortTransportLabel(for bot: SyncedBot) -> String {
         if case .connected(let host, _) = store.connectionState {
+            if store.pairedDesktop?.isRelayActive == true {
+                return String.localizedStringWithFormat(String(localized: "%@ · HTTPS Relay"), host)
+            }
             return String.localizedStringWithFormat(String(localized: "%@ · Desktop Bridge"), host)
-        }
-        if store.directCredential(for: bot) != nil {
-            return String(localized: "Direct Hermes Connection")
         }
         return String(localized: "Offline")
     }

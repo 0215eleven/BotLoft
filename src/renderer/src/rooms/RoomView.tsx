@@ -65,7 +65,6 @@ import { exportRoomJsonFile, exportRoomMarkdownFile, NEW_ROOM_ID } from './roomE
 import {
   addRoom,
   retryRoomBrief,
-  roomSlackDestination,
   stopRoom,
   submitBrief,
   isRoomRunning,
@@ -832,9 +831,7 @@ export function RoomView({ id }: { id: string }) {
   const speakingBot = speakingMember
     ? bots.find((b) => b.id === speakingMember.botId)
     : undefined
-  const hermesAccount = room.members.find((m) => m.platform === 'hermes')?.accountId
-  const slackDestination = roomSlackDestination(room)
-  const slackLabel = (slackDestination?.channel ?? room.slackChannel ?? audience?.replace(/^Slack\s+/, ''))?.trim()
+  const hermesAccount = undefined
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
@@ -847,14 +844,6 @@ export function RoomView({ id }: { id: string }) {
               className="hidden min-w-0 truncate text-[12px] shimmer-text sm:inline"
             >
               {progress ? `${progress.turn}/${progress.limit} · ` : ''}@{speaker}{desktopCopy(" 思考中…", " Thinking…")}</span>
-          ) : slackLabel ? (
-            <span
-              title={desktopCopy("已映射 Slack {0}", "Linked Slack: {0}", [(slackLabel)])}
-              className="hidden max-w-36 items-center gap-1 truncate rounded-full bg-hover px-2.5 py-1 text-[11.5px] text-ink-secondary lg:inline-flex"
-            >
-              <ArkSlackWeaveSvg className="size-3 text-accent-600" />
-              <span className="truncate">{slackLabel}</span>
-            </span>
           ) : null}
         </div>
 
@@ -1120,7 +1109,7 @@ export function RoomView({ id }: { id: string }) {
               {prompts.button}
               <WorkspaceTools
                 scope={id}
-                recipient={roomRecipient(room, slackDestination ? `Slack ${slackDestination.channel}` : audience)}
+                recipient={roomRecipient(room, audience)}
                 hermesAccount={hermesAccount}
                 variant="popover"
                 append={(reference) => {

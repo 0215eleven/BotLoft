@@ -34,11 +34,8 @@ const LOGIN_CTA_LABEL: Record<PlatformId, string> = {
   dot: 'Sign in with ChatGPT Dot',
   gemini: 'Configure Gemini connection',
   'gemini-web': 'Sign in to Gemini Web',
-  hermes: 'Configure Hermes connection',
   antigravity: 'Sign in with Antigravity',
-  cue: 'Sign in with Cue',
-  'ds-bot': 'Configure DS Bot connection',
-  orca: 'Configure Orca connection'
+  cue: 'Sign in with Cue'
 }
 
 /**
@@ -76,21 +73,12 @@ export function AccountList({ bot, accounts }: AccountListProps) {
       case 'gemini':
         useBotStore.getState().setSettingsOpen(true, 'gemini-accounts')
         return
-      case 'hermes':
-        useBotStore.getState().setSettingsOpen(true, 'hermes-accounts')
-        return
       case 'antigravity':
         return void openAntigravityLogin(account.id)
       case 'gemini-web':
         return void useBotStore.getState().openGeminiWebLogin(account.id)
       case 'cue':
         return void useBotStore.getState().openCueLogin(account.id)
-      case 'ds-bot':
-        useBotStore.getState().setSettingsOpen(true, 'ds-bot-accounts')
-        return
-      case 'orca':
-        useBotStore.getState().setSettingsOpen(true, 'orca-accounts')
-        return
     }
   }
 

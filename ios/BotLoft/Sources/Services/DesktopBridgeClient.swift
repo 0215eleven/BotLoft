@@ -10,7 +10,7 @@ public enum DesktopBridgeError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .noReachableHost(let hosts):
-            return String.localizedStringWithFormat(String(localized: "Could not reach the desktop (tried %@). Check that both devices share a network or Tailscale and that Mobile Sync is on."), hosts.joined(separator: ", "))
+            return String.localizedStringWithFormat(String(localized: "Could not reach the desktop (tried %@). Check that both devices share a network, Tailscale, or a reachable HTTPS relay, and that Mobile Sync is on."), hosts.joined(separator: ", "))
         case .invalidResponse(let msg):
             return String.localizedStringWithFormat(String(localized: "The desktop returned invalid data: %@"), msg)
         case .unauthorized:
@@ -45,45 +45,88 @@ public actor DesktopBridgeClient {
         self.session = URLSession(configuration: cfg)
     }
 
-    /// Probes all advertised LAN / Tailscale IP candidates in parallel and returns the fastest responsive host.
-    public func probeBestHost(hosts: [String], port: Int) async -> String? {
-        await withTaskGroup(of: String?.self) { group in
-            for host in hosts {
-                group.addTask { [session] in
-                    guard let url = URL(string: "http://\(host):\(port)/api/mobile/v1/ping") else { return nil }
-                    var req = URLRequest(url: url)
-                    req.timeoutInterval = 3.0
-                    do {
-                        let (data, resp) = try await session.data(for: req)
-                        guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else { return nil }
-                        if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                           obj["ok"] as? Bool == true {
-                            return host
-                        }
-                        return nil
-                    } catch {
-                        return nil
-                    }
-                }
+    /// Converts an active endpoint (bare LAN/Tailscale host or full `https://` relay URL) into an HTTP(S) base URL without a trailing slash.
+    public static func httpBaseUrl(endpoint: String, port: Int) -> String {
+        let trimmed = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+        if lower.hasPrefix("https://") || lower.hasPrefix("http://") {
+            return trimmed.replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
+        }
+        return "http://\(trimmed):\(port)"
+    }
+
+    /// Converts an active endpoint (bare LAN/Tailscale host or full `https://` relay URL) into a WS(S) base URL without a trailing slash.
+    public static func wsBaseUrl(endpoint: String, port: Int) -> String {
+        let base = httpBaseUrl(endpoint: endpoint, port: port)
+        let lower = base.lowercased()
+        if lower.hasPrefix("https://") {
+            return "wss://" + base.dropFirst("https://".count)
+        }
+        if lower.hasPrefix("http://") {
+            return "ws://" + base.dropFirst("http://".count)
+        }
+        return "ws://\(base)"
+    }
+
+    private func pingEndpoint(_ endpoint: String, port: Int, timeout: TimeInterval) async -> String? {
+        guard let url = URL(string: "\(Self.httpBaseUrl(endpoint: endpoint, port: port))/api/mobile/v1/ping") else { return nil }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = timeout
+        do {
+            let (data, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else { return nil }
+            if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               obj["ok"] as? Bool == true {
+                return endpoint
             }
-            for await result in group {
-                if let winner = result {
-                    group.cancelAll()
-                    return winner
-                }
-            }
+            return nil
+        } catch {
             return nil
         }
     }
 
-    /// Performs single-use QR pairing handshake and returns PairedDesktopInfo + initial snapshot + optional decrypted Hermes credentials.
+    /// Probes LAN / Tailscale IP candidates in parallel first for minimum latency; falls back to the optional HTTPS relay URL when off-Wi-Fi.
+    public func probeBestHost(hosts: [String], port: Int, relayUrl: String? = nil) async -> String? {
+        let lanCandidates = hosts.filter { host in
+            let lower = host.lowercased()
+            return !lower.isEmpty && !lower.hasPrefix("https://") && !lower.hasPrefix("http://")
+        }
+        if !lanCandidates.isEmpty {
+            let lanWinner: String? = await withTaskGroup(of: String?.self) { group in
+                for host in lanCandidates {
+                    group.addTask {
+                        await self.pingEndpoint(host, port: port, timeout: 1.8)
+                    }
+                }
+                for await result in group {
+                    if let winner = result {
+                        group.cancelAll()
+                        return winner
+                    }
+                }
+                return nil
+            }
+            if let lanWinner {
+                return lanWinner
+            }
+        }
+        if let normalizedRelay = PairingPayload.normalizeRelayUrl(relayUrl) {
+            if let relayWinner = await pingEndpoint(normalizedRelay, port: port, timeout: 4.5) {
+                return relayWinner
+            }
+        }
+        return nil
+    }
+
+    /// Performs single-use QR pairing handshake and returns PairedDesktopInfo + initial snapshot.
     public func pair(
         payload: PairingPayload
-    ) async throws -> (PairedDesktopInfo, WorkspaceSnapshot, [DirectHermesCredential]) {
-        guard let activeHost = await probeBestHost(hosts: payload.hosts, port: payload.port) else {
-            throw DesktopBridgeError.noReachableHost(payload.hosts)
+    ) async throws -> (PairedDesktopInfo, WorkspaceSnapshot) {
+        let tried = payload.hosts + (payload.relayUrl.map { [$0] } ?? [])
+        guard let activeHost = await probeBestHost(hosts: payload.hosts, port: payload.port, relayUrl: payload.relayUrl) else {
+            throw DesktopBridgeError.noReachableHost(tried)
         }
-        guard let url = URL(string: "http://\(activeHost):\(payload.port)/api/mobile/v1/pair?caps=\(Self.syncCapabilities)") else {
+        guard let url = URL(string: "\(Self.httpBaseUrl(endpoint: activeHost, port: payload.port))/api/mobile/v1/pair?caps=\(Self.syncCapabilities)") else {
             throw DesktopBridgeError.invalidResponse("Bad pair URL")
         }
 
@@ -111,14 +154,6 @@ public actor DesktopBridgeClient {
             throw DesktopBridgeError.serverError(decoded.message ?? String.localizedStringWithFormat(String(localized: "Pairing failed (HTTP %lld)"), http.statusCode))
         }
 
-        var directCreds: [DirectHermesCredential] = []
-        if let enc = decoded.directCredentialsEnc, !enc.isEmpty {
-            if let plain = try? SyncCrypto.decryptAesGcmCombined(enc, keyBase64Url: payload.key),
-               let parsed = try? JSONDecoder().decode([DirectHermesCredential].self, from: plain) {
-                directCreds = parsed
-            }
-        }
-
         let info = PairedDesktopInfo(
             deviceId: deviceId,
             deviceToken: deviceToken,
@@ -128,9 +163,10 @@ public actor DesktopBridgeClient {
             port: payload.port,
             fingerprint: decoded.fp ?? payload.fp,
             pairedAtMs: Date().timeIntervalSince1970 * 1000,
-            serverCapabilities: decoded.capabilities
+            serverCapabilities: decoded.capabilities,
+            relayUrl: payload.relayUrl
         )
-        return (info, decoded.snapshot ?? .empty, directCreds)
+        return (info, decoded.snapshot ?? .empty)
     }
 
     public func fetchSnapshot(desktop: PairedDesktopInfo) async throws -> WorkspaceSnapshot {
@@ -140,7 +176,7 @@ public actor DesktopBridgeClient {
     public func fetchSnapshotState(
         desktop: PairedDesktopInfo
     ) async throws -> (snapshot: WorkspaceSnapshot, capabilities: [String]) {
-        guard let url = URL(string: "http://\(desktop.activeHost):\(desktop.port)/api/mobile/v1/snapshot?caps=\(Self.syncCapabilities)") else {
+        guard let url = URL(string: "\(Self.httpBaseUrl(endpoint: desktop.activeHost, port: desktop.port))/api/mobile/v1/snapshot?caps=\(Self.syncCapabilities)") else {
             throw DesktopBridgeError.invalidResponse("Invalid URL")
         }
         var req = URLRequest(url: url)
@@ -167,7 +203,7 @@ public actor DesktopBridgeClient {
     ) async throws -> String? {
         let pathSegment = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/?#%"))
         let encodedBot = botId.addingPercentEncoding(withAllowedCharacters: pathSegment) ?? botId
-        guard let url = URL(string: "http://\(desktop.activeHost):\(desktop.port)/api/mobile/v1/bots/\(encodedBot)/send") else {
+        guard let url = URL(string: "\(Self.httpBaseUrl(endpoint: desktop.activeHost, port: desktop.port))/api/mobile/v1/bots/\(encodedBot)/send") else {
             throw DesktopBridgeError.invalidResponse("Invalid URL")
         }
         struct SendPayload: Encodable {
@@ -199,7 +235,7 @@ public actor DesktopBridgeClient {
 
     public func stopGeneration(desktop: PairedDesktopInfo, botId: String) async {
         let encodedBot = botId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? botId
-        guard let url = URL(string: "http://\(desktop.activeHost):\(desktop.port)/api/mobile/v1/bots/\(encodedBot)/stop") else { return }
+        guard let url = URL(string: "\(Self.httpBaseUrl(endpoint: desktop.activeHost, port: desktop.port))/api/mobile/v1/bots/\(encodedBot)/stop") else { return }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("Bearer \(desktop.deviceToken)", forHTTPHeaderField: "Authorization")
@@ -208,7 +244,7 @@ public actor DesktopBridgeClient {
 
     public func startNewSession(desktop: PairedDesktopInfo, botId: String) async {
         let encodedBot = botId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? botId
-        guard let url = URL(string: "http://\(desktop.activeHost):\(desktop.port)/api/mobile/v1/bots/\(encodedBot)/new-session") else { return }
+        guard let url = URL(string: "\(Self.httpBaseUrl(endpoint: desktop.activeHost, port: desktop.port))/api/mobile/v1/bots/\(encodedBot)/new-session") else { return }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("Bearer \(desktop.deviceToken)", forHTTPHeaderField: "Authorization")
@@ -223,7 +259,7 @@ public actor DesktopBridgeClient {
     ) async throws -> String? {
         let pathSegment = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/?#%"))
         let encodedRoom = roomId.addingPercentEncoding(withAllowedCharacters: pathSegment) ?? roomId
-        guard let url = URL(string: "http://\(desktop.activeHost):\(desktop.port)/api/mobile/v1/rooms/\(encodedRoom)/send") else {
+        guard let url = URL(string: "\(Self.httpBaseUrl(endpoint: desktop.activeHost, port: desktop.port))/api/mobile/v1/rooms/\(encodedRoom)/send") else {
             throw DesktopBridgeError.invalidResponse("Invalid URL")
         }
         struct SendPayload: Encodable {
@@ -250,7 +286,7 @@ public actor DesktopBridgeClient {
         desktop: PairedDesktopInfo,
         request requestBody: CreateRoomRequest
     ) async throws -> CreateRoomApiResponse {
-        guard let url = URL(string: "http://\(desktop.activeHost):\(desktop.port)/api/mobile/v1/rooms") else {
+        guard let url = URL(string: "\(Self.httpBaseUrl(endpoint: desktop.activeHost, port: desktop.port))/api/mobile/v1/rooms") else {
             throw DesktopBridgeError.invalidResponse("Invalid URL")
         }
         var req = URLRequest(url: url)
@@ -274,7 +310,7 @@ public actor DesktopBridgeClient {
 
     public func stopRoom(desktop: PairedDesktopInfo, roomId: String) async {
         let encodedRoom = roomId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? roomId
-        guard let url = URL(string: "http://\(desktop.activeHost):\(desktop.port)/api/mobile/v1/rooms/\(encodedRoom)/stop") else { return }
+        guard let url = URL(string: "\(Self.httpBaseUrl(endpoint: desktop.activeHost, port: desktop.port))/api/mobile/v1/rooms/\(encodedRoom)/stop") else { return }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("Bearer \(desktop.deviceToken)", forHTTPHeaderField: "Authorization")
@@ -290,7 +326,7 @@ public actor DesktopBridgeClient {
     ) async throws {
         let a = accountId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? accountId
         let p = approvalId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? approvalId
-        guard let url = URL(string: "http://\(desktop.activeHost):\(desktop.port)/api/mobile/v1/approvals/\(a)/\(p)") else { return }
+        guard let url = URL(string: "\(Self.httpBaseUrl(endpoint: desktop.activeHost, port: desktop.port))/api/mobile/v1/approvals/\(a)/\(p)") else { return }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -313,7 +349,7 @@ public actor DesktopBridgeClient {
     ) {
         disconnectWebSocket()
         guard let tokenParam = desktop.deviceToken.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let url = URL(string: "ws://\(desktop.activeHost):\(desktop.port)/api/mobile/v1/ws?token=\(tokenParam)&caps=\(Self.syncCapabilities)") else {
+              let url = URL(string: "\(Self.wsBaseUrl(endpoint: desktop.activeHost, port: desktop.port))/api/mobile/v1/ws?token=\(tokenParam)&caps=\(Self.syncCapabilities)") else {
             onDisconnect(DesktopBridgeError.invalidResponse("Bad WS URL"))
             return
         }

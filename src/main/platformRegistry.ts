@@ -1,5 +1,5 @@
 /**
- * Unified main-process lifecycle registry for all 11 supported AI agent platforms.
+ * Unified main-process lifecycle registry for all 8 supported AI agent platforms.
  *
  * Centralizes IPC registration (`app.whenReady`) and teardown (`before-quit`)
  * so every platform follows one deterministic startup and reverse-order shutdown
@@ -14,8 +14,6 @@ import { registerHarkIpc } from './hark/harkIpc'
 import { cancelHarkWatch } from './hark/harkClient'
 import { registerDotIpc } from './dot/dotIpc'
 import { closeCelsiusWatcher } from './dot/dotClient'
-import { registerHermesIpc } from './hermes/hermesIpc'
-import { cancelAllHermesRuns } from './hermes/hermesClient'
 import { registerAntigravityIpc } from './antigravity/antigravityIpc'
 import { cancelAllAntigravityRuns } from './antigravity/antigravityClient'
 import { registerCueIpc } from './cue/cueIpc'
@@ -23,9 +21,6 @@ import { stopCueAccountWatch } from './cue/cueWatchManager'
 import { registerGeminiIpc, disposeGeminiIpc } from './gemini/geminiIpc'
 import { registerGeminiWebIpc } from './gemini-web/geminiWebIpc'
 import { cancelAllGeminiWebRuns } from './gemini-web/geminiWebClient'
-import { registerDsBotIpc } from './dsbot/dsBotIpc'
-import { cancelAllDsBotRuns } from './dsbot/dsBotClient'
-import { registerOrcaIpc, cancelAllOrcaRuns } from './orca/orcaIpc'
 
 export type MainPlatformId = NonNullable<VaultStatusRequest['platformId']>
 
@@ -61,11 +56,6 @@ export const MAIN_PLATFORM_MODULES: readonly MainPlatformModule[] = [
     shutdown: () => closeCelsiusWatcher('*')
   },
   {
-    id: 'hermes',
-    register: () => registerHermesIpc(),
-    shutdown: () => cancelAllHermesRuns('*')
-  },
-  {
     id: 'antigravity',
     register: () => registerAntigravityIpc(),
     shutdown: () => cancelAllAntigravityRuns('*')
@@ -84,16 +74,6 @@ export const MAIN_PLATFORM_MODULES: readonly MainPlatformModule[] = [
     id: 'gemini-web',
     register: () => registerGeminiWebIpc(),
     shutdown: () => cancelAllGeminiWebRuns('*')
-  },
-  {
-    id: 'ds-bot',
-    register: () => registerDsBotIpc(),
-    shutdown: () => cancelAllDsBotRuns('*')
-  },
-  {
-    id: 'orca',
-    register: ({ getMainWindow }) => registerOrcaIpc(getMainWindow),
-    shutdown: () => cancelAllOrcaRuns('*')
   }
 ]
 

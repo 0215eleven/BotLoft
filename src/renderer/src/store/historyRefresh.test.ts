@@ -31,7 +31,7 @@ const makeBot = (platformId: PlatformId, id = `bot_${platformId}`, patch: Partia
   accountIds: [`acc_${platformId}`],
   activeAccountId: `acc_${platformId}`,
   activeSessionId: 'session-1',
-  ...(platformId === 'grok' || platformId === 'ds-bot' || platformId === 'cue' ? { selectedAgentId: 'agent-1' } : {}),
+  ...(platformId === 'grok' || platformId === 'cue' ? { selectedAgentId: 'agent-1' } : {}),
   memory: [],
   notes: '',
   createdAt: 1,
@@ -101,7 +101,7 @@ describe('botStore history refresh integration', () => {
     historyRefreshCoordinator.clear()
     useBotStore.setState({
       bots: [], accounts: {}, messages: {}, typing: {}, activity: {}, replyingTo: {},
-      chatActionErrors: {}, hermesSessionErrors: {}, selectedBotId: null,
+      chatActionErrors: {}, selectedBotId: null,
       settingsOpen: false, canvasOpen: false, webSessionOpen: false, webSessionByBot: {}
     })
   })
@@ -151,18 +151,6 @@ describe('botStore history refresh integration', () => {
       expectedId: 'remote-1'
     },
     {
-      platform: 'hermes' as const,
-      bridgeKey: 'hermes' as const,
-      response: (now: number) => ({ ok: true, data: [{ id: 'remote-1', role: 'assistant', text: 'from outside', createdAt: now }] }),
-      expectedId: 'remote-1'
-    },
-    {
-      platform: 'ds-bot' as const,
-      bridgeKey: 'dsBot' as const,
-      response: (now: number) => ({ ok: true, data: [{ id: 'remote-1', role: 'assistant', text: 'from outside', createdAt: now }] }),
-      expectedId: 'remote-1'
-    },
-    {
       platform: 'cue' as const,
       bridgeKey: 'cue' as const,
       response: (now: number) => ({ ok: true, data: { sessionId: 'session-1', messages: [{ id: 'remote-1', role: 'bot', text: 'from outside', createdAtMs: now }] } }),
@@ -171,7 +159,7 @@ describe('botStore history refresh integration', () => {
   ])('selecting an already-online $platform bot pulls the latest remote history', async ({ platform, bridgeKey, response, expectedId }) => {
     const now = Date.now()
     const bot = makeBot(platform)
-    const other = makeBot('hermes', 'other-bot')
+    const other = makeBot('meta-muse', 'other-bot')
     const payload = response(now)
     const fetcher = bridgeKey === 'muse'
       ? { loadSessionHistory: vi.fn().mockResolvedValue(payload) }
@@ -251,14 +239,14 @@ describe('botStore history refresh integration', () => {
     expect(useBotStore.getState().chatActionErrors[bot.id]).toBeUndefined()
   })
 
-  it('does not bind or overwrite a fresh unsent session on Muse, Antigravity, Gemini, or Hermes', async () => {
-    for (const platform of ['meta-muse', 'antigravity', 'gemini', 'hermes'] as const) {
+  it('does not bind or overwrite a fresh unsent session on Muse, Antigravity, or Gemini', async () => {
+    for (const platform of ['meta-muse', 'antigravity', 'gemini'] as const) {
       const bot = makeBot(platform, `fresh_${platform}`, { activeSessionId: undefined })
       const rpc = vi.fn()
       const loadSessionHistory = vi.fn()
       const getHistory = vi.fn()
       vi.stubGlobal('window', { electron: {
-        muse: { loadSessionHistory }, antigravity: { rpc }, gemini: { getHistory }, hermes: { rpc }
+        muse: { loadSessionHistory }, antigravity: { rpc }, gemini: { getHistory }
       } })
       useBotStore.setState({ bots: [bot], accounts: { [bot.activeAccountId]: onlineAccount(bot) }, selectedBotId: bot.id })
       await useBotStore.getState().refreshBotHistory(bot.id, { reason: 'manual' })

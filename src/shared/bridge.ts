@@ -1,7 +1,5 @@
 import type { DispatchMcpBridge } from './dispatchMcp'
-import type { SlackBridge } from './slack'
 import type { WorkspaceBridge } from './workspace'
-import type { PortalBridge } from './workspacePortal'
 import type { MuseAutoLoginRequest, MuseAutoLoginResult } from './museBatch'
 import type {
   CreateWebViewRequest,
@@ -45,12 +43,6 @@ import type {
   DotImportCredentialsRequest,
   DotRpcRequest,
   DotRpcResponse,
-  HermesAuthStatus,
-  HermesConfigureRequest,
-  HermesLocalDetection,
-  HermesMainEvent,
-  HermesRpcRequest,
-  HermesRpcResponse,
   AntigravityAuthStatus,
   AntigravityImportCredentialsRequest,
   AntigravityMainEvent,
@@ -66,12 +58,6 @@ import type {
   CueOpenLoginRequest,
   CueRpcRequest,
   CueRpcResponse,
-  DsBotAuthStatus,
-  DsBotConfigureRequest,
-  DsBotLocalDetection,
-  DsBotMainEvent,
-  DsBotRpcRequest,
-  DsBotRpcResponse,
   GeminiWebAuthStatus,
   GeminiWebImportCredentialsRequest,
   GeminiWebMainEvent,
@@ -80,12 +66,6 @@ import type {
   GeminiWebRpcResponse,
   GeminiWebSendRequest,
   GeminiWebSendResponse,
-  OrcaAuthStatus,
-  OrcaConfigureRequest,
-  OrcaLocalDetection,
-  OrcaMainEvent,
-  OrcaRpcRequest,
-  OrcaRpcResponse,
   SecurityVaultStatus,
   VaultStatusRequest
 } from './ipc'
@@ -244,16 +224,6 @@ export interface DotBridge {
   onEvent(listener: (event: DotMainEvent) => void): () => void
 }
 
-export interface HermesBridge {
-  configure(request: HermesConfigureRequest): Promise<HermesAuthStatus>
-  detectLocal(baseUrl?: string): Promise<HermesLocalDetection>
-  authStatus(accountId: string): Promise<HermesAuthStatus>
-  listAccounts(): Promise<HermesAuthStatus[]>
-  clearAuth(accountId: string): Promise<HermesAuthStatus>
-  rpc(request: HermesRpcRequest): Promise<HermesRpcResponse>
-  onEvent(listener: (event: HermesMainEvent) => void): () => void
-}
-
 export interface AntigravityBridge {
   openLogin(request: AntigravityOpenLoginRequest): Promise<AntigravityAuthStatus>
   cancelLogin(accountId: string): Promise<void>
@@ -290,32 +260,13 @@ export interface CueBridge {
   onEvent(listener: (event: CueMainEvent) => void): () => void
 }
 
-export interface DsBotBridge {
-  configure(request: DsBotConfigureRequest): Promise<DsBotAuthStatus>
-  detectLocal(): Promise<DsBotLocalDetection>
-  authStatus(accountId: string): Promise<DsBotAuthStatus>
-  listAccounts(): Promise<DsBotAuthStatus[]>
-  clearAuth(accountId: string): Promise<DsBotAuthStatus>
-  rpc(request: DsBotRpcRequest): Promise<DsBotRpcResponse>
-  onEvent(listener: (event: DsBotMainEvent) => void): () => void
-}
-
-export interface OrcaBridge {
-  configure(request: OrcaConfigureRequest): Promise<OrcaAuthStatus>
-  detectLocal(request?: { binaryPath?: string; environment?: string }): Promise<OrcaLocalDetection>
-  authStatus(accountId: string): Promise<OrcaAuthStatus>
-  listAccounts(): Promise<OrcaAuthStatus[]>
-  clearAuth(accountId: string): Promise<OrcaAuthStatus>
-  rpc(request: OrcaRpcRequest): Promise<OrcaRpcResponse>
-  onEvent(listener: (event: OrcaMainEvent) => void): () => void
-}
-
 export interface MobileSyncBridge {
   getState(): Promise<MobileSyncStateView>
   start(): Promise<MobileSyncStateView>
   stop(): Promise<MobileSyncStateView>
   rotatePairing(): Promise<MobileSyncStateView>
   setIncludeDirectCredentials(enabled: boolean): Promise<MobileSyncStateView>
+  setRelayUrl?(relayUrl: string | null): Promise<MobileSyncStateView>
   revokeDevice(deviceId: string): Promise<MobileSyncStateView>
   exportOfflineBundle(): Promise<
     | { canceled: true }
@@ -357,16 +308,11 @@ export interface BotHubBridge {
   readonly grok: GrokBridge
   readonly hark: HarkBridge
   readonly dot: DotBridge
-  readonly hermes: HermesBridge
   readonly antigravity: AntigravityBridge
   readonly geminiWeb?: GeminiWebBridge
   readonly cue?: CueBridge
-  readonly dsBot?: DsBotBridge
-  readonly orca?: OrcaBridge
   readonly mobileSync?: MobileSyncBridge
-  readonly slack?: SlackBridge
   readonly workspace?: WorkspaceBridge
-  readonly workspacePortal?: PortalBridge
   readonly dispatchMcp?: DispatchMcpBridge
   readonly vault?: VaultBridge
 }

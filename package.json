@@ -55,8 +55,6 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@slack/socket-mode": "^3.2.0",
-    "@slack/web-api": "^8.8.0",
     "electron-updater": "^6.8.11",
     "https-proxy-agent": "^9.1.0",
     "qrcode": "^1.5.4",

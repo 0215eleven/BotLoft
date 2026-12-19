@@ -9,7 +9,6 @@ import {
   ArkExportDocSvg,
   ArkPromptSparkSvg,
   ArkRelayOrbSvg,
-  ArkSlackWeaveSvg,
   ArkWorkspaceVaultSvg
 } from '@/components/ui/ArkGlyphs'
 import { BotAvatar } from '@/components/ui/Avatar'
@@ -33,15 +32,13 @@ import {
   moveMemberToRoom,
   removeMember,
   renameRoom,
-  roomSlackDestination,
   updateRoomConfig,
   useRooms
 } from './roomStore'
 import { encodeRoomMemberDrag, ROOM_MEMBER_DRAG_MIME } from './roomDnd'
-import { SlackPanel } from './SlackPanel'
 import { WorkspaceTools } from './WorkspaceTools'
 
-type RoomTab = 'overview' | 'workspace' | 'slack'
+type RoomTab = 'overview' | 'workspace'
 
 export function RoomInspectorPanel({ room }: { room: CollabRoom }) {
   useDesktopLocale()
@@ -51,7 +48,6 @@ export function RoomInspectorPanel({ room }: { room: CollabRoom }) {
   const selectBot = useBotStore((s) => s.selectBot)
   const speaker = useRooms((s) => s.speakers[room.id])
   const audience = useRooms((s) => s.externalAudiences[room.id])
-  const slackDestination = roomSlackDestination(room)
   const allRooms = useRooms((s) => s.rooms)
   const [tab, setTab] = useState<RoomTab>('overview')
   const [editing, setEditing] = useState(false)
@@ -72,7 +68,7 @@ export function RoomInspectorPanel({ room }: { room: CollabRoom }) {
   }, [room.id])
 
   const otherRooms = allRooms.filter((r) => r.id !== room.id && !r.coordinatorId)
-  const hermesAccount = room.members.find((m) => m.platform === 'hermes')?.accountId
+  const hermesAccount = undefined
   const onlineBotIds = useMemo(() => collectOnlineBotIds(accounts, bots), [accounts, bots])
   const taskSnapshot = useMemo(
     () => deriveRoomTasks(room, { speaker, onlineBotIds }),
@@ -136,8 +132,7 @@ export function RoomInspectorPanel({ room }: { room: CollabRoom }) {
             aria-label={desktopCopy("协作设置", "Collaboration Settings")}
             options={[
               { value: 'overview', label: desktopCopy("编排", "Coordination"), icon: <ArkRelayOrbSvg /> },
-              { value: 'workspace', label: desktopCopy("工作区", "Workspace"), icon: <ArkWorkspaceVaultSvg /> },
-              ...(room.coordinatorId ? [] : [{ value: 'slack' as const, label: 'Slack', icon: <ArkSlackWeaveSvg /> }])
+              { value: 'workspace', label: desktopCopy("工作区", "Workspace"), icon: <ArkWorkspaceVaultSvg /> }
             ]}
           />
         </div>
@@ -456,7 +451,7 @@ export function RoomInspectorPanel({ room }: { room: CollabRoom }) {
           {tab === 'workspace' && (
             <WorkspaceTools
               scope={room.id}
-              recipient={roomRecipient(room, slackDestination ? `Slack ${slackDestination.channel}` : audience)}
+              recipient={roomRecipient(room, audience)}
               hermesAccount={hermesAccount}
               variant="inspector"
               append={(reference) =>
@@ -468,17 +463,6 @@ export function RoomInspectorPanel({ room }: { room: CollabRoom }) {
               }
             />
           )}
-
-          {tab === 'slack' && !room.coordinatorId &&
-            (room.slackParent ? (
-              <Section title={desktopCopy("Slack 线程", "Slack Thread")}>
-                <p className="font-mono text-[11.5px] text-ink-secondary">
-                  {room.slackChannel} · {room.slackThread}
-                </p>
-              </Section>
-            ) : (
-              <SlackPanel id={room.id} variant="inspector" />
-            ))}
         </div>
       </div>
     </>

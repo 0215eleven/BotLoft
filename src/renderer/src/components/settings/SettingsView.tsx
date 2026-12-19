@@ -3,9 +3,6 @@ import { GeminiAccountsSettingsPanel } from '@/components/gemini/GeminiAccountsS
 import { useMemo, useRef, useState } from 'react'
 import { Activity, ArrowLeft, Cable, LayoutDashboard, Server, Settings, Smartphone, Sparkles, Users, type LucideIcon } from 'lucide-react'
 import type { PlatformId } from '@adapters/types'
-import { HermesAccountsSettingsPanel } from '@/components/hermes/HermesAccountsSettingsPanel'
-import { DsBotAccountsSettingsPanel } from '@/components/dsbot/DsBotAccountsSettingsPanel'
-import { OrcaAccountsSettingsPanel } from '@/components/orca/OrcaAccountsSettingsPanel'
 import { PaneHeader } from '@/components/layout/PaneHeader'
 import { MobileSyncSettingsPanel } from '@/components/mobile-sync/MobileSyncSettingsPanel'
 import { ArkMobileLinkSvg } from '@/components/ui/ArkGlyphs'
@@ -101,7 +98,6 @@ export function SettingsView() {
     { id: 'hark-accounts', label: 'Hark', icon: Users, platformId: 'hark', count: accountCount('hark') },
     { id: 'gemini-accounts', label: 'Gemini API Key', icon: Sparkles, platformId: 'gemini', count: accountCount('gemini') },
     { id: 'gemini-web-accounts', label: 'Gemini Web', icon: Sparkles, platformId: 'gemini-web', count: accountCount('gemini-web') },
-    { id: 'hermes-accounts', label: 'Hermes', icon: Server, platformId: 'hermes', count: accountCount('hermes') },
     {
       id: 'antigravity-accounts',
       label: 'Antigravity',
@@ -115,20 +111,6 @@ export function SettingsView() {
       icon: Sparkles,
       platformId: 'cue',
       count: accountCount('cue')
-    },
-    {
-      id: 'ds-bot-accounts',
-      label: 'DS Bot',
-      icon: Server,
-      platformId: 'ds-bot',
-      count: accountCount('ds-bot')
-    },
-    {
-      id: 'orca-accounts',
-      label: 'Orca',
-      icon: Server,
-      platformId: 'orca',
-      count: accountCount('orca')
     },
     { id: 'mcp-hub', label: tr('MCP & Workspace'), icon: Server },
     { id: 'dispatch-mcp', label: tr('Dot MCP Connector'), icon: Cable },
@@ -236,9 +218,6 @@ export function SettingsView() {
               dot={dot}
             />
             {settingsTab === 'gemini-accounts' && <GeminiAccountsSettingsPanel />}
-            {settingsTab === 'hermes-accounts' && <HermesAccountsSettingsPanel />}
-            {settingsTab === 'ds-bot-accounts' && <DsBotAccountsSettingsPanel />}
-            {settingsTab === 'orca-accounts' && <OrcaAccountsSettingsPanel />}
             {settingsTab === 'dispatch-mcp' && <DispatchMcpSettingsPanel />}
             {settingsTab === 'mobile-sync' && <MobileSyncSettingsPanel />}
             <ProxyPoolSection

@@ -12,7 +12,6 @@
 		0DB9B3C5B66B7B8C7493110C /* SyncProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 063FAFCB0FC48429332792E7 /* SyncProtocolTests.swift */; };
 		19A641BF12E3005FD8CC3291 /* SyncCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3FA2D59707EA72BF86B1743 /* SyncCrypto.swift */; };
 		31836BB72159C6351E402046 /* SyncProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BED8010708C71AD4DDBD184 /* SyncProtocol.swift */; };
-		4C7ACF35171F48BB1F1DF925 /* DirectHermesClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5789E36DE6128E8D47A28888 /* DirectHermesClient.swift */; };
 		5F1CBEDCF035F059B10926E9 /* JetBrainsMono-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D844DC4D0F78A973224A8410 /* JetBrainsMono-Medium.ttf */; };
 		66503001C65F11F6E60CA420 /* SyncSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53CE6D2458F68E63E53D7FB4 /* SyncSettingsView.swift */; };
 		73BC6352995A317FB2376AB8 /* PlusJakartaSans-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = DAB5B52AC0D3EC596FEDB941 /* PlusJakartaSans-Medium.ttf */; };
@@ -62,7 +61,6 @@
 		402DAC420EF39516D2B0DFEB /* PlusJakartaSans-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "PlusJakartaSans-Bold.ttf"; sourceTree = "<group>"; };
 		46B91B7B4B2C0786F1752C45 /* QRScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScannerView.swift; sourceTree = "<group>"; };
 		53CE6D2458F68E63E53D7FB4 /* SyncSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncSettingsView.swift; sourceTree = "<group>"; };
-		5789E36DE6128E8D47A28888 /* DirectHermesClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectHermesClient.swift; sourceTree = "<group>"; };
 		6C4071142A7324A7DE5D74F1 /* BotLoftStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotLoftStore.swift; sourceTree = "<group>"; };
 		6C926A7C489C17FB34A432FA /* BotListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotListView.swift; sourceTree = "<group>"; };
 		6DAD3586F316948194631689 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
@@ -85,7 +83,6 @@
 			children = (
 				6C4071142A7324A7DE5D74F1 /* BotLoftStore.swift */,
 				3500FCC5FEFFD1300EDAA07E /* DesktopBridgeClient.swift */,
-				5789E36DE6128E8D47A28888 /* DirectHermesClient.swift */,
 				6DAD3586F316948194631689 /* KeychainStore.swift */,
 				F3FA2D59707EA72BF86B1743 /* SyncCrypto.swift */,
 			);
@@ -280,7 +277,6 @@
 				C6E9D1C77DCF59509D0BF5DC /* BotListView.swift in Sources */,
 				AC99A0A9940C8F36BC566BF0 /* ChatView.swift in Sources */,
 				EEACECD7D25DF2FEDFD26B71 /* DesktopBridgeClient.swift in Sources */,
-				4C7ACF35171F48BB1F1DF925 /* DirectHermesClient.swift in Sources */,
 				F1EB6DA6B413A0414D6E7B39 /* KeychainStore.swift in Sources */,
 				D04F5894C92A08315C0D6FD7 /* PlatformBadgeView.swift in Sources */,
 				F8C40DA2C27CE2B9F0E55FE5 /* QRScannerView.swift in Sources */,

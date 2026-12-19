@@ -1,6 +1,6 @@
 import { nativeDisplayCopy } from '../nativeDisplayCopy'
-import { createServer, type Server as HttpServer } from 'node:http'
-import { randomBytes, randomUUID } from 'node:crypto'
+import type { Server as HttpServer } from 'node:http'
+import { randomUUID } from 'node:crypto'
 import { constants, closeSync, existsSync, fstatSync, openSync, readSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -10,9 +10,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js'
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport, StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { Server } from '@modelcontextprotocol/sdk/server/index.js'
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { parseDocument } from 'yaml'
 import {
   WORKSPACE_CHANNEL,
@@ -28,7 +26,6 @@ import {
   type WorkspaceView
 } from '@shared/workspace'
 import { createMutex } from '@shared/proxyPool'
-import * as hermesStore from '../hermes/hermesStore'
 import { proxyFetch } from '../proxyTransport'
 import {
   allocateToolPrefix,
@@ -789,121 +786,18 @@ async function disposeBinding(binding: Binding): Promise<void> {
   await Promise.all(Array.from(binding.servers.values(), stopExternal))
 }
 
-async function startEndpoint(scopeId: string, win: BrowserWindow): Promise<WorkspaceEndpoint> {
-  const token = randomBytes(32).toString('base64url')
-  const http = createServer(async (req, res) => {
-    if (req.url !== '/mcp' || req.headers.authorization !== 'Bearer ' + token || req.headers.origin) {
-      res.writeHead(403).end()
-      return
-    }
-    if (req.method !== 'POST') {
-      res.writeHead(405, { Allow: 'POST' }).end()
-      return
-    }
-    const server = new Server({ name: 'botloft-workspace', version: '1' }, { capabilities: { tools: {} } })
-    server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: view(scopeId, scopes.get(scopeId)).tools }))
-    server.setRequestHandler(CallToolRequestSchema, async (call) => {
-      try {
-        const result = await invoke(win, scopeId, call.params.name, call.params.arguments ?? {}, 'Hermes')
-        return typeof result === 'string' ? { content: [{ type: 'text', text: result }] } : result
-      } catch (e) {
-        return { isError: true, content: [{ type: 'text', text: String(e) }] }
-      }
-    })
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
-    res.on('close', () => {
-      void server.close()
-    })
-    try {
-      await server.connect(transport)
-      await transport.handleRequest(req, res)
-    } catch {
-      if (!res.headersSent) res.writeHead(500)
-      res.end()
-    }
-  })
-  try {
-    await new Promise<void>((resolve, reject) => {
-      http.once('error', reject)
-      http.listen(0, '127.0.0.1', resolve)
-    })
-  } catch (error) {
-    http.close()
-    throw error
-  }
-  const address = http.address()
-  if (!address || typeof address === 'string') {
-    http.close()
-    throw new Error('MCP listener unavailable')
-  }
-  return { server: http, token, url: `http://127.0.0.1:${address.port}/mcp` }
-}
-
 function getHermesHome(): string {
   return process.env['HERMES_HOME']?.trim() || join(homedir(), '.hermes')
 }
 
 async function connectHermes(
-  win: BrowserWindow,
-  scopeId: string,
-  binding: Binding,
-  accountId: string,
-  configPath?: string
+  _win: BrowserWindow,
+  _scopeId: string,
+  _binding: Binding,
+  _accountId: string,
+  _configPath?: string
 ): Promise<boolean> {
-  const root = binding.root
-  const revision = binding.revision
-  const assertBinding = () => {
-    if (scopes.get(scopeId) !== binding || binding.revision !== revision) throw new Error('目录授权已变更')
-  }
-  if (!root) throw new Error('请先选择工作区目录')
-  const account = hermesStore.getHermesAccount(accountId)
-  if (!account || !['localhost', '127.0.0.1', '[::1]'].includes(new URL(account.baseUrl).hostname)) {
-    throw new Error('Loopback MCP 需要同机 Hermes 网关')
-  }
-  let targetPath = configPath?.trim()
-  if (!targetPath) {
-    const defaultYaml = join(getHermesHome(), 'config.yaml')
-    const pick = await dialog.showOpenDialog(win, {
-      title: nativeDisplayCopy("选择此 Hermes 实例的 config.yaml", "Choose the config.yaml for this Hermes instance"),
-      defaultPath: existsSync(defaultYaml) ? defaultYaml : undefined,
-      properties: ['openFile'],
-      filters: [{ name: 'Hermes YAML', extensions: ['yaml', 'yml'] }]
-    })
-    if (pick.canceled) return false
-    targetPath = pick.filePaths[0]!
-  }
-  const path = await realpath(targetPath)
-  const original = await readMcpConfigFile(path)
-  const config = parseDocument(original)
-  if (config.errors.length) throw new Error('配置文件不是有效 YAML')
-  const serverName = hermesWorkspaceName(config)
-  await approve(
-    win,
-    nativeDisplayCopy('将本地工作区接入 Hermes', 'Connect the local workspace to Hermes'),
-    nativeDisplayCopy('{0}\nmcp_servers.{1} 将指向 {2}。重新加载 Hermes 配置后生效。',
-      '{0}\nmcp_servers.{1} will point to {2}. Reload the Hermes configuration to apply this change.', [path, serverName, root])
-  )
-  await withStateLock(async () => {
-    assertBinding()
-    const previous = binding.endpoint
-    const endpoint = previous?.configPath === path ? previous : await startEndpoint(scopeId, win)
-    try {
-      assertBinding()
-      if (readHermesConfigForCleanup(path) !== original) throw new Error('Hermes 配置已变更，请重试')
-      config.setIn(['mcp_servers', serverName], {
-        url: endpoint.url,
-        headers: { Authorization: 'Bearer ' + endpoint.token }
-      })
-      writeHermesConfig(path, config.toString())
-      endpoint.configPath = path
-      binding.endpoint = endpoint
-      if (previous && previous !== endpoint) closeEndpoint(previous)
-    } catch (error) {
-      if (endpoint !== previous) closeEndpoint(endpoint)
-      throw error
-    }
-  })
-  return true
+  throw new Error('Hermes 集成已移除')
 }
 
 function withinRoot(root: string, file: string): boolean {
@@ -1150,21 +1044,7 @@ async function inspectHermesReadiness(binding?: Binding): Promise<WorkspaceOptim
   const envFound = existsSync(join(hermesHome, '.env'))
   const configYamlPath = join(hermesHome, 'config.yaml')
   const hasConfigYaml = existsSync(configYamlPath)
-  let configuredAccounts = 0
-  try {
-    if (typeof hermesStore.listHermesAccountRecords === 'function') {
-      configuredAccounts = hermesStore.listHermesAccountRecords().length
-    }
-  } catch {
-    configuredAccounts = 0
-  }
-  if (typeof hermesStore.readLocalHermesEnv === 'function') {
-    try {
-      hermesStore.readLocalHermesEnv()
-    } catch {
-      /* ignore */
-    }
-  }
+  const configuredAccounts = 0
 
   let loopbackState: 'active' | 'stale' | 'unconfigured' = 'unconfigured'
   if (hasConfigYaml) {

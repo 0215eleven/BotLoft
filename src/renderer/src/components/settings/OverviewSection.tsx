@@ -31,11 +31,8 @@ const PLATFORMS = [
   { id: 'hark', tab: 'hark-accounts', desc: 'Project workspace' },
   { id: 'gemini', tab: 'gemini-accounts', desc: 'Gemini API Key' },
   { id: 'gemini-web', tab: 'gemini-web-accounts', desc: 'Gemini Web · Gems' },
-  { id: 'hermes', tab: 'hermes-accounts', desc: 'Local gateway' },
   { id: 'antigravity', tab: 'antigravity-accounts', desc: 'Google Cloud' },
-  { id: 'cue', tab: 'cue-accounts', desc: 'Cue native / API' },
-  { id: 'ds-bot', tab: 'ds-bot-accounts', desc: 'DSH open-source team' },
-  { id: 'orca', tab: 'orca-accounts', desc: 'Orca CLI bots' }
+  { id: 'cue', tab: 'cue-accounts', desc: 'Cue native / API' }
 ] as const
 
 export function OverviewSection({
@@ -209,13 +206,10 @@ export function OverviewSection({
                 { value: 'dot', label: `ChatGPT Dot (${botCounts.get('dot') ?? 0})` },
                 { value: 'grok', label: `Grok Bot (${botCounts.get('grok') ?? 0})` },
                 { value: 'hark', label: `Hark Pro (${botCounts.get('hark') ?? 0})` },
-                { value: 'hermes', label: `Hermes (${botCounts.get('hermes') ?? 0})` },
                 { value: 'antigravity', label: `Antigravity (${botCounts.get('antigravity') ?? 0})` },
                 { value: 'cue', label: `Cue (${botCounts.get('cue') ?? 0})` },
                 { value: 'gemini', label: `Gemini API Key (${botCounts.get('gemini') ?? 0})` },
-                { value: 'gemini-web', label: `Gemini Web (${botCounts.get('gemini-web') ?? 0})` },
-                { value: 'ds-bot', label: `DS Bot (${botCounts.get('ds-bot') ?? 0})` },
-                { value: 'orca', label: `Orca (${botCounts.get('orca') ?? 0})` }
+                { value: 'gemini-web', label: `Gemini Web (${botCounts.get('gemini-web') ?? 0})` }
               ]}
             />
             <Select

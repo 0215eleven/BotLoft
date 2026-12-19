@@ -69,7 +69,6 @@ export const ChatHeader = memo(function ChatHeader({ bot, showTranscriptSearch }
   const startNewMuseSession = useBotStore((s) => s.startNewMuseSession)
   const startNewGrokSession = useBotStore((s) => s.startNewGrokSession)
   const startNewGeminiSession = useBotStore((s) => s.startNewGeminiSession)
-  const startNewHermesSession = useBotStore((s) => s.startNewHermesSession)
   const startNewAntigravitySession = useBotStore((s) => s.startNewAntigravitySession)
   const startNewGeminiWebSession = useBotStore((s) => s.startNewGeminiWebSession)
   const connectAccount = useBotStore((s) => s.connectAccount)
@@ -92,9 +91,6 @@ export const ChatHeader = memo(function ChatHeader({ bot, showTranscriptSearch }
           break
         case 'gemini-web':
           startNewGeminiWebSession(bot.id)
-          break
-        case 'hermes':
-          await startNewHermesSession(bot.id)
           break
         case 'antigravity':
           startNewAntigravitySession(bot.id)

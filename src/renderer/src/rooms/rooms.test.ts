@@ -5,9 +5,8 @@ import type { GrokMainEvent } from '@shared/ipc'
 import type { Bot } from '@/types'
 import { buildRoomJson } from '@/lib/conversationExport'
 import { useBotStore } from '@/store/botStore'
-import { mentions, roomMarkdown, splitMentionSegments, stripFinalPrefix, supportsCollabRooms, turnPrompt, type CollabRoom, type RoomMember } from './model'
+import { mentions, roomMarkdown, splitMentionSegments, stripFinalPrefix, turnPrompt, type CollabRoom, type RoomMember } from './model'
 import {
-  addMemberToRoom,
   clearRoomTranscript,
   deleteRoom,
   flushRoomPersistence,
@@ -29,7 +28,7 @@ function fixture(
   roster: RoomMember[] = members
 ) {
   const room: CollabRoom = { id: 'room', title: 'Review', brief: '', members: roster, mode, limit, messages: [] }
-  useRooms.setState({ rooms: [room], speakers: {}, errors: {}, slackDestinations: {} })
+  useRooms.setState({ rooms: [room], speakers: {}, errors: {} })
   useBotStore.setState({ bots: roster.map((m) => ({
     id: m.botId, name: m.name, platformId: m.platform,
     accountIds: [m.accountId], activeAccountId: m.accountId, selectedAgentId: m.agentId
@@ -281,12 +280,11 @@ it('drops a result that arrives after Stop', async () => {
   expect(useRooms.getState().rooms[0]!.messages).toHaveLength(1)
 })
 
-it('completes a native room with an approved local tool while Slack is unavailable', async () => {
-  const slack = vi.fn().mockRejectedValue(new Error('Slack unavailable'))
+it('completes a native room with an approved local tool', async () => {
   const run = vi.fn().mockResolvedValue('Local fixture result')
   vi.stubGlobal('window', { electron: { workspace: {
     manage: async () => ({ tools: [{ name: 'read', inputSchema: { type: 'object' } }] }), run
-  }, slack: { request: slack, onMessage: slack } } })
+  } } })
   const answers = ['@Dot review', '[TOOL] {"name":"read","args":{"path":"notes.txt"}}', '[FINAL] Accepted']
   fixture('auto', async (msg) => {
     if (answers.length === 1) expect(msg.text).toContain('[Tool] Local fixture result')
@@ -297,7 +295,6 @@ it('completes a native room with an approved local tool while Slack is unavailab
   expect(room.finalId).toBe(room.messages.at(-1)?.id)
   expect(roomMarkdown(room)).toContain('Accepted')
   expect(run).toHaveBeenCalledOnce()
-  expect(slack).not.toHaveBeenCalled()
 })
 
 it('renames, updates config, clears transcripts, and removes forked Slack threads on delete', () => {
@@ -584,23 +581,6 @@ it('reports an unprocessed handoff or tool at the cap and stays quiet for a comp
   expect(useRooms.getState().errors.room).toBeUndefined()
 })
 
-it('keeps the key of an existing Hermes room until its transcript is cleared', async () => {
-  const keys: (string | undefined)[] = []
-  fixture('manual', async (msg) => { keys.push(msg.hermesSessionKey); return 'noted' })
-  useRooms.setState(({ rooms }) => ({ rooms: rooms.map((r) => ({
-    ...r, members: r.members.map((m) => ({ ...m, platform: 'hermes' }))
-  })) }))
-  await submitBrief('room', '@Muse first')
-  await submitBrief('room', '@Muse second')
-  clearRoomTranscript('room')
-  await submitBrief('room', '@Muse new conversation')
-  await submitBrief('room', '@Muse follow up')
-  expect(keys.slice(0, 2)).toEqual(['room-Muse', 'room-Muse'])
-  expect(keys[2]).toBeTruthy()
-  expect(keys[2]).not.toBe(keys[0])
-  expect(keys[3]).toBe(keys[2])
-})
-
 it('lets another account take over while an interrupted member is still preparing a session', async () => {
   let finish!: (session: { sessionId: string }) => void
   const startSession = vi.fn(() => new Promise((resolve) => { finish = resolve }))
@@ -862,18 +842,11 @@ it('retains the confirmed v0.14 final when starting the next brief after hydrati
   expect(useRooms.getState().rooms[0]?.messages[0]?.final).toBe(true)
 })
 
-it('gives Hark a plain assistant frame plus the hardened workspace portal instead of [TOOL] instructions', async () => {
+it('gives Hark a plain assistant frame instead of [TOOL] instructions', async () => {
   const manage = vi.fn().mockResolvedValue({ tools: [{ name: 'read', inputSchema: { type: 'object' } }] })
-  const portal = vi.fn().mockResolvedValue({
-    running: true,
-    publicUrl: 'https://portal.example.trycloudflare.com',
-    entryUrl: 'https://portal.example.trycloudflare.com/?token=abc',
-    tools: []
-  })
   vi.stubGlobal('window', {
     electron: {
       workspace: { manage, run: vi.fn() },
-      workspacePortal: { manage: portal },
       hark: { rpc: vi.fn().mockResolvedValue({ ok: true, data: { conversationId: 'hark-conv-1' } }) }
     }
   })
@@ -882,7 +855,7 @@ it('gives Hark a plain assistant frame plus the hardened workspace portal instea
     'manual',
     async (msg) => {
       sentPrompts.push(msg.text)
-      return '收到，已通过工作区门户读取资料。'
+      return '收到，已处理请求。'
     },
     4,
     [{ name: 'HarkBot', botId: 'hark-bot', platform: 'hark' as const, accountId: 'acc-hark', cursor: 0 }]
@@ -896,36 +869,9 @@ it('gives Hark a plain assistant frame plus the hardened workspace portal instea
   expect(prompt).not.toContain('Members:')
   expect(prompt).not.toContain('Human brief:')
   expect(prompt).toContain('Please help with the user’s request')
-  expect(prompt).toContain('https://portal.example.trycloudflare.com/?token=abc')
-  expect(portal).toHaveBeenCalledWith({ op: 'open', scope: 'room' })
   expect(manage).not.toHaveBeenCalled()
 })
 
-
-it('gates Orca bots out of collaboration rooms so Home chats never receive room prompts', () => {
-  expect(supportsCollabRooms('orca')).toBe(false)
-  expect(supportsCollabRooms('meta-muse')).toBe(true)
-  fixture('manual', async () => '')
-  useBotStore.setState((s) => ({
-    bots: [
-      ...s.bots,
-      {
-        id: 'orca-bot',
-        name: 'Orcy',
-        platformId: 'orca',
-        accountIds: ['acc-orca'],
-        activeAccountId: 'acc-orca'
-      } as Bot
-    ],
-    accounts: {
-      'acc-orca': { id: 'acc-orca', platformId: 'orca', displayName: 'Orcy', handle: 'Orcy @ local', status: 'online' }
-    }
-  }))
-  const res = addMemberToRoom('room', 'orca-bot')
-  expect(res.ok).toBe(false)
-  expect(res.error).toContain('Orca')
-  expect(useRooms.getState().rooms[0]?.members.some((m) => m.botId === 'orca-bot')).toBe(false)
-})
 
 it.each(['review', 'single'] as const)('retries a failed %s round with the original routing and material', async (replyPlan) => {
   const calls: OutgoingMessage[] = []

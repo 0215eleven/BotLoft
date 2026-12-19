@@ -1,8 +1,6 @@
 import { DISPLAY_LOCALE_CHANNEL } from '@shared/displayLocale'
 import { getNativeDisplayLocale, setNativeDisplayLocale } from './nativeDisplayCopy'
-import { registerSlackIpc, stopSlack } from './slack/slackIpc'
 import { registerWorkspaceIpc, stopWorkspaces } from './mcp/hub'
-import { registerWorkspacePortalIpc, stopWorkspacePortals } from './mcp/workspacePortal'
 import { registerDispatchMcpIpc, stopDispatchConnector } from './mcp/dispatchIpc'
 import { join } from 'node:path'
 import { app, autoUpdater, BrowserWindow, ipcMain, Menu, shell } from 'electron'
@@ -252,9 +250,7 @@ app.on('before-quit', (event) => {
   shutdownStarted = true
   shutdownMainPlatforms()
   const cleanup = Promise.allSettled([
-    stopSlack(),
     stopWorkspaces(),
-    stopWorkspacePortals(),
     stopDispatchConnector(),
     stopMobileSyncServer(),
     closeAllLocalProxyBridges()
@@ -280,9 +276,7 @@ app.whenReady().then(async () => {
   registerMobileSyncIpc()
   registerVaultIpc()
   registerWorkspaceIpc(() => mainWindow)
-  registerWorkspacePortalIpc(() => mainWindow)
   registerDispatchMcpIpc(() => mainWindow)
-  registerSlackIpc(() => mainWindow)
   registerDisplayIpc()
   mainWindow = createMainWindow()
   readyForDeepLinks = true

@@ -51,11 +51,8 @@ export const PLATFORM_LABELS: Record<PlatformId, string> = {
   hark: 'Hark Pro',
   gemini: 'Google Gemini (API Key)',
   'gemini-web': 'Gemini Web',
-  hermes: 'Hermes',
   antigravity: 'Antigravity',
-  cue: 'Cue (Manus)',
-  'ds-bot': 'DS Bot',
-  orca: 'Orca'
+  cue: 'Cue (Manus)'
 }
 
 export function errorMessage(error: unknown): string {

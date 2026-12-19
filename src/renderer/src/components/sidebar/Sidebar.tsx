@@ -52,17 +52,11 @@ export function Sidebar({ onAddBot }: SidebarProps) {
           ? 'hark-accounts'
           : selectedPlatformId === 'gemini' ? 'gemini-accounts'
           : selectedPlatformId === 'gemini-web' ? 'gemini-web-accounts'
-          : selectedPlatformId === 'hermes'
-            ? 'hermes-accounts'
-            : selectedPlatformId === 'antigravity'
-              ? 'antigravity-accounts'
-              : selectedPlatformId === 'cue'
-                ? 'cue-accounts'
-                : selectedPlatformId === 'ds-bot'
-                  ? 'ds-bot-accounts'
-                  : selectedPlatformId === 'orca'
-                    ? 'orca-accounts'
-                    : 'muse-accounts'
+          : selectedPlatformId === 'antigravity'
+            ? 'antigravity-accounts'
+            : selectedPlatformId === 'cue'
+              ? 'cue-accounts'
+              : 'muse-accounts'
 
   // Typing while the sidebar has focus starts a search.
   const typeToSearch = (event: KeyboardEvent<HTMLDivElement>) => {

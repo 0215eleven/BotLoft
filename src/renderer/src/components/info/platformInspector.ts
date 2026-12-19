@@ -89,17 +89,6 @@ export const PLATFORM_INSPECTORS: Record<PlatformId, PlatformInspectorSpec> = {
     supportsQuickNewConversation: true,
     tabs: [{ id: 'overview', label: 'Overview' }]
   },
-  hermes: {
-    platformId: 'hermes',
-    displayName: 'Hermes',
-    protocolLabel: 'HTTP/SSE · API Server',
-    supportsWebSession: false,
-    supportsQuickNewConversation: true,
-    tabs: [
-      { id: 'overview', label: 'Overview' },
-      { id: 'computer', label: 'Tools' }
-    ]
-  },
   antigravity: {
     platformId: 'antigravity',
     displayName: 'Antigravity',
@@ -124,26 +113,6 @@ export const PLATFORM_INSPECTORS: Record<PlatformId, PlatformInspectorSpec> = {
       { id: 'computer', label: 'Computer' },
       { id: 'members', label: 'Agents' }
     ]
-  },
-  'ds-bot': {
-    platformId: 'ds-bot',
-    displayName: 'DS Bot',
-    protocolLabel: 'DSH Native · Noise Relay · MCP',
-    supportsWebSession: false,
-    supportsQuickNewConversation: false,
-    tabs: [
-      { id: 'overview', label: 'Overview' },
-      { id: 'memory', label: 'Memory' },
-      { id: 'members', label: 'Agents' }
-    ]
-  },
-  orca: {
-    platformId: 'orca',
-    displayName: 'Orca',
-    protocolLabel: 'orca CLI · local / paired host',
-    supportsWebSession: false,
-    supportsQuickNewConversation: false,
-    tabs: [{ id: 'overview', label: 'Overview' }]
   }
 }
 

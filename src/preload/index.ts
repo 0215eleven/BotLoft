@@ -2,22 +2,17 @@ import { DISPLAY_LOCALE_CHANNEL, isDisplayLocale } from '@shared/displayLocale'
 import { DISPATCH_MCP_CHANNEL } from '@shared/dispatchMcp'
 import type { GeminiEvent } from '@shared/gemini'
 import { SETTINGS_MENU_CHANNEL } from '@shared/settingsMenu'
-import { SLACK_CHANNEL, SLACK_INBOUND, type SlackInbound } from '@shared/slack'
 import { WORKSPACE_CHANNEL } from '@shared/workspace'
-import { WORKSPACE_PORTAL_CHANNEL } from '@shared/workspacePortal'
 import { contextBridge, ipcRenderer } from 'electron'
 import type { BotHubBridge } from '@shared/bridge'
 import {
   ANTIGRAVITY_CHANNELS,
   CUE_CHANNELS,
   DOT_CHANNELS,
-  DS_BOT_CHANNELS,
   GEMINI_CHANNELS,
   GEMINI_WEB_CHANNELS,
   GROK_CHANNELS,
   HARK_CHANNELS,
-  HERMES_CHANNELS,
-  ORCA_CHANNELS,
   MUSE_CHANNELS,
   UPDATE_CHANNELS,
   VAULT_CHANNELS,
@@ -25,12 +20,9 @@ import {
   type AntigravityMainEvent,
   type CueMainEvent,
   type DotMainEvent,
-  type DsBotMainEvent,
   type GeminiWebMainEvent,
   type GrokMainEvent,
   type HarkMainEvent,
-  type HermesMainEvent,
-  type OrcaMainEvent,
   type MuseMainEvent,
   type UpdateStatusEvent
 } from '@shared/ipc'
@@ -179,19 +171,6 @@ const bridge: BotHubBridge = {
       return () => ipcRenderer.removeListener(DOT_CHANNELS.event, handler)
     }
   },
-  hermes: {
-    configure: (request) => ipcRenderer.invoke(HERMES_CHANNELS.configure, request),
-    detectLocal: (baseUrl) => ipcRenderer.invoke(HERMES_CHANNELS.detectLocal, baseUrl),
-    authStatus: (accountId) => ipcRenderer.invoke(HERMES_CHANNELS.authStatus, accountId),
-    listAccounts: () => ipcRenderer.invoke(HERMES_CHANNELS.listAccounts),
-    clearAuth: (accountId) => ipcRenderer.invoke(HERMES_CHANNELS.clearAuth, accountId),
-    rpc: (request) => ipcRenderer.invoke(HERMES_CHANNELS.rpc, request),
-    onEvent: (listener) => {
-      const handler = (_event: unknown, payload: HermesMainEvent) => listener(payload)
-      ipcRenderer.on(HERMES_CHANNELS.event, handler)
-      return () => ipcRenderer.removeListener(HERMES_CHANNELS.event, handler)
-    }
-  },
   antigravity: {
     openLogin: (request) => ipcRenderer.invoke(ANTIGRAVITY_CHANNELS.openLogin, request),
     cancelLogin: (accountId) => ipcRenderer.invoke(ANTIGRAVITY_CHANNELS.cancelLogin, accountId),
@@ -257,46 +236,9 @@ const bridge: BotHubBridge = {
       return () => ipcRenderer.removeListener(GEMINI_CHANNELS.event, handler)
     }
   },
-  dsBot: {
-    configure: (request) => ipcRenderer.invoke(DS_BOT_CHANNELS.configure, request),
-    detectLocal: () => ipcRenderer.invoke(DS_BOT_CHANNELS.detectLocal),
-    authStatus: (accountId) => ipcRenderer.invoke(DS_BOT_CHANNELS.authStatus, accountId),
-    listAccounts: () => ipcRenderer.invoke(DS_BOT_CHANNELS.listAccounts),
-    clearAuth: (accountId) => ipcRenderer.invoke(DS_BOT_CHANNELS.clearAuth, accountId),
-    rpc: (request) => ipcRenderer.invoke(DS_BOT_CHANNELS.rpc, request),
-    onEvent: (listener) => {
-      const handler = (_event: unknown, payload: DsBotMainEvent) => listener(payload)
-      ipcRenderer.on(DS_BOT_CHANNELS.event, handler)
-      return () => ipcRenderer.removeListener(DS_BOT_CHANNELS.event, handler)
-    }
-  },
-  orca: {
-    configure: (request) => ipcRenderer.invoke(ORCA_CHANNELS.configure, request),
-    detectLocal: (request) => ipcRenderer.invoke(ORCA_CHANNELS.detectLocal, request),
-    authStatus: (accountId) => ipcRenderer.invoke(ORCA_CHANNELS.authStatus, accountId),
-    listAccounts: () => ipcRenderer.invoke(ORCA_CHANNELS.listAccounts),
-    clearAuth: (accountId) => ipcRenderer.invoke(ORCA_CHANNELS.clearAuth, accountId),
-    rpc: (request) => ipcRenderer.invoke(ORCA_CHANNELS.rpc, request),
-    onEvent: (listener) => {
-      const handler = (_event: unknown, payload: OrcaMainEvent) => listener(payload)
-      ipcRenderer.on(ORCA_CHANNELS.event, handler)
-      return () => ipcRenderer.removeListener(ORCA_CHANNELS.event, handler)
-    }
-  },
-  slack: {
-    request: (req) => ipcRenderer.invoke(SLACK_CHANNEL, req),
-    onMessage: (callback) => {
-      const handler = (_event: unknown, msg: SlackInbound) => callback(msg)
-      ipcRenderer.on(SLACK_INBOUND, handler)
-      return () => { ipcRenderer.off(SLACK_INBOUND, handler) }
-    }
-  },
   workspace: {
     manage: (scope, request) => ipcRenderer.invoke(WORKSPACE_CHANNEL, scope, request),
     run: (scope, tool, args, recipient) => ipcRenderer.invoke(WORKSPACE_CHANNEL, scope, { op: 'run', tool, args, recipient })
-  },
-  workspacePortal: {
-    manage: (request) => ipcRenderer.invoke(WORKSPACE_PORTAL_CHANNEL, request)
   },
   dispatchMcp: {
     request: (request) => ipcRenderer.invoke(DISPATCH_MCP_CHANNEL, request)
@@ -308,6 +250,7 @@ const bridge: BotHubBridge = {
     rotatePairing: () => ipcRenderer.invoke(MOBILE_SYNC_CHANNELS.rotatePairing),
     setIncludeDirectCredentials: (enabled) =>
       ipcRenderer.invoke(MOBILE_SYNC_CHANNELS.setIncludeDirectCredentials, enabled),
+    setRelayUrl: (relayUrl) => ipcRenderer.invoke(MOBILE_SYNC_CHANNELS.setRelayUrl, relayUrl),
     revokeDevice: (deviceId) => ipcRenderer.invoke(MOBILE_SYNC_CHANNELS.revokeDevice, deviceId),
     exportOfflineBundle: () => ipcRenderer.invoke(MOBILE_SYNC_CHANNELS.exportOfflineBundle),
     pushSnapshot: (snapshot) => ipcRenderer.send(MOBILE_SYNC_CHANNELS.pushSnapshot, snapshot),

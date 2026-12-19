@@ -196,3 +196,14 @@
 "Pair Desktop for Native Chat" = "Pair Desktop for Native Chat";
 "Scan the desktop QR code to use supported bots in BotLoft’s native chat." = "Scan the desktop QR code to use supported bots in BotLoft’s native chat.";
 "Web bots open an embedded web session. Hermes connects directly without a webpage." = "Web bots open an embedded web session. Hermes connects directly without a webpage.";
+"Opens an isolated web session on this device without needing the desktop app." = "Opens an isolated web session on this device without needing the desktop app.";
+"Public HTTPS Relay" = "Public HTTPS Relay";
+"Used automatically on 4G/5G when your phone leaves the desktop Wi-Fi. LAN is always tried first." = "Used automatically on 4G/5G when your phone leaves the desktop Wi-Fi. LAN is always tried first.";
+"Save Relay" = "Save Relay";
+"Clear" = "Clear";
+"Relay saved" = "Relay saved";
+"Relay cleared" = "Relay cleared";
+"Relay URL must start with https:// (without query or credentials)." = "Relay URL must start with https:// (without query or credentials).";
+"Connected via HTTPS Relay · %@" = "Connected via HTTPS Relay · %@";
+"%@ · HTTPS Relay" = "%@ · HTTPS Relay";
+"Could not reach the desktop (tried %@). Check that both devices share a network, Tailscale, or a reachable HTTPS relay, and that Mobile Sync is on." = "Could not reach the desktop (tried %@). Check that both devices share a network, Tailscale, or a reachable HTTPS relay, and that Mobile Sync is on.";

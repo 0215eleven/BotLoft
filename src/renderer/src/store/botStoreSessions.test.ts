@@ -1,19 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { HermesAdapter } from '@adapters/hermes/HermesAdapter'
+import { MuseAdapter } from '@adapters/meta-muse/adapter'
 import { GeminiWebAdapter } from '@adapters/gemini-web/GeminiWebAdapter'
 import { startAdapterBridge } from '@/services/adapterBridge'
 import type { GeminiWebMainEvent } from '@shared/ipc'
-import { OrcaAdapter } from '@adapters/orca/OrcaAdapter'
 import { adapterRegistry } from '@adapters/registry'
-import { orcaHistoryHash } from '@shared/orcaHistory'
 import type { PlatformAdapter, PlatformId, SendReceipt } from '@adapters/types'
 import type { Bot, BotAccount, ChatMediaPart, ChatMessage } from '@/types'
 import { disambiguateGrokBotName, grokNamesForOtherAccounts, materializeAccounts, newCueBotName, syncedCueBotName, uniqueGroupName } from './botNaming'
 import { cancelPlatformTurn, flushWorkspacePersistence, poolAccountIds, PROXY_POOL_PLATFORMS, proxyPoolArgsForAccounts, uniqueBotName, useBotStore } from './botStore'
 import { SEND_HARD_TIMEOUT_MS, SEND_STILL_PENDING_TEXT, SEND_TIMEOUT_TEXT } from './delivery'
 import {
-  antigravityHistory, cueHistory, dotHistory, grokHistory, harkHistory, hermesHistory, mergeHydratedMessages, orcaHistory,
-  mergeIncomingReply, mergeReplyDelta, museHistory, reconcileOrcaHistory, sameChatMessage
+  antigravityHistory, cueHistory, dotHistory, grokHistory, harkHistory, mergeHydratedMessages,
+  mergeIncomingReply, mergeReplyDelta, museHistory, sameChatMessage
 } from './historyNormalizers'
 
 function deferred<T>() {
@@ -28,7 +26,7 @@ const bot: Bot = {
   name: 'Test Bot',
   emoji: '',
   description: '',
-  platformId: 'hermes',
+  platformId: 'meta-muse',
   groupId: 'g-work',
   accountIds: ['account-a', 'account-b'],
   activeAccountId: 'account-a',
@@ -40,12 +38,11 @@ const bot: Bot = {
 }
 
 const row = (id: string) => ({ id, role: 'user', text: id, createdAt: 1 })
-const hermesHistoryResponse = (id: string) => ({ ok: true, data: [row(id)] })
 const grokHistoryResponse = (id: string) => ({ ok: true, data: { hydrated: [row(id)] } })
 const store = useBotStore.getState
 
-function mockHermesSend(sendMessage: PlatformAdapter['sendMessage']) {
-  const adapter = new HermesAdapter()
+function mockMuseSend(sendMessage: PlatformAdapter['sendMessage']) {
+  const adapter = new MuseAdapter()
   const send = vi.spyOn(adapter, 'sendMessage').mockImplementation(sendMessage)
   vi.spyOn(adapterRegistry, 'get').mockReturnValue(adapter)
   return send
@@ -101,11 +98,15 @@ describe('bot naming', () => {
   })
 
   it('preserves existing proxy slots during targeted assignment', () => {
-    const accounts = { dot: connected('dot', 'dot'), muse: connected('meta-muse', 'muse'), hermes: connected('hermes', 'hermes') }
+    const accounts = {
+      dot: connected('dot', 'dot'),
+      muse: connected('meta-muse', 'muse'),
+      external: { id: 'external', platformId: 'legacy-external' }
+    }
     expect([...PROXY_POOL_PLATFORMS]).toEqual(['meta-muse', 'grok', 'dot', 'hark', 'gemini', 'gemini-web', 'antigravity', 'cue'])
-    expect(poolAccountIds(accounts)).toMatchObject({ assignableIds: ['muse', 'dot'], keepIds: ['dot', 'hermes'] })
-    expect(proxyPoolArgsForAccounts(accounts, ['dot', 'new', 'dot', 'hermes'])).toEqual({
-      accountIds: ['dot', 'new'], keepIds: ['muse', 'hermes']
+    expect(poolAccountIds(accounts)).toMatchObject({ assignableIds: ['muse', 'dot'], keepIds: ['dot', 'external'] })
+    expect(proxyPoolArgsForAccounts(accounts, ['dot', 'new', 'dot', 'external'])).toEqual({
+      accountIds: ['dot', 'new'], keepIds: ['muse', 'external']
     })
   })
 })
@@ -156,122 +157,6 @@ describe('history normalizers', () => {
     ])
   })
 
-  it('maps Orca Home history with synthesized ordering timestamps when entries have none', () => {
-    vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
-    expect(orcaHistory({}, botId, accountId)).toBeUndefined()
-    expect(orcaHistory({ sessionId: 'chat-home', messages: [] }, botId, accountId)).toEqual([])
-    const messages = orcaHistory({
-      sessionId: 'chat-home',
-      messages: [
-        null,
-        { id: '', role: 'user', text: 'no id' },
-        { id: 'orca_h_a_0', role: 'user', text: 'hello' },
-        { id: 'orca_h_b_0', role: 'assistant', text: 'Hi there.' },
-        { id: 'orca_h_c_0', role: 'system', text: 'ignored' },
-        { id: 'orca_h_d_0', role: 'assistant', text: 'Dated.', createdAt: 500_000 }
-      ]
-    }, botId, accountId)
-    expect(messages).toEqual([
-      { id: 'orca_h_a_0', botId, accountId, role: 'user', text: 'hello', createdAt: 498_000, delivery: 'sent' },
-      { id: 'orca_h_b_0', botId, accountId, role: 'bot', text: 'Hi there.', createdAt: 499_000, delivery: undefined },
-      { id: 'orca_h_d_0', botId, accountId, role: 'bot', text: 'Dated.', createdAt: 500_000, delivery: undefined }
-    ])
-    // No real timestamps at all: latest anchors at now, 1s apart, in order.
-    const undated = orcaHistory([
-      { id: 'orca_h_a_0', role: 'user', text: 'hello' },
-      { id: 'orca_h_b_0', role: 'assistant', text: 'Hi there.' }
-    ], botId, accountId)
-    expect(undated?.map((m) => m.createdAt)).toEqual([999_000, 1_000_000])
-    vi.restoreAllMocks()
-  })
-
-  it('synthesizes Orca timestamps across long mixed dated and undated histories in one pass', () => {
-    vi.spyOn(Date, 'now').mockReturnValue(500_000)
-    const rows = [
-      { id: 'pre_0', role: 'user', text: 'before anchor 0' },
-      { id: 'pre_1', role: 'assistant', text: 'before anchor 1' },
-      { id: 'anchor', role: 'assistant', text: 'anchor', createdAt: 100_000 },
-      ...Array.from({ length: 2_000 }, (_, i) => ({ id: `u_${i}`, role: 'user' as const, text: `undated ${i}` })),
-      { id: 'dated_later', role: 'assistant', text: 'real later', createdAt: 900_000 },
-      { id: 'after_later', role: 'user', text: 'after real' }
-    ]
-    const messages = orcaHistory(rows, botId, accountId)!
-    expect(messages).toHaveLength(rows.length)
-    expect(messages[0]!.createdAt).toBe(98_000)
-    expect(messages[1]!.createdAt).toBe(99_000)
-    expect(messages[2]!.createdAt).toBe(100_000)
-    expect(messages[3]!.createdAt).toBe(101_000)
-    for (let i = 402; i <= 2_002; i++) {
-      expect(messages[i]!.createdAt).toBe(500_000)
-    }
-    expect(messages[2_003]!.createdAt).toBe(900_000)
-    expect(messages[2_004]!.createdAt).toBe(500_000)
-    vi.restoreAllMocks()
-  })
-
-  it('reconciles Orca sliding-window history so repeated "ok" messages never collide or duplicate', () => {
-    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(10_000)
-    const sessionId = 'chat-home'
-    const okHash = orcaHistoryHash(sessionId, 'user', 'ok')
-    // Simulate main's window-local occurrence numbering as the newest-3 window slides.
-    const windowIds = (rows: Array<{ role: 'user' | 'assistant'; text: string }>) => {
-      const counts = new Map<string, number>()
-      return rows.map((r) => {
-        const hash = orcaHistoryHash(sessionId, r.role, r.text)
-        const n = counts.get(hash) ?? 0
-        counts.set(hash, n + 1)
-        return { id: `orca_h_${hash}_${n}`, role: r.role, text: r.text }
-      })
-    }
-
-    const w1 = orcaHistory(windowIds([
-      { role: 'user', text: 'ok' },
-      { role: 'assistant', text: 'hi' },
-      { role: 'user', text: 'ok' }
-    ]), botId, accountId)!
-    let merged = mergeHydratedMessages([], reconcileOrcaHistory(w1, [], accountId, sessionId))
-    expect(merged.map((m) => m.id)).toEqual([
-      `orca_h_${okHash}_0`,
-      `orca_h_${orcaHistoryHash(sessionId, 'assistant', 'hi')}_0`,
-      `orca_h_${okHash}_1`
-    ])
-
-    // Window slides: first "ok" falls off; main provisionally renumbers second "ok" to _0.
-    nowSpy.mockReturnValue(11_000)
-    const w2 = orcaHistory(windowIds([
-      { role: 'assistant', text: 'hi' },
-      { role: 'user', text: 'ok' },
-      { role: 'assistant', text: 'there' }
-    ]), botId, accountId)!
-    merged = mergeHydratedMessages(merged, reconcileOrcaHistory(w2, merged, accountId, sessionId))
-    expect(merged.map((m) => m.id)).toEqual([
-      `orca_h_${okHash}_0`,
-      `orca_h_${orcaHistoryHash(sessionId, 'assistant', 'hi')}_0`,
-      `orca_h_${okHash}_1`,
-      `orca_h_${orcaHistoryHash(sessionId, 'assistant', 'there')}_0`
-    ])
-
-    // Window slides again and a brand-new "ok" arrives at the tail: it must get _2, never reuse _0/_1.
-    nowSpy.mockReturnValue(12_000)
-    const w3 = orcaHistory(windowIds([
-      { role: 'user', text: 'ok' },
-      { role: 'assistant', text: 'there' },
-      { role: 'user', text: 'ok' }
-    ]), botId, accountId)!
-    merged = mergeHydratedMessages(merged, reconcileOrcaHistory(w3, merged, accountId, sessionId))
-    expect(merged.map((m) => m.text)).toEqual(['ok', 'hi', 'ok', 'there', 'ok'])
-    expect(merged.map((m) => m.id)).toEqual([
-      `orca_h_${okHash}_0`,
-      `orca_h_${orcaHistoryHash(sessionId, 'assistant', 'hi')}_0`,
-      `orca_h_${okHash}_1`,
-      `orca_h_${orcaHistoryHash(sessionId, 'assistant', 'there')}_0`,
-      `orca_h_${okHash}_2`
-    ])
-    expect(new Set(merged.map((m) => m.id)).size).toBe(5)
-    expect(merged.map((m) => m.createdAt)).toEqual([...merged.map((m) => m.createdAt)].sort((a, b) => a - b))
-    vi.restoreAllMocks()
-  })
-
   it('distinguishes missing Grok history from an empty transcript and preserves row coercions', () => {
     expect(grokHistory({}, botId, accountId, 'agent')).toBeUndefined()
     expect(grokHistory({ hydrated: [] }, botId, accountId, 'agent')).toEqual([])
@@ -281,13 +166,12 @@ describe('history normalizers', () => {
     ])
   })
 
-  it('keeps the distinct Muse, Hermes, and Antigravity attachment fields', () => {
+  it('keeps the distinct Muse and Antigravity attachment fields', () => {
     const message = { id: 'reply', text: ' reply ', createdAt: 0, media, tools }
     expect(museHistory([{ ...message, role: 'bot', widgets: [] }], botId, accountId)).toMatchObject([
       { ...message, role: 'bot', widgets: [] }
     ])
     const rows = [{ ...message, role: 'assistant' }]
-    expect(hermesHistory(rows, botId, accountId)).toMatchObject([{ ...message, role: 'bot' }])
     expect(antigravityHistory({ messages: rows }, botId, accountId)).toEqual([
       { id: 'reply', botId, accountId, role: 'bot', text: ' reply ', createdAt: 0, delivery: undefined, tools }
     ])
@@ -433,16 +317,6 @@ describe('history normalizers', () => {
 describe('platform cancellation', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it.each([
-    ['Gateway refused to stop', 'Gateway refused to stop'],
-    ['', '未能确认停止 Hermes 运行']
-  ])('rejects an unconfirmed Hermes stop with %j', async (message, expected) => {
-    const rpc = vi.fn().mockResolvedValue({ ok: false, message })
-    vi.stubGlobal('window', { electron: { hermes: { rpc } } })
-    await expect(cancelPlatformTurn(bot)).rejects.toThrow(expected)
-    expect(rpc).toHaveBeenCalledExactlyOnceWith({ accountId: bot.activeAccountId, op: 'stopRun' })
-  })
-
   it('passes the selected session to Muse and propagates its cancellation error', async () => {
     const cancelChat = vi.fn().mockRejectedValue(new Error('Muse cancel failed'))
     vi.stubGlobal('window', { electron: { muse: { cancelChat } } })
@@ -478,41 +352,6 @@ describe('platform cancellation', () => {
     })
     expect(dot).toHaveBeenCalledExactlyOnceWith({ accountId: bot.activeAccountId, op: 'cancelTurn' })
     expect(antigravity).toHaveBeenCalledExactlyOnceWith(bot.activeAccountId)
-  })
-
-  it('wires Orca stopRun into cancelPlatformTurn and aborts in-flight 1-1 sends on cancelGeneration', async () => {
-    const rpc = vi.fn().mockResolvedValue({ ok: true, data: { stopped: true } })
-    vi.stubGlobal('window', { electron: { orca: { rpc, onEvent: () => () => undefined } } })
-    const orcaBot = { ...bot, platformId: 'orca' as const }
-    await cancelPlatformTurn(orcaBot)
-    expect(rpc).toHaveBeenCalledExactlyOnceWith({ accountId: orcaBot.activeAccountId, op: 'stopRun' })
-
-    let seenSignal: AbortSignal | undefined
-    const adapter = new OrcaAdapter()
-    const sendSpy = vi.spyOn(adapter, 'sendMessage').mockImplementation(async (msg) => {
-      seenSignal = msg.signal
-      msg.signal?.throwIfAborted()
-      return await new Promise<SendReceipt>((_resolve, reject) => {
-        msg.signal?.addEventListener('abort', () => reject(new DOMException('Orca CLI command aborted', 'AbortError')), { once: true })
-      })
-    })
-    vi.spyOn(adapterRegistry, 'get').mockReturnValue(adapter)
-    const account = connected('orca')
-    useBotStore.setState({
-      bots: [orcaBot],
-      accounts: { [account.id]: account },
-      messages: {},
-      typing: {}
-    })
-    const sending = store().sendMessage(orcaBot.id, 'stop me')
-    expect(seenSignal).toBeInstanceOf(AbortSignal)
-    expect(seenSignal?.aborted).toBe(false)
-    await store().cancelGeneration(orcaBot.id)
-    await sending
-    expect(seenSignal?.aborted).toBe(true)
-    expect(store().typing[orcaBot.id]).toBeUndefined()
-    expect(store().messages[orcaBot.id]?.[0]).toMatchObject({ delivery: 'failed', error: '已停止 Orca 运行' })
-    sendSpy.mockRestore()
   })
 })
 
@@ -560,7 +399,7 @@ describe('session navigation', () => {
   beforeEach(() => {
     useBotStore.setState({
       bots: [bot], messages: {}, accounts: {}, replyingTo: {}, typing: {}, activity: {},
-      chatActionErrors: {}, hermesSessionErrors: {}, selectedBotId: bot.id
+      chatActionErrors: {}, selectedBotId: bot.id
     })
   })
 
@@ -571,7 +410,7 @@ describe('session navigation', () => {
     vi.restoreAllMocks()
   })
 
-  it.each(['meta-muse', 'hermes', 'antigravity'] as const)(
+  it.each(['meta-muse', 'antigravity'] as const)(
     'restores the %s retry target when the selected history fails',
     async (platformId) => {
       const account = connected(platformId)
@@ -584,11 +423,9 @@ describe('session navigation', () => {
       })
       vi.stubGlobal('window', { electron: {
         muse: { loadSessionHistory: () => history.promise },
-        hermes: { rpc: () => history.promise },
         antigravity: { rpc: () => history.promise }
       } })
-      const select = platformId === 'meta-muse' ? store().switchMuseSession
-        : platformId === 'hermes' ? store().switchHermesSession : store().switchAntigravitySession
+      const select = platformId === 'meta-muse' ? store().switchMuseSession : store().switchAntigravitySession
       const loading = select(bot.id, 'other')
       await store().retryMessage(bot.id, 'failed')
       expect(sendMessage).not.toHaveBeenCalled()
@@ -603,16 +440,16 @@ describe('session navigation', () => {
   )
 
   it('keeps new messages sent to the selected target when its history load fails', async () => {
-    const account = connected('hermes')
+    const account = connected('meta-muse')
     const history = deferred<unknown>()
-    mockHermesSend(async () => ({ acceptedAt: 1, messageId: 'id', sessionId: 'selected' }))
-    vi.stubGlobal('window', { electron: { hermes: { rpc: () => history.promise } } })
+    mockMuseSend(async () => ({ acceptedAt: 1, messageId: 'id', sessionId: 'selected' }))
+    vi.stubGlobal('window', { electron: { muse: { loadSessionHistory: () => history.promise } } })
     useBotStore.setState({
       bots: [bot], accounts: { [account.id]: account }, messages: { [bot.id]: [chatMessage('previous')] }
     })
-    const loading = store().switchHermesSession(bot.id, 'selected')
+    const loading = store().switchMuseSession(bot.id, 'selected')
     await store().sendMessage(bot.id, 'new in selected')
-    history.resolve({ ok: false, message: 'timeout' })
+    history.reject(new Error('timeout'))
     await loading
     expect(store().bots[0]?.activeSessionId).toBe('selected')
     expect(store().messages[bot.id]?.map(m => m.text)).toEqual(['new in selected'])
@@ -798,17 +635,17 @@ describe('session navigation', () => {
     expect(store().messages[bot.id]).toEqual([])
   })
 
-  it('keeps the most recently selected Hermes history when requests finish out of order', async () => {
-    const first = deferred<ReturnType<typeof hermesHistoryResponse>>()
-    const second = deferred<ReturnType<typeof hermesHistoryResponse>>()
-    const rpc = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
-    vi.stubGlobal('window', { electron: { hermes: { rpc } } })
+  it('keeps the most recently selected Muse history when requests finish out of order', async () => {
+    const first = deferred<ReturnType<typeof row>[]>()
+    const second = deferred<ReturnType<typeof row>[]>()
+    const loadSessionHistory = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    vi.stubGlobal('window', { electron: { muse: { loadSessionHistory } } })
 
-    const firstLoad = store().switchHermesSession(bot.id, 'session-a')
-    const secondLoad = store().switchHermesSession(bot.id, 'session-b')
-    second.resolve(hermesHistoryResponse('message-b'))
+    const firstLoad = store().switchMuseSession(bot.id, 'session-a')
+    const secondLoad = store().switchMuseSession(bot.id, 'session-b')
+    second.resolve([row('message-b')])
     await secondLoad
-    first.resolve(hermesHistoryResponse('message-a'))
+    first.resolve([row('message-a')])
     await firstLoad
 
     expect(store().bots[0]?.activeSessionId).toBe('session-b')
@@ -866,7 +703,7 @@ describe('session navigation', () => {
     expect(store().accounts[account.id]?.status).toBe('online')
   })
 
-  it.each(['meta-muse', 'hermes', 'antigravity'] as const)(
+  it.each(['meta-muse', 'antigravity'] as const)(
     'merges %s history with messages sent and streamed during a history load',
     async (platformId) => {
       const history = deferred<unknown>()
@@ -880,11 +717,9 @@ describe('session navigation', () => {
       } as unknown as PlatformAdapter)
       vi.stubGlobal('window', { electron: {
         muse: { loadSessionHistory: () => history.promise },
-        hermes: { rpc: () => history.promise },
         antigravity: { rpc: () => history.promise }
       } })
-      const load = platformId === 'meta-muse' ? store().switchMuseSession
-        : platformId === 'hermes' ? store().switchHermesSession : store().switchAntigravitySession
+      const load = platformId === 'meta-muse' ? store().switchMuseSession : store().switchAntigravitySession
       const loading = load(bot.id, 'selected')
       const now = Date.now()
       await store().sendMessage(bot.id, 'repeat')
@@ -898,8 +733,7 @@ describe('session navigation', () => {
         { ...row('remote-answer'), role: platformId === 'meta-muse' ? 'bot' : 'assistant', text: 'final snapshot with a different ID', createdAt: now },
         { ...row('later-history'), createdAt: now + 20_000 }
       ]
-      history.resolve(platformId === 'meta-muse' ? rows
-        : { ok: true, data: platformId === 'hermes' ? rows : { messages: rows } })
+      history.resolve(platformId === 'meta-muse' ? rows : { ok: true, data: { messages: rows } })
       await loading
       const messages = store().messages[bot.id] ?? []
       expect(messages.map((message) => message.text)).toEqual([
@@ -933,106 +767,6 @@ describe('session navigation', () => {
     expect(rpc).toHaveBeenCalledTimes(3)
     expect(store().bots[0]?.activeSessionId).toBe('new-a')
     expect(store().messages[bot.id]?.map((message) => message.id)).toEqual(['new-a'])
-  })
-
-  it('hydrates Orca Home history without duplicating turns already sent from BotLoft', async () => {
-    const account = connected('orca')
-    const history = {
-      ok: true,
-      data: {
-        sessionId: 'chat-home',
-        messages: [
-          { id: 'orca_h_a_0', role: 'user', text: 'hello' },
-          { id: 'orca_h_b_0', role: 'assistant', text: 'Hi there.' },
-          { id: 'orca_h_c_0', role: 'assistant', text: 'Latest from Orca app.' }
-        ]
-      }
-    }
-    const rpc = vi.fn().mockResolvedValue(history)
-    vi.stubGlobal('window', { electron: { orca: { rpc } } })
-    useBotStore.setState({
-      bots: [{ ...bot, platformId: 'orca', activeSessionId: 'stale-automation-thread' }],
-      accounts: { [account.id]: account },
-      messages: {
-        [bot.id]: [
-          chatMessage('msg_local', { text: 'hello', createdAt: 10, delivery: 'sent' }),
-          chatMessage('orcam_local', { role: 'bot', text: 'Hi there.', createdAt: 20 })
-        ]
-      }
-    })
-    expect(await store().hydrateOrcaBotHistory(bot.id)).toBe(3)
-    expect(rpc).toHaveBeenCalledExactlyOnceWith({ accountId: account.id, op: 'getHistory' })
-    expect(store().bots[0]?.activeSessionId).toBe('chat-home')
-    expect(store().messages[bot.id]?.map((m) => m.text)).toEqual([
-      'hello', 'Hi there.', 'Latest from Orca app.'
-    ])
-    const firstIds = store().messages[bot.id]?.map((m) => m.id)
-    const firstTimes = store().messages[bot.id]?.map((m) => m.createdAt)
-    // Re-hydration (poll/focus) is a no-op: same ids, same timestamps.
-    expect(await store().hydrateOrcaBotHistory(bot.id)).toBe(3)
-    expect(store().messages[bot.id]?.map((m) => m.id)).toEqual(firstIds)
-    expect(store().messages[bot.id]?.map((m) => m.createdAt)).toEqual(firstTimes)
-    // Real local send times are adopted instead of re-anchoring to hydration time.
-    expect(firstTimes?.slice(0, 2)).toEqual([10, 20])
-  })
-
-  it('adopts Orca hydrated replies over premature no-reply flags and survives sliding windows', async () => {
-    const account = connected('orca')
-    const sessionId = 'chat-home'
-    const windowIds = (rows: Array<{ role: 'user' | 'assistant'; text: string }>) => {
-      const counts = new Map<string, number>()
-      return rows.map((r) => {
-        const hash = orcaHistoryHash(sessionId, r.role, r.text)
-        const n = counts.get(hash) ?? 0
-        counts.set(hash, n + 1)
-        return { id: `orca_h_${hash}_${n}`, role: r.role, text: r.text }
-      })
-    }
-    const rpc = vi.fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        data: {
-          sessionId,
-          messages: windowIds([
-            { role: 'user', text: 'ok' },
-            { role: 'assistant', text: 'Sure.' },
-            { role: 'user', text: 'ok' },
-            { role: 'assistant', text: 'Sure.' }
-          ])
-        }
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        data: {
-          sessionId,
-          messages: windowIds([
-            { role: 'assistant', text: 'Sure.' },
-            { role: 'user', text: 'ok' },
-            { role: 'assistant', text: 'Sure.' }
-          ])
-        }
-      })
-    vi.stubGlobal('window', { electron: { orca: { rpc } } })
-    useBotStore.setState({
-      bots: [{ ...bot, platformId: 'orca', activeSessionId: sessionId }],
-      accounts: { [account.id]: account },
-      messages: {
-        [bot.id]: [
-          chatMessage('msg_1', { text: 'ok', createdAt: 100, delivery: 'sent' }),
-          chatMessage('orcam_1', { role: 'bot', text: 'Sure.', createdAt: 200 }),
-          chatMessage('msg_2', { text: 'ok', createdAt: 300, delivery: 'no-reply', error: 'No reply' }),
-          chatMessage('orcam_2', { role: 'bot', text: 'Sure.', createdAt: 400 })
-        ]
-      }
-    })
-    await store().hydrateOrcaBotHistory(bot.id)
-    expect(store().messages[bot.id]).toHaveLength(4)
-    expect(store().messages[bot.id]?.map((m) => m.createdAt)).toEqual([100, 200, 300, 400])
-    expect(store().messages[bot.id]?.[2]).toMatchObject({ role: 'user', delivery: 'sent', error: undefined })
-
-    await store().hydrateOrcaBotHistory(bot.id)
-    expect(store().messages[bot.id]).toHaveLength(4)
-    expect(new Set(store().messages[bot.id]?.map((m) => m.id)).size).toBe(4)
   })
 
   it('rejects a Hark snapshot that identifies a different session', async () => {
@@ -1079,28 +813,14 @@ describe('session navigation', () => {
     expect(store().messages[bot.id]).toEqual([])
   })
 
-  it('does not let a pending Hermes creation undo a subsequent history selection', async () => {
-    const pending = deferred<{ ok: boolean; data: { id: string } }>()
-    const rpc = vi.fn().mockReturnValueOnce(pending.promise).mockResolvedValueOnce(hermesHistoryResponse('kept'))
-    vi.stubGlobal('window', { electron: { hermes: { rpc } } })
-
-    const creating = store().startNewHermesSession(bot.id)
-    await store().switchHermesSession(bot.id, 'existing')
-    pending.resolve({ ok: true, data: { id: 'new' } })
-    await creating
-
-    expect(store().bots[0]?.activeSessionId).toBe('existing')
-    expect(store().messages[bot.id]?.map((m) => m.id)).toEqual(['kept'])
-  })
-
   it('ignores history from before an account switch, even after switching back', async () => {
-    const pending = deferred<ReturnType<typeof hermesHistoryResponse>>()
-    vi.stubGlobal('window', { electron: { hermes: { rpc: () => pending.promise } } })
+    const pending = deferred<ReturnType<typeof row>[]>()
+    vi.stubGlobal('window', { electron: { muse: { loadSessionHistory: () => pending.promise } } })
 
-    const loading = store().switchHermesSession(bot.id, 'session-a')
+    const loading = store().switchMuseSession(bot.id, 'session-a')
     store().setActiveAccount(bot.id, 'account-b')
     store().setActiveAccount(bot.id, 'account-a')
-    pending.resolve(hermesHistoryResponse('stale'))
+    pending.resolve([row('stale')])
     await loading
 
     expect(store().messages[bot.id]).toBeUndefined()
@@ -1129,10 +849,10 @@ describe('session navigation', () => {
 
   it('records a late send receipt without changing the session selected after that send', async () => {
     const receipt = deferred<SendReceipt>()
-    mockHermesSend(() => receipt.promise)
+    mockMuseSend(() => receipt.promise)
 
     const sending = store().sendMessage(bot.id, 'Hi')
-    await store().switchHermesSession(bot.id, 'selected')
+    await store().switchMuseSession(bot.id, 'selected')
     receipt.resolve({ messageId: 'remote', acceptedAt: 1, sessionId: 'old-send-session' })
     await sending
 
@@ -1141,7 +861,7 @@ describe('session navigation', () => {
   })
 
   it('adopts a session assigned by the current send', async () => {
-    mockHermesSend(async () => ({ messageId: 'remote', acceptedAt: 1, sessionId: 'assigned-by-platform' }))
+    mockMuseSend(async () => ({ messageId: 'remote', acceptedAt: 1, sessionId: 'assigned-by-platform' }))
 
     await store().sendMessage(bot.id, 'Hi')
 
@@ -1154,7 +874,7 @@ describe('session navigation', () => {
     const first = deferred<SendReceipt>()
     const retry = deferred<SendReceipt>()
     let oldAcceptance: (() => void) | undefined
-    const sent = mockHermesSend((message) => {
+    const sent = mockMuseSend((message) => {
       if (!oldAcceptance) {
         oldAcceptance = message.onAccepted
         return first.promise
@@ -1233,50 +953,5 @@ describe('session navigation', () => {
     expect(await refresh).toBe(0)
     expect(store().bots.map((item) => item.id)).toEqual(['kept'])
     expect(store().accounts[account.id]).toBeDefined()
-  })
-
-  it.each([
-    { ok: false, status: 503, message: 'Gateway temporarily unavailable' },
-    { ok: true, data: {} }
-  ])('keeps the Hermes session and history when creation fails with %j', async (response) => {
-    vi.stubGlobal('window', { electron: { hermes: { rpc: async () => response } } })
-    const previous = { ...row('existing-message'), role: 'user' as const, botId: bot.id, accountId: bot.activeAccountId }
-    useBotStore.setState({ messages: { [bot.id]: [previous] } })
-
-    expect(await store().startNewHermesSession(bot.id)).toBe(false)
-    expect(store().bots[0]?.activeSessionId).toBe('initial')
-    expect(store().messages[bot.id]).toEqual([previous])
-    expect(store().hermesSessionErrors[bot.id]).toBeTruthy()
-  })
-
-  it('gives each new legacy Hermes chat its own key without reusing a cached native session', async () => {
-    const rpc = vi.fn()
-      .mockResolvedValueOnce({ ok: true, data: { sessionId: 'old-native-session', text: 'old reply' } })
-      .mockResolvedValueOnce({ ok: false, status: 404, message: 'Not supported' })
-      .mockResolvedValueOnce({ ok: true, data: { text: 'new reply' } })
-      .mockResolvedValueOnce({ ok: false, status: 405, message: 'Not supported' })
-      .mockResolvedValueOnce({ ok: true, data: { text: 'another reply' } })
-    vi.stubGlobal('window', { electron: { hermes: { rpc, onEvent: () => () => undefined } } })
-    vi.spyOn(adapterRegistry, 'get').mockReturnValue(new HermesAdapter())
-
-    await store().sendMessage(bot.id, 'Old conversation')
-    expect(store().bots[0]?.activeSessionId).toBe('old-native-session')
-    expect(await store().startNewHermesSession(bot.id)).toBe(true)
-    const firstKey = store().bots[0]?.hermesSessionKey
-    expect(firstKey).toBeTruthy()
-    expect(store().messages[bot.id]).toEqual([])
-    await store().sendMessage(bot.id, 'First legacy chat')
-    expect(rpc).toHaveBeenNthCalledWith(3, expect.objectContaining({
-      sessionId: undefined, sessionKey: firstKey
-    }))
-
-    expect(await store().startNewHermesSession(bot.id)).toBe(true)
-    const secondKey = store().bots[0]?.hermesSessionKey
-    expect(secondKey).toBeTruthy()
-    expect(secondKey).not.toBe(firstKey)
-    await store().sendMessage(bot.id, 'Second legacy chat')
-    expect(rpc).toHaveBeenNthCalledWith(5, expect.objectContaining({
-      sessionId: undefined, sessionKey: secondKey
-    }))
   })
 })

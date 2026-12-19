@@ -27,7 +27,6 @@ public struct PendingApprovalItem: Identifiable, Equatable {
 public final class BotLoftStore {
     public var snapshot: WorkspaceSnapshot = .empty
     public var pairedDesktop: PairedDesktopInfo?
-    public var directHermesCredentials: [DirectHermesCredential] = []
     public var connectionState: BridgeConnectionState = .unpaired
     public var typingByBotId: [String: Bool] = [:]
     public var desktopCapabilities: Set<String> = []
@@ -35,10 +34,8 @@ public final class BotLoftStore {
     public var pairingBusy = false
 
     private let bridge = DesktopBridgeClient()
-    private let directHermes = DirectHermesClient()
     private var reconnectTask: Task<Void, Never>?
     private var reconnectAttempt: Int = 0
-    private var activeDirectTasks: [String: Task<Void, Never>] = [:]
 
     private static var cacheUrl: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -49,7 +46,6 @@ public final class BotLoftStore {
 
     public init() {
         self.pairedDesktop = KeychainStore.loadPairedDesktop()
-        self.directHermesCredentials = KeychainStore.loadDirectHermesCredentials()
         loadCacheFromDisk()
         if let desktop = pairedDesktop {
             connectionState = .offline(hostName: desktop.hostName)
@@ -76,27 +72,18 @@ public final class BotLoftStore {
     public func status(for bot: SyncedBot) -> ConnectionStatus {
         if bot.isStandaloneWeb { return .online }
         if let acc = snapshot.accounts[bot.activeAccountId] {
-            if !connectionState.isBridgeConnected && bot.platformId == .hermes && directCredential(for: bot) != nil {
-                return .online
-            }
             return acc.status
         }
-        return directCredential(for: bot) != nil ? .online : .offline
+        return .offline
     }
 
     public var hasStandaloneBots: Bool {
-        !directHermesCredentials.isEmpty || snapshot.bots.contains(where: \.isStandaloneWeb)
-    }
-
-    public func directCredential(for bot: SyncedBot) -> DirectHermesCredential? {
-        guard bot.platformId == .hermes else { return nil }
-        return directHermesCredentials.first { $0.accountId == bot.activeAccountId || $0.botId == bot.id }
+        snapshot.bots.contains(where: \.isStandaloneWeb)
     }
 
     public func canSend(to bot: SyncedBot) -> Bool {
         if bot.isStandaloneWeb { return true }
-        if connectionState.isBridgeConnected { return true }
-        return directCredential(for: bot) != nil
+        return connectionState.isBridgeConnected
     }
 
     public func transportSummary(for bot: SyncedBot) -> String {
@@ -104,15 +91,15 @@ public final class BotLoftStore {
             return String(localized: "Direct Connection from This Device")
         }
         if case .connected(let hostName, _) = connectionState {
+            if pairedDesktop?.isRelayActive == true {
+                return String.localizedStringWithFormat(String(localized: "Connected via HTTPS Relay · %@"), hostName)
+            }
             return String.localizedStringWithFormat(String(localized: "Connected through %@"), hostName)
-        }
-        if directCredential(for: bot) != nil {
-            return String(localized: "Standalone Hermes")
         }
         return String(localized: "Offline read-only cache. Reconnects when the desktop is reachable.")
     }
 
-    // MARK: - Zero-Server QR Pairing
+    // MARK: - QR Pairing & Desktop Reconnection (LAN + Self-Hosted HTTPS Relay)
 
     public func pair(withUri rawUri: String) async {
         guard let payload = PairingPayload.parse(rawUri) else {
@@ -124,13 +111,10 @@ public final class BotLoftStore {
         defer { pairingBusy = false }
 
         do {
-            let (info, initialSnapshot, directCreds) = try await bridge.pair(payload: payload)
+            let (info, initialSnapshot) = try await bridge.pair(payload: payload)
             self.pairedDesktop = info
             self.desktopCapabilities = Set(info.serverCapabilities ?? [])
             KeychainStore.savePairedDesktop(info)
-            if !directCreds.isEmpty {
-                mergeDirectHermesCredentials(directCreds)
-            }
             applySnapshot(initialSnapshot)
             connectionState = .connected(hostName: info.hostName, activeHost: info.activeHost)
             openLiveSocket(for: info)
@@ -142,6 +126,24 @@ public final class BotLoftStore {
         }
     }
 
+    public func updateRelayUrl(_ rawUrl: String?) async throws {
+        guard var desktop = pairedDesktop else { return }
+        let trimmed = rawUrl?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if trimmed.isEmpty {
+            desktop.relayUrl = nil
+        } else {
+            guard let normalized = PairingPayload.normalizeRelayUrl(trimmed) else {
+                throw DesktopBridgeError.serverError(
+                    String(localized: "Relay URL must start with https:// (without query or credentials).")
+                )
+            }
+            desktop.relayUrl = normalized
+        }
+        self.pairedDesktop = desktop
+        KeychainStore.savePairedDesktop(desktop)
+        await reconnectDesktop()
+    }
+
     public func reconnectDesktop() async {
         guard var desktop = pairedDesktop else {
             connectionState = .unpaired
@@ -150,12 +152,15 @@ public final class BotLoftStore {
         connectionState = .connecting
         lastError = nil
 
-        var hostsToTry = [desktop.activeHost]
+        var hostsToTry: [String] = []
+        if !desktop.isRelayActive && !desktop.activeHost.isEmpty {
+            hostsToTry.append(desktop.activeHost)
+        }
         for h in desktop.candidateHosts where !hostsToTry.contains(h) {
             hostsToTry.append(h)
         }
 
-        if let best = await bridge.probeBestHost(hosts: hostsToTry, port: desktop.port) {
+        if let best = await bridge.probeBestHost(hosts: hostsToTry, port: desktop.port, relayUrl: desktop.relayUrl) {
             desktop.activeHost = best
             self.pairedDesktop = desktop
             KeychainStore.savePairedDesktop(desktop)
@@ -193,8 +198,7 @@ public final class BotLoftStore {
 
     public func wipeAllLocalData() {
         unpairDesktop()
-        KeychainStore.clearDirectHermesCredentials()
-        directHermesCredentials = []
+        KeychainStore.clearLegacyDirectHermesCredentials()
         snapshot = .empty
         typingByBotId = [:]
         desktopCapabilities = []
@@ -210,64 +214,11 @@ public final class BotLoftStore {
         }
         let plainData = try SyncCrypto.decryptAesGcmCombined(outer.payload, keyBase64Url: transferKey)
         let inner = try JSONDecoder().decode(OfflineSyncInnerPayload.self, from: plainData)
-        if let creds = inner.directCredentials, !creds.isEmpty {
-            mergeDirectHermesCredentials(creds)
-        }
         applySnapshot(inner.snapshot)
         lastError = nil
     }
 
-    // MARK: - Standalone Add Hermes Server (No Computer Needed)
-
-    public func addStandaloneHermes(name: String, baseUrl: String, apiKey: String?, model: String?) async throws {
-        let normalizedUrl = DirectHermesClient.normalizeBaseUrl(baseUrl)
-        let (_, defaultModel) = try await directHermes.probe(baseUrl: normalizedUrl, apiKey: apiKey)
-        let finalModel = (model?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) ? model!.trimmingCharacters(in: .whitespacesAndNewlines) : defaultModel
-
-        let accountId = "acc_ios_hermes_\(UUID().uuidString.prefix(8).lowercased())"
-        let botId = "bot_ios_hermes_\(UUID().uuidString.prefix(8).lowercased())"
-        let displayName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Hermes" : name.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        let cred = DirectHermesCredential(
-            accountId: accountId,
-            botId: botId,
-            botName: displayName,
-            baseUrl: normalizedUrl,
-            apiKey: apiKey?.trimmingCharacters(in: .whitespacesAndNewlines),
-            model: finalModel,
-            displayName: displayName
-        )
-        mergeDirectHermesCredentials([cred])
-
-        let groupId: String
-        if let firstGroup = snapshot.groups.first {
-            groupId = firstGroup.id
-        } else {
-            groupId = SyncedGroup.standaloneDefault.id
-            snapshot.groups.append(.standaloneDefault)
-        }
-        snapshot.accounts[accountId] = SyncedAccount(
-            id: accountId,
-            platformId: .hermes,
-            displayName: displayName,
-            handle: normalizedUrl,
-            status: .online
-        )
-        snapshot.bots.insert(
-            SyncedBot(
-                id: botId,
-                platformId: .hermes,
-                name: displayName,
-                avatarShape: "clover",
-                avatarColor: "green",
-                groupId: groupId,
-                activeAccountId: accountId
-            ),
-            at: 0
-        )
-        snapshot.messages[botId] = []
-        saveCacheToDisk()
-    }
+    // MARK: - Standalone Web Bots (No Computer Needed)
 
     @discardableResult
     public func addStandaloneWebBot(platformId: PlatformId, name: String, customUrl: String? = nil) -> SyncedBot {
@@ -319,12 +270,10 @@ public final class BotLoftStore {
         snapshot.bots.removeAll { $0.id == botId }
         snapshot.accounts.removeValue(forKey: removed.activeAccountId)
         snapshot.messages.removeValue(forKey: botId)
-        directHermesCredentials.removeAll { $0.botId == botId || $0.accountId == removed.activeAccountId }
-        KeychainStore.saveDirectHermesCredentials(directHermesCredentials)
         saveCacheToDisk()
     }
 
-    // MARK: - Messaging & Approvals (Dual-Mode: Desktop Bridge or Direct Hermes)
+    // MARK: - Messaging & Approvals (Desktop Bridge via LAN or HTTPS Relay)
 
     public func sendMessage(
         to bot: SyncedBot,
@@ -389,80 +338,11 @@ public final class BotLoftStore {
             return
         }
 
-        // Path 2: Standalone Direct Hermes SSE (computer asleep / away!)
-        if let cred = directCredential(for: bot) {
-            markMessageDelivery(botId: bot.id, messageId: clientMsgId, delivery: "sent", error: nil)
-            typingByBotId[bot.id] = true
-            activeDirectTasks[bot.id]?.cancel()
-            activeDirectTasks[bot.id] = Task {
-                do {
-                    let result = try await directHermes.streamChat(
-                        credential: cred,
-                        botId: bot.id,
-                        sessionId: bot.activeSessionId,
-                        text: trimmed,
-                        onDelta: { [weak self] msgId, partialText, tools, sid in
-                            Task { @MainActor in
-                                guard let self else { return }
-                                if let sid, let idx = self.snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
-                                    self.snapshot.bots[idx].activeSessionId = sid
-                                }
-                                self.appendOrUpdateMessage(
-                                    botId: bot.id,
-                                    message: SyncedMessage(
-                                        id: msgId,
-                                        botId: bot.id,
-                                        accountId: bot.activeAccountId,
-                                        role: "bot",
-                                        text: partialText,
-                                        createdAt: Date().timeIntervalSince1970 * 1000,
-                                        tools: tools.isEmpty ? nil : tools
-                                    )
-                                )
-                            }
-                        },
-                        onApproval: { [weak self] approvals in
-                            Task { @MainActor in
-                                self?.snapshot.approvals[bot.activeAccountId] = approvals
-                                if let first = approvals.first {
-                                    self?.postLocalNotification(title: String.localizedStringWithFormat(String(localized: "%@ Needs Approval"), bot.name), body: first.title)
-                                }
-                            }
-                        }
-                    )
-                    if let sid = result.sessionId, let idx = self.snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
-                        self.snapshot.bots[idx].activeSessionId = sid
-                    }
-                    self.appendOrUpdateMessage(
-                        botId: bot.id,
-                        message: SyncedMessage(
-                            id: result.messageId,
-                            botId: bot.id,
-                            accountId: bot.activeAccountId,
-                            role: "bot",
-                            text: result.finalText,
-                            createdAt: Date().timeIntervalSince1970 * 1000,
-                            tools: result.tools.isEmpty ? nil : result.tools
-                        )
-                    )
-                    self.typingByBotId[bot.id] = false
-                    self.saveCacheToDisk()
-                } catch {
-                    self.typingByBotId[bot.id] = false
-                    self.markMessageDelivery(botId: bot.id, messageId: clientMsgId, delivery: "failed", error: error.localizedDescription)
-                    self.lastError = error.localizedDescription
-                }
-            }
-            return
-        }
-
         markMessageDelivery(botId: bot.id, messageId: clientMsgId, delivery: "failed", error: String(localized: "Connect to the desktop app to message this platform."))
     }
 
     public func stopGeneration(for bot: SyncedBot) {
         typingByBotId[bot.id] = false
-        activeDirectTasks[bot.id]?.cancel()
-        activeDirectTasks.removeValue(forKey: bot.id)
         if let desktop = pairedDesktop, connectionState.isBridgeConnected {
             Task { await bridge.stopGeneration(desktop: desktop, botId: bot.id) }
         }
@@ -494,7 +374,6 @@ public final class BotLoftStore {
             bot.platformId.supportsCollabRooms &&
             !bot.isStandaloneWeb &&
             !bot.id.hasPrefix("bot_ios_") &&
-            directCredential(for: bot) == nil &&
             status(for: bot).isLive
         }
     }
@@ -681,9 +560,6 @@ public final class BotLoftStore {
             } catch {
                 lastError = error.localizedDescription
             }
-        } else if item.platformId == .hermes,
-                  let cred = directHermesCredentials.first(where: { $0.accountId == item.accountId }) {
-            try? await directHermes.decideApproval(credential: cred, approvalId: item.approval.id, decision: decision)
         }
     }
 
@@ -808,13 +684,6 @@ public final class BotLoftStore {
         }
         self.snapshot = merged
         saveCacheToDisk()
-    }
-
-    private func mergeDirectHermesCredentials(_ incoming: [DirectHermesCredential]) {
-        var map = Dictionary(uniqueKeysWithValues: directHermesCredentials.map { ($0.accountId, $0) })
-        for c in incoming { map[c.accountId] = c }
-        directHermesCredentials = Array(map.values)
-        KeychainStore.saveDirectHermesCredentials(directHermesCredentials)
     }
 
     private func appendOrUpdateMessage(botId: String, message: SyncedMessage) {

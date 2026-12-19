@@ -67,7 +67,7 @@ export function ApprovalsSection({
   platformId = 'meta-muse'
 }: {
   accountId: string
-  platformId?: 'meta-muse' | 'grok' | 'hermes' | 'ds-bot'
+  platformId?: 'meta-muse' | 'grok'
 }) {
   useDesktopLocale()
   const [pending, setPending] = useState<MuseApproval[]>([])

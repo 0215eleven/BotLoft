@@ -365,7 +365,6 @@ export function startMobileSyncBridge(): () => void {
       const bot = store.bots.find((b) => b.id === cmd.botId)
       if (!bot) return
       if (bot.platformId === 'meta-muse') void store.startNewMuseSession(bot.id)
-      else if (bot.platformId === 'hermes') void store.startNewHermesSession(bot.id)
       else if (bot.platformId === 'antigravity') store.startNewAntigravitySession(bot.id)
       else if (bot.platformId === 'grok' && bot.activeAccountId && bot.selectedAgentId) {
         void getBridge()
@@ -379,7 +378,7 @@ export function startMobileSyncBridge(): () => void {
           .catch(() => undefined)
       }
     } else if (cmd.kind === 'decideApproval') {
-      const adapter = adapterRegistry.get(cmd.platformId)
+      const adapter = adapterRegistry.get(cmd.platformId as PlatformId)
       if (adapter?.decideApproval) {
         void adapter
           .decideApproval(cmd.accountId, cmd.approvalId, cmd.decision)

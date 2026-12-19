@@ -32,19 +32,13 @@ struct RootTabView: View {
     @State private var activeChatBotId: String? = nil
     @State private var activeRoomId: String? = nil
     @State private var showQRScanner = false
-    @State private var showAddHermes = false
     @State private var showAddPicker = false
     @State private var pendingWebPlatform: PlatformId? = nil
     @Namespace private var dockNamespace
 
     private func handlePickPlatform(_ platform: PlatformId) {
-        // Orca is desktop-configured and synced; never start a phone-side add flow.
-        if platform == .orca { return }
-        if platform == .hermes {
-            showAddHermes = true
-        } else {
-            pendingWebPlatform = platform
-        }
+        if platform == .orca || platform == .hermes { return }
+        pendingWebPlatform = platform
     }
 
     private var showingDetail: Bool {
@@ -93,7 +87,7 @@ struct RootTabView: View {
         case .approvals:
             ApprovalsView(store: store)
         case .sync:
-            SyncSettingsView(store: store, showQRScanner: $showQRScanner, showAddHermes: $showAddHermes)
+            SyncSettingsView(store: store, showQRScanner: $showQRScanner)
         }
     }
 
@@ -132,9 +126,6 @@ struct RootTabView: View {
         }
         .sheet(isPresented: $showQRScanner) {
             QRScannerSheet(store: store)
-        }
-        .sheet(isPresented: $showAddHermes) {
-            AddStandaloneHermesSheet(store: store)
         }
         .sheet(isPresented: $showAddPicker) {
             AddBotPickerSheet(

@@ -12,8 +12,8 @@ import { t } from '@/lib/i18n'
 import type { AccountDraft, Bot, BotAccount, BotGroup, ChatMessage, ChatReplyTarget, NewBotInput } from '@/types'
 import { getEventBot } from '@/services/sessionEvents'
 import {
-  disambiguateDsBotName, disambiguateGrokBotName, dsBotNamesForOtherAccounts, grokNamesForOtherAccounts,
-  isCuePlaceholderAgentId, isGenericDsBotName, isGenericGrokName, materializeAccounts,
+  disambiguateGrokBotName, grokNamesForOtherAccounts,
+  isCuePlaceholderAgentId, isGenericGrokName, materializeAccounts,
   nameOrPlatformDefault, newCueBotName, PROXY_POOL_PLATFORMS, proxyPoolArgsForAccounts, syncedCueBotName, uniqueGroupName
 } from './botNaming'
 import {
@@ -23,8 +23,8 @@ import {
 } from './delivery'
 import { createShardedWorkspaceStorage } from './workspaceStorage'
 import {
-  antigravityHistory, cueHistory, dotHistory, dsBotHistory, geminiWebHistory, grokHistory, harkHistory, hermesHistory, mergeHydratedMessages, orcaHistory,
-  mergeIncomingReply, mergeReplyDelta, museHistory, reconcileOrcaHistory, sameChatMessage
+  antigravityHistory, cueHistory, dotHistory, geminiWebHistory, grokHistory, harkHistory, mergeHydratedMessages,
+  mergeIncomingReply, mergeReplyDelta, museHistory, sameChatMessage
 } from './historyNormalizers'
 import { historyRefreshCoordinator, historyScopeKey, type HistoryRefreshReason } from './historyRefresh'
 import { cancelPlatformTurn } from './platformCancel'
@@ -54,7 +54,6 @@ function partializeWorkspace(state: BotHubState) {
     selectedBotId: state.selectedBotId,
     collapsedGroups: state.collapsedGroups,
     dismissedGrokAgents: state.dismissedGrokAgents,
-    dismissedDsBotAgents: state.dismissedDsBotAgents,
     webSessionByBot: state.webSessionByBot,
     infoPanelOpen: state.infoPanelOpen,
     sidebarCollapsed: state.sidebarCollapsed,
@@ -146,11 +145,8 @@ export interface BotHubState {
     | 'hark-accounts'
     | 'gemini-accounts'
     | 'gemini-web-accounts'
-    | 'hermes-accounts'
     | 'antigravity-accounts'
     | 'cue-accounts'
-    | 'ds-bot-accounts'
-    | 'orca-accounts'
     | 'mcp-hub'
     | 'dispatch-mcp'
     | 'mobile-sync'
@@ -159,12 +155,9 @@ export interface BotHubState {
   activeDocument: import('@/components/chat/NativeDocumentDialog').NativeDocumentTarget | null
   /** Per-bot pending quote-reply target shown in Composer. */
   replyingTo: Record<string, ChatReplyTarget | undefined>
-  hermesSessionErrors: Record<string, string | undefined>
   chatActionErrors: Record<string, string | undefined>
   /** Per-account Grok agentIds explicitly removed from sidebar so auto-sync respects user deletion until manual sync. */
   dismissedGrokAgents: Record<string, string[]>
-  /** Per-account DS Bot target ids (`bot:<id>` / `room:<id>`) explicitly removed from sidebar until manual sync. */
-  dismissedDsBotAgents: Record<string, string[]>
 
   // Navigation & layout
   selectBot: (botId: string) => void
@@ -204,11 +197,8 @@ export interface BotHubState {
       | 'hark-accounts'
       | 'gemini-accounts'
       | 'gemini-web-accounts'
-      | 'hermes-accounts'
       | 'antigravity-accounts'
       | 'cue-accounts'
-      | 'ds-bot-accounts'
-      | 'orca-accounts'
       | 'mcp-hub'
       | 'dispatch-mcp'
       | 'mobile-sync'
@@ -252,8 +242,6 @@ export interface BotHubState {
   switchGeminiSession: (botId: string, sessionId: string) => Promise<void>
   startNewGeminiSession: (botId: string) => Promise<void>
   deleteGeminiSession: (botId: string, sessionId: string) => Promise<void>
-  switchHermesSession: (botId: string, sessionId: string) => Promise<void>
-  startNewHermesSession: (botId: string) => Promise<boolean>
   switchAntigravitySession: (botId: string, sessionId: string) => Promise<void>
   startNewAntigravitySession: (botId: string) => void
   switchGeminiWebSession: (botId: string, sessionId: string) => Promise<void>
@@ -304,14 +292,8 @@ export interface BotHubState {
     accountId: string,
     opts?: { selectFirst?: boolean; preferredGroupId?: string }
   ) => Promise<number>
-  syncDsBotAccountBots: (
-    accountId: string,
-    opts?: { selectFirst?: boolean; preferredGroupId?: string; includeDismissed?: boolean }
-  ) => Promise<number>
   /** Hydrate full Cue session history (older turns + latest messages) for a Cue bot. */
   hydrateCueBotHistory: (botId: string) => Promise<number>
-  /** Hydrate an Orca bot's Home-chat history so outside messages sync in. */
-  hydrateOrcaBotHistory: (botId: string) => Promise<number>
   /** Pull the latest remote transcript for a bot without disturbing in-flight sends or session switches. */
   refreshBotHistory: (botId: string, opts?: { reason?: HistoryRefreshReason }) => Promise<void>
   /** Inject Grok accessToken (or mark main-captured PKCE session active) in adapter. */
@@ -590,9 +572,6 @@ export const useBotStore = create<BotHubState>()(
     })
   }
 
-  const setHermesSessionError = (botId: string, error?: string) =>
-    set((state) => ({ hermesSessionErrors: { ...state.hermesSessionErrors, [botId]: error } }))
-
   const setChatActionError = (botId: string, error?: string) =>
     set((state) => {
       if (state.chatActionErrors[botId] === error) return state
@@ -651,18 +630,13 @@ export const useBotStore = create<BotHubState>()(
               : platformId === 'dot' ? bridge?.dot
               : platformId === 'hark' ? bridge?.hark
               : platformId === 'gemini' ? bridge?.gemini
-              : platformId === 'hermes' ? bridge?.hermes
               : platformId === 'antigravity' ? bridge?.antigravity
               : platformId === 'gemini-web' ? bridge?.geminiWeb
-              : platformId === 'cue' ? bridge?.cue
-              : platformId === 'ds-bot' ? bridge?.dsBot
-              : platformId === 'orca' ? bridge?.orca : undefined
+              : platformId === 'cue' ? bridge?.cue : undefined
             await platformBridge?.clearAuth?.(accountId)
           } finally {
             if (platformId === 'grok') (adapter as { clearAuth?: (id: string) => void })?.clearAuth?.(accountId)
-            if (platformId !== 'hermes' && platformId !== 'ds-bot' && platformId !== 'orca') {
-              await bridge?.webViews?.clearPartition?.(accountId)
-            }
+            await bridge?.webViews?.clearPartition?.(accountId)
           }
         }
         patchAccount(accountId, { status: 'offline', statusDetail: 'Signed out', unread: 0 })
@@ -722,89 +696,6 @@ export const useBotStore = create<BotHubState>()(
     }
   }
 
-  const orcaHistoryRequests = new Set<string>()
-
-  /**
-   * Pull an Orca bot's Home-chat transcript (`agent read` in main) and merge
-   * it in, so messages sent from the Orca app sync without a BotLoft send.
-   * Guarded against overlap and against running while a send for this bot
-   * is in flight (typing), which could race the reply read-back.
-   */
-  const hydrateOrcaHistoryForBot = async (accountId: string, bot: Bot): Promise<number> => {
-    const bridge = electronBridge()
-    if (!bridge?.orca?.rpc || accountId !== bot.activeAccountId || bot.platformId !== 'orca') return 0
-    if (get().typing[bot.id]) return 0
-    const key = JSON.stringify([bot.id, accountId])
-    if (orcaHistoryRequests.has(key)) return 0
-    orcaHistoryRequests.add(key)
-    const selection = sessionSelections.get(bot.id)
-    const accountIsCurrent = watchAccount(accountId)
-    const before = get().messages[bot.id] ?? []
-    try {
-      const res = await bridge.orca.rpc({ accountId, op: 'getHistory' }).catch(() => null)
-      if (!res?.ok || !res.data || typeof res.data !== 'object') return 0
-      if (!accountIsCurrent() || !isCurrentSession(bot, selection)) return 0
-      const data = res.data as { sessionId?: unknown; messages?: unknown }
-      const resolvedSessionId = trimStr(data.sessionId) || undefined
-      const hydrated = orcaHistory(data, bot.id, accountId)
-      if (!hydrated) return 0
-      if (hydrated.length > 0 || (resolvedSessionId && resolvedSessionId !== bot.activeSessionId)) {
-        historyRefreshCoordinator.markHydrated(
-          resolvedSessionId ? { ...bot, activeSessionId: resolvedSessionId } : bot
-        )
-        set((s) => {
-          const existing = s.messages[bot.id] ?? []
-          const reconciled = reconcileOrcaHistory(hydrated, existing, accountId, resolvedSessionId)
-          const hydratedIds = new Set(reconciled.map((m) => m.id))
-          const existingIds = new Set(existing.map((m) => m.id))
-          // Local copies of turns now present in history (sent from BotLoft
-          // with random local ids) would duplicate: match them in order to
-          // newly seen remote occurrences, adopting the real local send time
-          // and clearing any premature no-reply flag, while keeping
-          // in-flight/failed locals untouched.
-          const remoteQueues = new Map<string, number[]>()
-          reconciled.forEach((m, idx) => {
-            if (existingIds.has(m.id)) return
-            const k = `${m.role}:${m.text.trim()}`
-            const queue = remoteQueues.get(k)
-            if (queue) queue.push(idx)
-            else remoteQueues.set(k, [idx])
-          })
-          const adoptedCreatedAt = new Map<number, number>()
-          const dedupedExisting = existing.filter((m) => {
-            if (m.accountId !== accountId || hydratedIds.has(m.id) || m.id.startsWith('orca_')) return true
-            if (m.delivery === 'sending' || m.delivery === 'accepted' || m.delivery === 'failed') return true
-            const k = `${m.role}:${m.text.trim()}`
-            const remoteIdx = remoteQueues.get(k)?.shift()
-            if (remoteIdx === undefined) return true
-            adoptedCreatedAt.set(remoteIdx, m.createdAt)
-            return false
-          })
-          const adjusted = reconciled.map((m, idx) => {
-            const adopted = adoptedCreatedAt.get(idx)
-            if (adopted === undefined) return m
-            return m.role === 'user'
-              ? { ...m, createdAt: adopted, delivery: 'sent' as const, error: undefined }
-              : { ...m, createdAt: adopted }
-          })
-          return {
-            ...(resolvedSessionId && resolvedSessionId !== bot.activeSessionId
-              ? { bots: s.bots.map((b) => b.id === bot.id ? { ...b, activeSessionId: resolvedSessionId } : b) }
-              : {}),
-            accounts: applyAccountLive(s.accounts, accountId, 'online', ['offline', 'error']),
-            messages: {
-              ...s.messages,
-              [bot.id]: mergeHydratedMessages(dedupedExisting, adjusted, before)
-            }
-          }
-        })
-      }
-      return hydrated.length
-    } finally {
-      orcaHistoryRequests.delete(key)
-    }
-  }
-
   const loadBotHistory = async (bot: Bot, reportError = false): Promise<void> => {
     const bridge = electronBridge()
     const accountId = bot.activeAccountId
@@ -854,19 +745,8 @@ export const useBotStore = create<BotHubState>()(
             if (res?.ok) applyAgentHistory(grokHistory(res.data, bot.id, accountId, agentId), agentId)
             return
           }
-          case 'ds-bot': {
-            const agentId = bot.selectedAgentId?.trim()
-            if (!agentId || !bridge.dsBot?.rpc) return
-            const res = await bridge.dsBot.rpc({ accountId, op: 'getHistory', agentId })
-            if (res?.ok) applyAgentHistory(dsBotHistory(res.data, bot.id, accountId, agentId), agentId)
-            return
-          }
           case 'cue':
             await hydrateCueHistoryForBot(accountId, bot)
-            return
-          case 'orca':
-            if (!bridge.orca?.rpc) return
-            await hydrateOrcaHistoryForBot(accountId, bot)
             return
           case 'dot': {
             if (!bridge.dot?.rpc) return
@@ -907,12 +787,6 @@ export const useBotStore = create<BotHubState>()(
               tools: thoughtTools(message.id, thought)
             }))
             applyHydrated(hydrated)
-            return
-          }
-          case 'hermes': {
-            if (!bot.activeSessionId || !bridge.hermes?.rpc) return
-            const res = await bridge.hermes.rpc({ accountId, op: 'getSessionMessages', sessionId: bot.activeSessionId })
-            if (res?.ok) applyHydrated(hermesHistory(res.data, bot.id, accountId))
             return
           }
           case 'antigravity': {
@@ -974,7 +848,7 @@ export const useBotStore = create<BotHubState>()(
     const key = JSON.stringify([botId, messageId])
     const attempt = attempts.begin(key)
     if (!attempt) return
-    const abortController = (bot.platformId === 'orca' || bot.platformId === 'gemini-web') ? new AbortController() : undefined
+    const abortController = bot.platformId === 'gemini-web' ? new AbortController() : undefined
     if (abortController) {
       let controllers = deliveryAborts.get(botId)
       if (!controllers) {
@@ -1030,8 +904,6 @@ export const useBotStore = create<BotHubState>()(
       if (!current || current.delivery === 'sent') return
       if (error instanceof SendTimeoutError) {
         updateMessage(botId, messageId, { delivery: 'no-reply', error: SEND_STILL_PENDING_TEXT })
-      } else if (bot.platformId === 'orca' && abortController?.signal.aborted && error instanceof DOMException && error.name === 'AbortError') {
-        updateMessage(botId, messageId, deliveryAfterError(accepted, 'other', '已停止 Orca 运行'))
       } else if (error instanceof AdapterError && error.code === 'no-reply') {
         updateMessage(botId, messageId, deliveryAfterError(accepted, 'no-reply', error.message || NO_REPLY_TEXT))
       } else if (late && !accepted) {
@@ -1129,10 +1001,8 @@ export const useBotStore = create<BotHubState>()(
     settingsTab: 'overview',
     activeDocument: null,
     replyingTo: {},
-    hermesSessionErrors: {},
     chatActionErrors: {},
     dismissedGrokAgents: {},
-    dismissedDsBotAgents: {},
 
     setActiveDocument: (doc) => set({ activeDocument: doc }),
 
@@ -1211,9 +1081,6 @@ export const useBotStore = create<BotHubState>()(
         }
         if (nextBot && nextAcc && (nextAcc.status === 'online' || nextAcc.status === 'busy' || nextAcc.status === 'attention')) {
           void get().refreshBotHistory(nextBot.id, { reason: 'select' })
-        }
-        if (nextBot?.platformId === 'orca' && nextAcc && (nextAcc.status === 'online' || nextAcc.status === 'busy' || nextAcc.status === 'attention')) {
-          void hydrateOrcaHistoryForBot(nextAcc.id, nextBot)
         }
       }
     },
@@ -1518,9 +1385,7 @@ export const useBotStore = create<BotHubState>()(
       set((s) => {
         const { [botId]: _messages, ...messages } = s.messages
         const turn = clearedSession(s, bot)
-        const { [botId]: _sessionError, ...hermesSessionErrors } = s.hermesSessionErrors
         let dismissedGrokAgents = s.dismissedGrokAgents
-        let dismissedDsBotAgents = s.dismissedDsBotAgents
         if (
           bot.platformId === 'grok' &&
           bot.selectedAgentId &&
@@ -1535,29 +1400,13 @@ export const useBotStore = create<BotHubState>()(
             }
           }
         }
-        if (
-          bot.platformId === 'ds-bot' &&
-          bot.selectedAgentId &&
-          bot.activeAccountId &&
-          !orphaned.includes(bot.activeAccountId)
-        ) {
-          const prev = s.dismissedDsBotAgents[bot.activeAccountId] ?? []
-          if (!prev.includes(bot.selectedAgentId)) {
-            dismissedDsBotAgents = {
-              ...s.dismissedDsBotAgents,
-              [bot.activeAccountId]: [...prev, bot.selectedAgentId]
-            }
-          }
-        }
         return {
           ...turn,
           bots: s.bots.filter((b) => b.id !== botId),
           messages,
           accounts: orphaned.reduce(omitKey<BotAccount>, turn.accounts),
           activity: orphaned.reduce(omitKey, turn.activity),
-          hermesSessionErrors,
           dismissedGrokAgents,
-          dismissedDsBotAgents,
           selectedBotId: s.selectedBotId === botId ? (neighbour?.id ?? null) : s.selectedBotId
         }
       })
@@ -1874,7 +1723,6 @@ export const useBotStore = create<BotHubState>()(
       const selection = sessionSelections.get(botId)
       get().finishReply(botId)
       setChatActionError(botId)
-      if (bot.platformId === 'orca') abortDeliveries(botId)
       try {
         await cancelPlatformTurn(bot)
       } catch (error) {
@@ -2020,56 +1868,6 @@ export const useBotStore = create<BotHubState>()(
       if (current?.activeAccountId === bot.activeAccountId && current.activeSessionId === sessionId) {
         markSessionSelection(botId)
         setFreshSession(current, undefined)
-      }
-    },
-
-    switchHermesSession: async (botId, sessionId) => {
-      const bot = get().bots.find((b) => b.id === botId)
-      if (!bot || bot.platformId !== 'hermes') return
-      setHermesSessionError(botId)
-      const hermes = electronBridge()?.hermes
-      const { selection, before, target } = beginHistorySelection(bot, sessionId)
-      if (!hermes?.rpc) return
-      const res = await hermes.rpc({
-        accountId: bot.activeAccountId,
-        op: 'getSessionMessages',
-        sessionId
-      }).catch((error) => reportHistoryError(target, selection, error))
-      if (!res) return
-      if (!isCurrentSession(target, selection)) return
-      if (!res.ok) return reportHistoryError(target, selection, new Error(res.message))
-      const hydrated = hermesHistory(res.data, botId, bot.activeAccountId)
-      if (!hydrated) return reportHistoryError(target, selection, new Error('Invalid Hermes history'))
-      commitHistory(target, selection, before, hydrated)
-    },
-
-    startNewHermesSession: async (botId) => {
-      const bot = get().bots.find((b) => b.id === botId)
-      if (!bot || bot.platformId !== 'hermes') return false
-      const selection = markSessionSelection(botId)
-      setHermesSessionError(botId)
-      const bridge = electronBridge()
-      try {
-        if (!bridge?.hermes?.rpc) throw new Error(t('Hermes connection unavailable'))
-        const res = await bridge.hermes.rpc({
-          accountId: bot.activeAccountId,
-          op: 'createSession',
-          title: bot.name
-        })
-        if (!isCurrentSession(bot, selection)) return false
-        if (!res.ok) {
-          if (![404, 405, 501].includes(res.status)) throw new Error(res.message)
-          // Legacy gateways identify a conversation by X-Hermes-Session-Key.
-          setFreshSession(bot, undefined, createId('hermes'))
-          return true
-        }
-        const id = (res.data as { id?: unknown } | null)?.id
-        if (typeof id !== 'string' || !id.trim()) throw new Error(t('Hermes returned no session ID'))
-        setFreshSession(bot, id.trim(), createId('hermes'))
-        return true
-      } catch (error) {
-        if (isCurrentSession(bot, selection)) setHermesSessionError(botId, errorMessage(error))
-        return false
       }
     },
 
@@ -2251,7 +2049,7 @@ export const useBotStore = create<BotHubState>()(
         const bot = get().bots.find((b) => b.id === botId)
         if (!bot) return
         grokAdapter?.bindConversationAgent?.(botId, trimmed, bot.activeAccountId)
-        if (bot.platformId === 'grok' || bot.platformId === 'cue' || bot.platformId === 'ds-bot') {
+        if (bot.platformId === 'grok' || bot.platformId === 'cue') {
           void loadBotHistory(bot)
         }
       } catch {
@@ -2393,8 +2191,6 @@ export const useBotStore = create<BotHubState>()(
           await get().syncGrokAccountBots(accountId)
         } else if (account.platformId === 'cue' && (status === 'online' || status === 'busy')) {
           await get().syncCueAccountBots(accountId)
-        } else if (account.platformId === 'ds-bot' && (status === 'online' || status === 'busy')) {
-          await get().syncDsBotAccountBots(accountId)
         }
         if (isLive && isCurrent()) {
           const selected = get().bots.find((b) => b.id === get().selectedBotId && b.activeAccountId === accountId)
@@ -2744,244 +2540,6 @@ export const useBotStore = create<BotHubState>()(
       if (
         activeSelected &&
         activeSelected.platformId === 'grok' &&
-        activeSelected.accountIds.includes(accountId) &&
-        activeSelected.selectedAgentId
-      ) {
-        hydrateSet.set(activeSelected.id, activeSelected.selectedAgentId)
-      }
-      for (const [bId, agId] of hydrateSet.entries()) {
-        get().setSelectedAgent(bId, agId)
-      }
-
-      return accountBots.length
-    },
-
-    syncDsBotAccountBots: async (accountId, opts) => {
-      if (accountCleanup.has(accountId) || credentialCleanup) return 0
-      const isCurrent = watchAccount(accountId)
-      const adapter = adapterRegistry.get('ds-bot') as
-        | {
-            connect?: (accId: string) => Promise<ConnectionStatus>
-            listCachedAgents?: (accId: string) => Array<{
-              id: string
-              name: string
-              description?: string
-              avatarShape?: string
-              avatarColor?: string
-            }>
-            refreshAgents?: (accId: string) => Promise<
-              Array<{
-                id: string
-                name: string
-                description?: string
-                avatarShape?: string
-                avatarColor?: string
-              }>
-            >
-            bindConversationAgent?: (convId: string, agentId: string, accId?: string) => void
-          }
-        | undefined
-      if (!adapter) return 0
-
-      if (!get().accounts[accountId]) {
-        const auth = await electronBridge()?.dsBot?.authStatus?.(accountId).catch(() => null)
-        if (!isCurrent()) return 0
-        set((s) => ({
-          accounts: {
-            ...s.accounts,
-            [accountId]: {
-              id: accountId,
-              platformId: 'ds-bot',
-              displayName: auth?.displayName || auth?.hostName || 'DS Bot',
-              handle: auth?.handle || auth?.baseUrl || auth?.relayServer || '',
-              status: auth?.signedIn ? 'online' : 'offline'
-            }
-          }
-        }))
-      }
-
-      if (opts?.includeDismissed) {
-        set((s) => {
-          if (!s.dismissedDsBotAgents[accountId]) return s
-          const { [accountId]: _cleared, ...rest } = s.dismissedDsBotAgents
-          return { dismissedDsBotAgents: rest }
-        })
-      }
-
-      let agents = await adapter.refreshAgents?.(accountId).catch(() => []) ?? []
-      if (agents.length === 0) {
-        agents = adapter.listCachedAgents?.(accountId) ?? []
-      }
-      if (!isCurrent()) return 0
-
-      const state = get()
-      if (!state.accounts[accountId] || state.accounts[accountId]?.platformId !== 'ds-bot') {
-        return 0
-      }
-
-      const dismissed = new Set(
-        opts?.includeDismissed ? [] : (state.dismissedDsBotAgents[accountId] ?? [])
-      )
-      const visibleAgents = agents.filter((a) => !dismissed.has(a.id))
-      const allAgentIds = new Set(agents.map((a) => a.id))
-
-      let groups = state.groups
-      const existingForAccount = state.bots.filter(
-        (b) => b.platformId === 'ds-bot' && b.accountIds.includes(accountId)
-      )
-      const selectedGroup = state.bots.find((b) => b.id === state.selectedBotId)?.groupId
-      const targetGroupId =
-        opts?.preferredGroupId ??
-        existingForAccount[0]?.groupId ??
-        selectedGroup ??
-        groups[0]?.id ??
-        createId('grp')
-      if (!groups.some((g) => g.id === targetGroupId)) {
-        groups = [...groups, { id: targetGroupId, name: 'Workspace' }]
-      }
-
-      if (visibleAgents.length === 0) {
-        if (existingForAccount.length === 0 && agents.length === 0) {
-          const placeholderId = createId('bot')
-          const acc = get().accounts[accountId]
-          const bot: Bot = {
-            id: placeholderId,
-            name: acc?.displayName || 'DS Bot',
-            emoji: '🐋',
-            description: '',
-            platformId: 'ds-bot',
-            groupId: targetGroupId,
-            accountIds: [accountId],
-            activeAccountId: accountId,
-            memory: [],
-            notes: '',
-            createdAt: Date.now(),
-            unread: 0
-          }
-          set((s) => ({
-            groups,
-            bots: [...s.bots, bot],
-            messages: { ...s.messages, [bot.id]: s.messages[bot.id] ?? [] },
-            selectedBotId: opts?.selectFirst || !s.selectedBotId ? bot.id : s.selectedBotId,
-            collapsedGroups: { ...s.collapsedGroups, [targetGroupId]: false }
-          }))
-          return 1
-        }
-        return existingForAccount.length
-      }
-
-      const claimedBotIds = new Set<string>()
-      const botsToHydrate: Array<{ botId: string; agentId: string }> = []
-      const nextBots = [...state.bots]
-      const nextMessages = { ...state.messages }
-      const otherDsNames = dsBotNamesForOtherAccounts(nextBots, accountId)
-      const accountSuffix = get().accounts[accountId]?.displayName || get().accounts[accountId]?.handle || accountId.slice(-4)
-
-      const unmatchedAgents: typeof visibleAgents = []
-      for (const agent of visibleAgents) {
-        const exactIdx = nextBots.findIndex(
-          (b) =>
-            b.platformId === 'ds-bot' &&
-            b.accountIds.includes(accountId) &&
-            b.selectedAgentId === agent.id &&
-            !claimedBotIds.has(b.id)
-        )
-        if (exactIdx >= 0) {
-          const prev = nextBots[exactIdx]!
-          claimedBotIds.add(prev.id)
-          nextBots[exactIdx] = {
-            ...prev,
-            name:
-              isGenericDsBotName(prev.name) && agent.name
-                ? disambiguateDsBotName(nextBots, agent.name, otherDsNames, accountSuffix)
-                : prev.name,
-            description: agent.description ?? prev.description,
-            ...(agent.avatarShape ? { avatarShape: agent.avatarShape } : {}),
-            ...(agent.avatarColor ? { avatarColor: agent.avatarColor } : {})
-          }
-          adapter.bindConversationAgent?.(prev.id, agent.id, accountId)
-        } else {
-          unmatchedAgents.push(agent)
-        }
-      }
-
-      for (const agent of unmatchedAgents) {
-        const placeholderIdx = nextBots.findIndex(
-          (b) =>
-            b.platformId === 'ds-bot' &&
-            b.accountIds.includes(accountId) &&
-            !claimedBotIds.has(b.id) &&
-            (!b.selectedAgentId || !allAgentIds.has(b.selectedAgentId))
-        )
-        if (placeholderIdx >= 0) {
-          const prev = nextBots[placeholderIdx]!
-          claimedBotIds.add(prev.id)
-          nextBots[placeholderIdx] = {
-            ...prev,
-            name: agent.name
-              ? disambiguateDsBotName(nextBots, agent.name, otherDsNames, accountSuffix)
-              : prev.name,
-            selectedAgentId: agent.id,
-            description: agent.description ?? prev.description,
-            ...(agent.avatarShape ? { avatarShape: agent.avatarShape } : {}),
-            ...(agent.avatarColor ? { avatarColor: agent.avatarColor } : {})
-          }
-          botsToHydrate.push({ botId: prev.id, agentId: agent.id })
-        } else {
-          const newBotId = createId('bot')
-          claimedBotIds.add(newBotId)
-          const isGroup = agent.id.startsWith('room:')
-          const newBot: Bot = {
-            id: newBotId,
-            name: disambiguateDsBotName(
-              nextBots,
-              agent.name || (isGroup ? 'DS Bot 群聊' : 'DS Bot'),
-              otherDsNames,
-              accountSuffix
-            ),
-            emoji: isGroup ? '👥' : '🐋',
-            ...(agent.avatarShape ? { avatarShape: agent.avatarShape } : {}),
-            ...(agent.avatarColor ? { avatarColor: agent.avatarColor } : {}),
-            selectedAgentId: agent.id,
-            description: agent.description ?? '',
-            platformId: 'ds-bot',
-            groupId: targetGroupId,
-            accountIds: [accountId],
-            activeAccountId: accountId,
-            memory: [],
-            notes: '',
-            createdAt: Date.now(),
-            unread: 0
-          }
-          nextBots.push(newBot)
-          nextMessages[newBotId] = nextMessages[newBotId] ?? []
-          botsToHydrate.push({ botId: newBotId, agentId: agent.id })
-        }
-      }
-
-      const accountBots = nextBots.filter(
-        (b) => b.platformId === 'ds-bot' && b.accountIds.includes(accountId)
-      )
-      const firstAccountBot = accountBots[0]
-      const nextSelectedId =
-        opts?.selectFirst && firstAccountBot
-          ? firstAccountBot.id
-          : state.selectedBotId ?? firstAccountBot?.id ?? null
-
-      set((s) => ({
-        groups,
-        bots: nextBots,
-        messages: nextMessages,
-        selectedBotId: nextSelectedId,
-        collapsedGroups: { ...s.collapsedGroups, [targetGroupId]: false }
-      }))
-
-      const hydrateSet = new Map<string, string>()
-      for (const item of botsToHydrate) hydrateSet.set(item.botId, item.agentId)
-      const activeSelected = get().bots.find((b) => b.id === get().selectedBotId)
-      if (
-        activeSelected &&
-        activeSelected.platformId === 'ds-bot' &&
         activeSelected.accountIds.includes(accountId) &&
         activeSelected.selectedAgentId
       ) {
@@ -3392,12 +2950,6 @@ export const useBotStore = create<BotHubState>()(
       return await hydrateCueHistoryForBot(bot.activeAccountId, bot)
     },
 
-    hydrateOrcaBotHistory: async (botId) => {
-      const bot = get().bots.find((b) => b.id === botId)
-      if (!bot || bot.platformId !== 'orca' || !bot.activeAccountId) return 0
-      return await hydrateOrcaHistoryForBot(bot.activeAccountId, bot)
-    },
-
     refreshBotHistory: async (botId, opts) => {
       const state = get()
       const bot = state.bots.find((b) => b.id === botId)
@@ -3508,9 +3060,6 @@ export const useBotStore = create<BotHubState>()(
         await bridge?.cue?.clearAuth?.('*').catch(() => undefined)
         await bridge?.gemini?.clearAuth?.('*').catch(() => undefined)
         await bridge?.geminiWeb?.clearAuth?.('*').catch(() => undefined)
-        await bridge?.hermes?.clearAuth?.('*').catch(() => undefined)
-        await bridge?.dsBot?.clearAuth?.('*').catch(() => undefined)
-        await bridge?.orca?.clearAuth?.('*').catch(() => undefined)
         await bridge?.muse?.clearProxyPool?.().catch(() => undefined)
         await bridge?.vault?.clearAll?.().catch(() => undefined)
         try {
@@ -3543,11 +3092,9 @@ export const useBotStore = create<BotHubState>()(
         messages: fresh.messages,
         typing: {},
         activity: {},
-        hermesSessionErrors: {},
         chatActionErrors: {},
         replyingTo: {},
         dismissedGrokAgents: {},
-        dismissedDsBotAgents: {},
         webSessionByBot: {},
         webSessionOpen: false,
         webSessionTargetUrl: null,

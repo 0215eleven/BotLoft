@@ -22,10 +22,6 @@ vi.mock('electron', () => ({
     handle: (name: string, handler: (...args: unknown[]) => unknown) => fixture.handle.set(name, handler)
   }
 }))
-vi.mock('../hermes/hermesStore', () => ({
-  listHermesAccountRecords: () => [],
-  getHermesAccount: () => undefined
-}))
 
 let stopServer: () => Promise<void>
 

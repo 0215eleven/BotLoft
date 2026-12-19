@@ -1,13 +1,13 @@
 import Foundation
 import Security
 
-/// Hardware-backed iOS Keychain storage for paired desktop tokens & direct-connect Hermes API keys.
+/// Hardware-backed iOS Keychain storage for paired desktop credentials.
 public enum KeychainStore {
     private static let service = "com.eleven0215.botloft.ios"
     /// Legacy Keychain service retained strictly for read-fallback and cleanup migration.
     private static let legacyService = "com.qybaihe.botark.ios"
     private static let pairedDesktopKey = "paired_desktop_info_v1"
-    private static let directHermesKey = "direct_hermes_credentials_v1"
+    private static let legacyDirectHermesKey = "direct_hermes_credentials_v1"
 
     private static func simulatorFallbackUrl(forKey account: String) -> URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -96,15 +96,7 @@ public enum KeychainStore {
         delete(forKey: pairedDesktopKey)
     }
 
-    public static func saveDirectHermesCredentials(_ creds: [DirectHermesCredential]) {
-        save(creds, forKey: directHermesKey)
-    }
-
-    public static func loadDirectHermesCredentials() -> [DirectHermesCredential] {
-        load([DirectHermesCredential].self, forKey: directHermesKey) ?? []
-    }
-
-    public static func clearDirectHermesCredentials() {
-        delete(forKey: directHermesKey)
+    public static func clearLegacyDirectHermesCredentials() {
+        delete(forKey: legacyDirectHermesKey)
     }
 }

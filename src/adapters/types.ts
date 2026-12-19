@@ -16,13 +16,10 @@ export type PlatformId =
   | 'grok'
   | 'hark'
   | 'dot'
-  | 'hermes'
   | 'antigravity'
   | 'cue'
-  | 'ds-bot'
   | 'gemini'
   | 'gemini-web'
-  | 'orca'
 
 /** Connection state of a single platform account. */
 export type ConnectionStatus = 'online' | 'busy' | 'attention' | 'offline' | 'error'

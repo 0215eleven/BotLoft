@@ -150,16 +150,14 @@ describe('securityVault', () => {
     }
   })
 
-  it('audits Orca, Gemini SQLite, Dispatch MCP (with legacy fallback), Slack rooms, and device ID files', async () => {
+  it('audits Gemini SQLite, Dispatch MCP (with legacy fallback), and device ID files', async () => {
     const hardened = new Set(listHardenedVaultFileNames())
     for (const expected of [
-      'orca-accounts.json',
       'gemini-sessions.sqlite',
       'gemini-sessions.sqlite-wal',
       'gemini-sessions.sqlite-shm',
       'botloft-dispatch-mcp.json',
       'botark-dispatch-mcp.json',
-      'slack-rooms.json',
       'grok-machine-ids.json',
       'cue-device-ids.json',
       'muse-native-devices.json'
@@ -167,41 +165,34 @@ describe('securityVault', () => {
       expect(hardened.has(expected)).toBe(true)
     }
     expect(AUDITED_STORES.map((s) => s.id)).toEqual(expect.arrayContaining([
-      'orca-accounts',
       'gemini-sessions',
       'dispatch-mcp',
-      'slack-rooms'
+      'mobile-sync'
     ]))
 
-    const orcaFile = join(dir, 'orca-accounts.json')
     const geminiDb = join(dir, 'gemini-sessions.sqlite')
     const legacyDispatch = join(dir, 'botark-dispatch-mcp.json')
-    const slackFile = join(dir, 'slack-rooms.json')
-    writeFileSync(orcaFile, JSON.stringify({ acc_orca: { botName: 'helper', updatedAtMs: 1 } }), { mode: 0o644 })
     writeFileSync(geminiDb, Buffer.from('SQLite format 3\0binary-payload'), { mode: 0o644 })
     writeFileSync(legacyDispatch, JSON.stringify({ tokenSha256: 'a'.repeat(64), allowedTargets: [], confirmEachTask: true }), { mode: 0o644 })
-    writeFileSync(slackFile, JSON.stringify({ teamId: 'T1', bindings: [] }), { mode: 0o644 })
 
     try {
       const status = await getSecurityVaultStatus({ accountId: 'acc_gw', platformId: 'gemini-web' })
       expect(status.accountAudit?.transportProtocol).toContain('StreamGenerate')
-      expect(status.stores.find((s) => s.id === 'orca-accounts')).toMatchObject({ exists: true, entryCount: 1 })
       expect(status.stores.find((s) => s.id === 'gemini-sessions')).toMatchObject({ exists: true, entryCount: 0 })
       expect(status.stores.find((s) => s.id === 'dispatch-mcp')).toMatchObject({
         exists: true,
         fileName: 'botark-dispatch-mcp.json'
       })
-      expect(status.stores.find((s) => s.id === 'slack-rooms')).toMatchObject({ exists: true })
 
       if (process.platform !== 'win32') {
-        for (const f of [orcaFile, geminiDb, legacyDispatch, slackFile]) chmodSync(f, 0o644)
-        expect(hardenVaultFilePermissions()).toBeGreaterThanOrEqual(4)
-        for (const f of [orcaFile, geminiDb, legacyDispatch, slackFile]) {
+        for (const f of [geminiDb, legacyDispatch]) chmodSync(f, 0o644)
+        expect(hardenVaultFilePermissions()).toBeGreaterThanOrEqual(2)
+        for (const f of [geminiDb, legacyDispatch]) {
           expect(statSync(f).mode & 0o777).toBe(0o600)
         }
       }
     } finally {
-      for (const f of [orcaFile, geminiDb, legacyDispatch, slackFile]) {
+      for (const f of [geminiDb, legacyDispatch]) {
         rmSync(f, { force: true })
       }
     }

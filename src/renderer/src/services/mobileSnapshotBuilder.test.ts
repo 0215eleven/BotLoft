@@ -166,7 +166,7 @@ function seedWorkspace() {
     const accountId = `acc_${i}`
     accounts[accountId] = {
       id: accountId,
-      platformId: i % 2 === 0 ? 'meta-muse' : 'hermes',
+      platformId: i % 2 === 0 ? 'meta-muse' : 'hark',
       displayName: `Bot ${i}`,
       handle: `b${i}`,
       status: i === 0 ? 'busy' : 'online'
@@ -207,7 +207,7 @@ function seedWorkspace() {
     createdAt: 10,
     members: [
       { botId: 'bot_0', accountId: 'acc_0', platform: 'meta-muse', name: 'Bot 0', cursor: 0 },
-      { botId: 'bot_1', accountId: 'acc_1', platform: 'hermes', name: 'Bot 1', cursor: 0 }
+      { botId: 'bot_1', accountId: 'acc_1', platform: 'hark', name: 'Bot 1', cursor: 0 }
     ],
     messages: [
       { id: `rm_${r}_0`, author: 'User', text: `@Bot 0 plan room ${r}`, createdAt: 20 },
@@ -331,21 +331,21 @@ describe('createMobileSnapshotBuilder', () => {
     expect(applyMobileSnapshotPatch(first, patch!)).toEqual(second)
   })
 
-  it('syncs orca bots, accounts, messages and room member platformId while gemini stays desktop-only', () => {
-    expect(isDesktopOnlyMobilePlatform('orca')).toBe(false)
+  it('syncs hark bots, accounts, messages and room member platformId while gemini stays desktop-only', () => {
+    expect(isDesktopOnlyMobilePlatform('hark')).toBe(false)
     expect(isDesktopOnlyMobilePlatform('gemini')).toBe(true)
 
     useBotStore.setState((s) => ({
       accounts: {
         ...s.accounts,
-        acc_orca: { id: 'acc_orca', platformId: 'orca', displayName: 'Orcy', handle: 'Orcy @ local', status: 'online' },
+        acc_hark: { id: 'acc_hark', platformId: 'hark', displayName: 'Harky', handle: 'Harky @ local', status: 'online' },
         acc_gem: { id: 'acc_gem', platformId: 'gemini', displayName: 'Gem', handle: '@gem', status: 'online' }
       },
       bots: [
         ...s.bots,
         {
-          id: 'bot_orca', name: 'Orcy', emoji: '', description: '', platformId: 'orca', groupId: 'grp',
-          accountIds: ['acc_orca'], activeAccountId: 'acc_orca', memory: [], notes: '', createdAt: 1, unread: 0
+          id: 'bot_hark', name: 'Harky', emoji: '', description: '', platformId: 'hark', groupId: 'grp',
+          accountIds: ['acc_hark'], activeAccountId: 'acc_hark', memory: [], notes: '', createdAt: 1, unread: 0
         },
         {
           id: 'bot_gem', name: 'Gem', emoji: '', description: '', platformId: 'gemini', groupId: 'grp',
@@ -354,10 +354,10 @@ describe('createMobileSnapshotBuilder', () => {
       ],
       messages: {
         ...s.messages,
-        bot_orca: [{ id: 'om1', botId: 'bot_orca', accountId: 'acc_orca', role: 'bot', text: 'From Orca', createdAt: 600 }],
+        bot_hark: [{ id: 'hm1', botId: 'bot_hark', accountId: 'acc_hark', role: 'bot', text: 'From Hark', createdAt: 600 }],
         bot_gem: [{ id: 'gm1', botId: 'bot_gem', accountId: 'acc_gem', role: 'bot', text: 'From Gemini', createdAt: 600 }]
       },
-      selectedBotId: 'bot_orca'
+      selectedBotId: 'bot_hark'
     }))
     useRooms.setState((s) => ({
       rooms: s.rooms.map((room, index) =>
@@ -366,7 +366,7 @@ describe('createMobileSnapshotBuilder', () => {
               ...room,
               members: [
                 ...room.members,
-                { botId: 'bot_orca', accountId: 'acc_orca', platform: 'orca' as const, name: 'Orcy', cursor: 0 },
+                { botId: 'bot_hark', accountId: 'acc_hark', platform: 'hark' as const, name: 'Harky', cursor: 0 },
                 { botId: 'bot_gem', accountId: 'acc_gem', platform: 'gemini' as const, name: 'Gem', cursor: 0 }
               ]
             }
@@ -376,19 +376,19 @@ describe('createMobileSnapshotBuilder', () => {
 
     const snapshot = createMobileSnapshotBuilder()(undefined, {})
     expect(snapshot).toEqual(buildReferenceSnapshot({}))
-    expect(snapshot.bots.find((bot) => bot.id === 'bot_orca')).toMatchObject({
-      platformId: 'orca',
-      name: 'Orcy',
-      activeAccountId: 'acc_orca'
+    expect(snapshot.bots.find((bot) => bot.id === 'bot_hark')).toMatchObject({
+      platformId: 'hark',
+      name: 'Harky',
+      activeAccountId: 'acc_hark'
     })
     expect(snapshot.bots.some((bot) => bot.id === 'bot_gem')).toBe(false)
-    expect(snapshot.accounts['acc_orca']).toMatchObject({ platformId: 'orca', status: 'online' })
+    expect(snapshot.accounts['acc_hark']).toMatchObject({ platformId: 'hark', status: 'online' })
     expect(snapshot.accounts['acc_gem']).toBeUndefined()
-    expect(snapshot.messages['bot_orca']?.[0]?.text).toBe('From Orca')
+    expect(snapshot.messages['bot_hark']?.[0]?.text).toBe('From Hark')
     expect(snapshot.messages['bot_gem']).toBeUndefined()
-    expect(snapshot.selectedBotId).toBe('bot_orca')
+    expect(snapshot.selectedBotId).toBe('bot_hark')
     const members = snapshot.rooms?.[0]?.members ?? []
-    expect(members.find((member) => member.botId === 'bot_orca')?.platformId).toBe('orca')
+    expect(members.find((member) => member.botId === 'bot_hark')?.platformId).toBe('hark')
     expect(members.find((member) => member.botId === 'bot_gem')?.platformId).toBeUndefined()
   })
 })

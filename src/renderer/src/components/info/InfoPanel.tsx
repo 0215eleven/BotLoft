@@ -39,13 +39,6 @@ import {
   DotOrbitProfilesSection
 } from '@/components/dot/DotInfoSections'
 import {
-  HermesJobsSection,
-  HermesServerSection,
-  HermesSessionsSection,
-  HermesSkillsSection,
-  HermesToolsetsSection
-} from '@/components/hermes/HermesInfoSections'
-import {
   AntigravityAccountAndModelSection,
   AntigravityAgentsSection,
   AntigravityConversationsSection,
@@ -63,14 +56,6 @@ import {
   CueSessionsSection,
   CueSkillsSection
 } from '@/components/cue/CueInfoSections'
-import {
-  DsBotMemorySection,
-  DsBotQuestionsSection,
-  DsBotSchedulesSection,
-  DsBotServerSection,
-  DsBotTeamRosterSection,
-  DsBotUsageSection
-} from '@/components/dsbot/DsBotInfoSections'
 import { MemorySection } from '@/components/muse/MemorySection'
 import { PermissionsSection } from '@/components/muse/PermissionsSection'
 import { SkillsSection } from '@/components/muse/SkillsSection'
@@ -403,14 +388,6 @@ function OpenInfoPanel({
                   />
                 </>
               )}
-              {bot.platformId === 'hermes' && bot.activeAccountId && (
-                <>
-                  <HermesServerSection accountId={bot.activeAccountId} />
-                  <ApprovalsSection accountId={bot.activeAccountId} platformId="hermes" />
-                  <HermesSessionsSection accountId={bot.activeAccountId} botId={bot.id} />
-                  <HermesJobsSection accountId={bot.activeAccountId} />
-                </>
-              )}
               {bot.platformId === 'antigravity' && bot.activeAccountId && (
                 <>
                   <AntigravityAccountAndModelSection accountId={bot.activeAccountId} />
@@ -428,15 +405,6 @@ function OpenInfoPanel({
                   <CueSessionsSection accountId={bot.activeAccountId} bot={bot} />
                   <CueAutomationsSection accountId={bot.activeAccountId} />
                   <CueSkillsSection accountId={bot.activeAccountId} />
-                </>
-              )}
-              {bot.platformId === 'ds-bot' && bot.activeAccountId && (
-                <>
-                  <DsBotServerSection accountId={bot.activeAccountId} agentId={bot.selectedAgentId} />
-                  <ApprovalsSection accountId={bot.activeAccountId} platformId="ds-bot" />
-                  <DsBotQuestionsSection accountId={bot.activeAccountId} />
-                  <DsBotUsageSection accountId={bot.activeAccountId} agentId={bot.selectedAgentId} />
-                  <DsBotSchedulesSection accountId={bot.activeAccountId} />
                 </>
               )}
 
@@ -473,11 +441,7 @@ function OpenInfoPanel({
               accounts={accounts}
             />
           ) : activeTab === 'memory' ? (
-            bot.platformId === 'ds-bot' ? (
-              <DsBotMemorySection accountId={bot.activeAccountId} agentId={bot.selectedAgentId} />
-            ) : (
-              <DotGoalAndThreadsSection accountId={bot.activeAccountId} />
-            )
+            <DotGoalAndThreadsSection accountId={bot.activeAccountId} />
           ) : activeTab === 'library' ? (
             bot.platformId === 'meta-muse' ? (
               <FilesSection accountId={bot.activeAccountId} />
@@ -525,11 +489,6 @@ function OpenInfoPanel({
                 />
                 <CueConnectorsSection accountId={bot.activeAccountId} />
               </>
-            ) : bot.platformId === 'hermes' ? (
-              <>
-                <HermesSkillsSection accountId={bot.activeAccountId} />
-                <HermesToolsetsSection accountId={bot.activeAccountId} />
-              </>
             ) : bot.platformId === 'antigravity' ? (
               <AntigravityEnvironmentsSection accountId={bot.activeAccountId} />
             ) : (
@@ -573,8 +532,6 @@ function OpenInfoPanel({
                 </>
               ) : bot.platformId === 'antigravity' ? (
                 <AntigravityAgentsSection accountId={bot.activeAccountId} />
-              ) : bot.platformId === 'ds-bot' ? (
-                <DsBotTeamRosterSection accountId={bot.activeAccountId} />
               ) : (
                 <HarkInviteAndSessionsSection accountId={bot.activeAccountId} />
               )}

@@ -52,8 +52,7 @@ export interface AuditedStoreSpec {
  *
  * Note: Cookie-isolated platforms (`meta-muse`, `hark`, `antigravity`, `gemini-web`)
  * keep session cookies strictly inside Chromium `Partitions/persist:bothub-account-*`;
- * Gemini API keys (`internal.gemini.*`) and Slack tokens (`internal.slack.tokens`)
- * are encrypted inside `bothub-vault.json`.
+ * Gemini API keys (`internal.gemini.*`) are encrypted inside `bothub-vault.json`.
  */
 export const AUDITED_STORES: ReadonlyArray<AuditedStoreSpec> = [
   { id: 'proxy', label: '账号独立代理密文库', fileName: 'muse-account-proxy.json' },
@@ -61,9 +60,6 @@ export const AUDITED_STORES: ReadonlyArray<AuditedStoreSpec> = [
   { id: 'grok-tokens', label: 'Grok Sand 令牌保险箱', fileName: 'grok-sand-tokens.json' },
   { id: 'dot-tokens', label: 'Dot OAuth 凭据保险箱', fileName: 'dot-accounts.json' },
   { id: 'cue-tokens', label: 'Cue 会话凭据保险箱', fileName: 'cue-tokens.json' },
-  { id: 'hermes-accounts', label: 'Hermes 网关密钥保险箱', fileName: 'hermes-accounts.json' },
-  { id: 'dsbot-accounts', label: 'DS Bot 凭据与密钥保险箱', fileName: 'dsbot-accounts.json' },
-  { id: 'orca-accounts', label: 'Orca 账号配置库', fileName: 'orca-accounts.json' },
   { id: 'gemini-sessions', label: 'Gemini 会话历史库', fileName: 'gemini-sessions.sqlite' },
   { id: 'mcp-registry', label: 'MCP 服务密钥库', fileName: 'mcp-registry.json' },
   {
@@ -72,7 +68,6 @@ export const AUDITED_STORES: ReadonlyArray<AuditedStoreSpec> = [
     fileName: 'botloft-dispatch-mcp.json',
     legacyFileNames: ['botark-dispatch-mcp.json']
   },
-  { id: 'slack-rooms', label: 'Slack 频道绑定配置', fileName: 'slack-rooms.json' },
   { id: 'mobile-sync', label: 'iOS 配对设备令牌哈希库', fileName: 'mobile-sync-devices.json' },
   { id: 'secrets-vault', label: '记忆快照与私密数据保险箱', fileName: VAULT_FILE }
 ]
@@ -101,7 +96,7 @@ export function listHardenedVaultFileNames(): string[] {
 }
 
 const PLATFORM_SECURITY_SPECS: Record<
-  'meta-muse' | 'grok' | 'hark' | 'dot' | 'hermes' | 'antigravity' | 'cue' | 'ds-bot' | 'gemini' | 'gemini-web' | 'orca',
+  'meta-muse' | 'grok' | 'hark' | 'dot' | 'antigravity' | 'cue' | 'gemini' | 'gemini-web',
   { transportProtocol: string; credentialIsolation: string }
 > = {
   'meta-muse': {
@@ -128,10 +123,6 @@ const PLATFORM_SECURITY_SPECS: Record<
     transportProtocol: 'Gemini Web BardChatUi batchexecute (StreamGenerate) · TLS 1.3',
     credentialIsolation: '独立 persist 分区 Google 会话 + 主进程 SAPISIDHASH 签名（渲染层零 Cookie 接触）'
   },
-  hermes: {
-    transportProtocol: 'Hermes Gateway REST + Native Session SSE（主进程代理转发）',
-    credentialIsolation: '系统钥匙串 SafeStorage API Key 密文存储（渲染层零密钥暴露）'
-  },
   antigravity: {
     transportProtocol: 'Google gRPC-Web (JSPB) + StreamAgentStateUpdates（TLS 1.3）',
     credentialIsolation: '独立 persist 分区 Google 会话 + 主进程 SAPISIDHASH 签名（渲染层零 Cookie 接触）'
@@ -139,14 +130,6 @@ const PLATFORM_SECURITY_SPECS: Record<
   cue: {
     transportProtocol: 'Manus Connect-RPC + REST v2（TLS 1.3 · 主进程代理转发）',
     credentialIsolation: '独立 persist 分区 + 系统钥匙串 SafeStorage 密文存储（渲染层零密钥暴露）'
-  },
-  'ds-bot': {
-    transportProtocol: 'DS Bot Native Channel SSE / Noise_IK 端到端加密中继 / MCP Streamable HTTP',
-    credentialIsolation: '系统钥匙串 SafeStorage 加密存储令牌、Cookie 与 X25519 私钥（渲染层零暴露）'
-  },
-  orca: {
-    transportProtocol: '本机 orca CLI（JSON）连接 Orca 运行时 / 配对主机',
-    credentialIsolation: 'BotLoft 不保存任何凭据；认证由用户本机 Orca 登录态与 CLI 托管'
   }
 }
 

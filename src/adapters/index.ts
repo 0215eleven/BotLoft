@@ -5,11 +5,8 @@ import { createHarkAdapter } from "./hark/HarkAdapter"
 import { createDotAdapter } from "./dot/DotAdapter"
 import { GeminiAdapter } from "./gemini/adapter"
 import { createGeminiWebAdapter } from "./gemini-web/GeminiWebAdapter"
-import { createHermesAdapter } from "./hermes/HermesAdapter"
 import { createAntigravityAdapter } from "./antigravity/AntigravityAdapter"
 import { createCueAdapter } from "./cue/CueAdapter"
-import { createDsBotAdapter } from "./dsbot/DsBotAdapter"
-import { createOrcaAdapter } from "./orca/OrcaAdapter"
 import { adapterRegistry, type AdapterRegistry } from "./registry"
 
 export { adapterRegistry, AdapterRegistry } from "./registry"
@@ -43,9 +40,6 @@ export function registerBuiltInAdapters(registry: AdapterRegistry = adapterRegis
   if (!registry.has("dot")) registry.register(createDotAdapter())
   if (!registry.has("gemini")) registry.register(new GeminiAdapter())
   if (!registry.has("gemini-web")) registry.register(createGeminiWebAdapter())
-  if (!registry.has("hermes")) registry.register(createHermesAdapter())
   if (!registry.has("antigravity")) registry.register(createAntigravityAdapter())
   if (!registry.has("cue")) registry.register(createCueAdapter())
-  if (!registry.has("ds-bot")) registry.register(createDsBotAdapter())
-  if (!registry.has("orca")) registry.register(createOrcaAdapter())
 }

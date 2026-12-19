@@ -18,6 +18,7 @@ export const MOBILE_SYNC_CHANNELS = {
   stop: 'bothub:mobile-sync:stop',
   rotatePairing: 'bothub:mobile-sync:rotate-pairing',
   setIncludeDirectCredentials: 'bothub:mobile-sync:set-include-direct-credentials',
+  setRelayUrl: 'bothub:mobile-sync:set-relay-url',
   revokeDevice: 'bothub:mobile-sync:revoke-device',
   exportOfflineBundle: 'bothub:mobile-sync:export-offline-bundle',
   pushSnapshot: 'bothub:mobile-sync:push-snapshot',
@@ -506,6 +507,7 @@ export interface MobileSyncStateView {
   port: number | null
   hosts: string[]
   primaryHost: string | null
+  relayUrl?: string | null
   hostName: string
   fingerprint: string
   pairUri: string | null
@@ -750,6 +752,35 @@ export interface PairingUriParts {
   key: string
   name: string
   fp: string
+  relayUrl?: string
+}
+
+/**
+ * Validates and normalizes an optional public HTTPS relay URL (e.g.
+ * `https://botloft.203-0-113-10.sslip.io`). Plain `http://` is permitted only
+ * for loopback addresses during local testing.
+ */
+export function normalizeMobileRelayUrl(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null
+  if (typeof raw !== 'string') throw new TypeError('Relay URL must be a string')
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  let parsed: URL
+  try {
+    parsed = new URL(trimmed)
+  } catch {
+    throw new Error('公网中转地址格式无效，请输入完整的 https:// 域名')
+  }
+  const host = parsed.hostname.toLowerCase()
+  const isLoopback = host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLoopback)) {
+    throw new Error('公网中转地址必须使用 https://（仅本机调试允许 http://localhost）')
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error('公网中转地址不能包含用户名、密码、查询参数或片段')
+  }
+  const cleanPath = parsed.pathname.replace(/\/+$/, '')
+  return `${parsed.origin}${cleanPath}`
 }
 
 export function buildPairingUri(parts: PairingUriParts): string {
@@ -762,6 +793,10 @@ export function buildPairingUri(parts: PairingUriParts): string {
     name: parts.name,
     fp: parts.fp
   })
+  const cleanRelay = parts.relayUrl ? normalizeMobileRelayUrl(parts.relayUrl) : null
+  if (cleanRelay) {
+    params.set('relay', cleanRelay)
+  }
   return `botloft://pair?${params.toString()}`
 }
 
@@ -779,10 +814,17 @@ export function parsePairingUri(raw: string): PairingUriParts | null {
     const key = (u.searchParams.get('key') || '').trim()
     const name = (u.searchParams.get('name') || 'BotLoft Desktop').trim()
     const fp = (u.searchParams.get('fp') || '').trim()
-    if (!hosts.length || !Number.isFinite(port) || port <= 0 || port > 65535 || !token || !key) {
+    const rawRelay = (u.searchParams.get('relay') || '').trim()
+    let relayUrl: string | undefined
+    if (rawRelay) {
+      const normalized = normalizeMobileRelayUrl(rawRelay)
+      if (!normalized) return null
+      relayUrl = normalized
+    }
+    if ((!hosts.length && !relayUrl) || !Number.isFinite(port) || port <= 0 || port > 65535 || !token || !key) {
       return null
     }
-    return { version: v, hosts, port, token, key, name, fp }
+    return { version: v, hosts, port, token, key, name, fp, ...(relayUrl ? { relayUrl } : {}) }
   } catch {
     return null
   }

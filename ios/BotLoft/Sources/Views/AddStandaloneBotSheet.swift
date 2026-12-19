@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// Tactile platform picker sheet triggered from the workspace `+` button so users can
-/// add ANY standalone bot (Antigravity, Muse, Grok, Dot, Hark, Hermes) or pair Desktop anytime.
+/// add standalone web bots (Antigravity, Muse, Grok, Dot, Hark, Cue) or pair Desktop anytime.
 struct AddBotPickerSheet: View {
     @Bindable var store: BotLoftStore
     let onPickPlatform: (PlatformId) -> Void
@@ -47,7 +47,7 @@ struct AddBotPickerSheet: View {
                             Text(String(localized: "Add Standalone Agent"))
                                 .font(ArkFont.bold(20))
                                 .tracking(-0.4)
-                            Text(String(localized: "Web bots open an embedded web session. Hermes connects directly without a webpage."))
+                            Text(String(localized: "Opens an isolated web session on this device without needing the desktop app."))
                                 .font(ArkFont.regular(12.5))
                                 .foregroundStyle(.secondary)
                         }

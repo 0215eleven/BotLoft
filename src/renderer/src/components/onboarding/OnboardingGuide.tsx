@@ -47,10 +47,8 @@ interface PlatformGuideItem {
     | 'dot-accounts'
     | 'gemini-accounts'
     | 'gemini-web-accounts'
-    | 'hermes-accounts'
     | 'antigravity-accounts'
     | 'cue-accounts'
-    | 'ds-bot-accounts'
   accountRule: string
   importMethods: string
   workbenchCards: Array<{ title: string; summary: string }>
@@ -152,21 +150,6 @@ const PLATFORM_GUIDE_ITEMS: PlatformGuideItem[] = [
     grokState: 'streaming'
   },
   {
-    id: 'hermes',
-    title: 'Hermes',
-    settingsTab: 'hermes-accounts',
-    accountRule: "Connect more than one local or remote Hermes Agent instance.",
-    importMethods: "Detect a local Hermes service or enter a server URL and API key.",
-    workbenchCards: [
-      { title: "Streaming chat and tool activity", summary: "Follow streamed replies, tool calls, and images in the session." },
-      { title: "Safety approvals", summary: "Review and approve or deny requests for high-risk commands." },
-      { title: "Sessions, schedules, and skills", summary: "Manage chat history, scheduled jobs, installed skills, and toolsets." }
-    ],
-    shape: 'clover',
-    color: 'green',
-    grokState: 'working'
-  },
-  {
     id: 'antigravity',
     title: 'Antigravity',
     settingsTab: 'antigravity-accounts',
@@ -195,21 +178,6 @@ const PLATFORM_GUIDE_ITEMS: PlatformGuideItem[] = [
     shape: 'sparkle',
     color: 'violet',
     grokState: 'working'
-  },
-  {
-    id: 'ds-bot',
-    title: 'DS Bot',
-    settingsTab: 'ds-bot-accounts',
-    accountRule: "A DS Bot instance lists the team’s bots and group chats.",
-    importMethods: "Connect with an MCP token, an encrypted pairing link, or DSH Web or Docker.",
-    workbenchCards: [
-      { title: "Streaming chat and bot sync", summary: "Chat one-on-one or in groups and send images." },
-      { title: "Tool approvals and questions", summary: "Review action requests and answer questions in the sidebar." },
-      { title: "Memory, schedules, and usage", summary: "Manage long-term memory, recurring tasks, and token usage." }
-    ],
-    shape: 'blob',
-    color: 'blue',
-    grokState: 'happy'
   }
 ]
 
@@ -275,10 +243,8 @@ function FullScreenGuideBody({
       | 'dot-accounts'
       | 'gemini-accounts'
       | 'gemini-web-accounts'
-      | 'hermes-accounts'
       | 'antigravity-accounts'
       | 'cue-accounts'
-      | 'ds-bot-accounts'
   ) => {
     markOnboardingSeen()
     setOnboardingOpen(false)

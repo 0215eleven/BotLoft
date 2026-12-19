@@ -234,8 +234,8 @@ export function DispatchMcpSettingsPanel() {
             <h3 className="text-[14px] font-semibold text-ink">{tr('Connector URL & access token')}</h3>
             <p className="mt-0.5 text-[12.5px] text-ink-secondary">
               {running && expiryText
-                ? tr('Temporary HTTPS tunnel via cloudflared. Auto-closes around {time} when idle.', { time: expiryText })
-                : tr('Enable the connector to publish a temporary HTTPS MCP endpoint via cloudflared. Only a SHA-256 hash of the token is stored on disk.')}
+                ? tr('Local MCP endpoint (expose via your own HTTPS reverse proxy if needed). Auto-closes around {time} when idle.', { time: expiryText })
+                : tr('Enable the connector to start a local MCP endpoint. Only a SHA-256 hash of the token is stored on disk.')}
             </p>
           </div>
           <Button size="sm" variant="secondary" disabled={busy} onClick={() => void runOp({ op: 'rotateToken' })}>
@@ -298,7 +298,7 @@ export function DispatchMcpSettingsPanel() {
       <section className="rounded-2xl border border-line/70 bg-surface p-5 shadow-soft">
         <h3 className="text-[14px] font-semibold text-ink">{tr('Connect from ChatGPT / Dot')}</h3>
         <ol className="mt-2.5 list-decimal space-y-1.5 pl-5 text-[12.5px] leading-relaxed text-ink-secondary">
-          <li>{tr('Check the Grok Bot agents above and click Enable connector (requires cloudflared, e.g. `brew install cloudflared`).')}</li>
+          <li>{tr('Check the Grok Bot agents above and click Enable connector (pair with your own Caddy/frp HTTPS proxy if calling from ChatGPT / Dot).')}</li>
           <li>{tr('In ChatGPT / Dot, open Settings → Connectors → Advanced / Developer mode, choose Add MCP server (custom connector), and paste the HTTPS MCP URL above.')}</li>
           <li>{tr('Set authentication to Bearer token (Authorization header) and paste the access token above.')}</li>
           <li>{tr('Start a private Dot chat and ask naturally, for example: "Use my BotLoft research agent to summarize today’s AI news." Dot will call list_agents, delegate_task, and get_task_result for you.')}</li>

@@ -4,7 +4,6 @@ import UniformTypeIdentifiers
 struct SyncSettingsView: View {
     @Bindable var store: BotLoftStore
     @Binding var showQRScanner: Bool
-    @Binding var showAddHermes: Bool
 
     @State private var showBundleImporter = false
     @State private var pendingBundleData: Data?
@@ -14,6 +13,10 @@ struct SyncSettingsView: View {
     @State private var importNotice: String?
     @State private var importError: String?
     @State private var showWipeConfirm = false
+    @State private var relayDraft = ""
+    @State private var relaySaving = false
+    @State private var relayNotice: String?
+    @State private var relayError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -22,7 +25,7 @@ struct SyncSettingsView: View {
                     .font(ArkFont.bold(19))
                     .tracking(-0.4)
                 Spacer()
-                Text("ZERO-SERVER")
+                Text("SELF-HOSTED")
                     .font(ArkFont.mono(10))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
@@ -37,8 +40,10 @@ struct SyncSettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     obsidianBridgeHeroCard
+                    if store.pairedDesktop != nil {
+                        relaySettingsCard
+                    }
                     offlineBundleCard
-                    directHermesCard
                     footerActions
                 }
                 .padding(.horizontal, 18)
@@ -46,6 +51,12 @@ struct SyncSettingsView: View {
             }
         }
         .background { ArkBackdrop() }
+        .onAppear {
+            relayDraft = store.pairedDesktop?.relayUrl ?? ""
+        }
+        .onChange(of: store.pairedDesktop?.relayUrl) { _, newValue in
+            relayDraft = newValue ?? ""
+        }
         .fileImporter(
             isPresented: $showBundleImporter,
             allowedContentTypes: [.data, .json],
@@ -98,7 +109,11 @@ struct SyncSettingsView: View {
                                     size: 6.5,
                                     animated: store.connectionState.isBridgeConnected
                                 )
-                                Text(store.connectionState.isBridgeConnected ? "LIVE BRIDGE" : "OFFLINE")
+                                Text(
+                                    store.connectionState.isBridgeConnected
+                                        ? (desktop.isRelayActive ? "LIVE · HTTPS RELAY" : "LIVE · LAN")
+                                        : "OFFLINE"
+                                )
                                     .font(ArkFont.mono(10))
                                     .foregroundStyle(store.connectionState.isBridgeConnected ? ArkTheme.emerald : Color.white.opacity(0.55))
                             }
@@ -108,9 +123,10 @@ struct SyncSettingsView: View {
                                 .foregroundStyle(.white)
                                 .padding(.top, 2)
 
-                            Text("\(desktop.activeHost):\(String(desktop.port)) · \(desktop.fingerprint)")
+                            Text("\(desktop.activeEndpointLabel) · \(desktop.fingerprint)")
                                 .font(ArkFont.mono(11))
                                 .foregroundStyle(Color.white.opacity(0.62))
+                                .lineLimit(1)
                         }
 
                         Spacer()
@@ -166,7 +182,7 @@ struct SyncSettingsView: View {
                             Text(String(localized: "No Desktop Paired"))
                                 .font(ArkFont.bold(16))
                                 .foregroundStyle(.white)
-                            Text("LAN · Hotspot · Tailscale")
+                            Text("LAN · Tailscale · HTTPS Relay")
                                 .font(ArkFont.mono(11))
                                 .foregroundStyle(Color.white.opacity(0.6))
                         }
@@ -255,55 +271,73 @@ struct SyncSettingsView: View {
         }
     }
 
-    private var directHermesCard: some View {
+    private var relaySettingsCard: some View {
         VStack(alignment: .leading, spacing: 7) {
-            sectionLabel(String(localized: "Standalone Hermes"))
+            sectionLabel(String(localized: "Public HTTPS Relay"))
 
-            VStack(spacing: 0) {
-                ForEach(store.directHermesCredentials) { cred in
-                    HStack(spacing: 10) {
-                        PlatformIconView(platform: .hermes, size: 24)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(cred.botName ?? cred.displayName ?? "Hermes")
-                                .font(ArkFont.semibold(13.5))
-                            Text(cred.baseUrl)
-                                .font(ArkFont.mono(10.5))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(String(localized: "Used automatically on 4G/5G when your phone leaves the desktop Wi-Fi. LAN is always tried first."))
+                    .font(ArkFont.regular(12))
+                    .foregroundStyle(.secondary)
+
+                TextField("https://botloft.example.com", text: $relayDraft)
+                    .font(ArkFont.mono(12.5))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .padding(.horizontal, 12)
+                    .frame(height: 40)
+                    .background(ArkTheme.subtleFill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+                HStack(spacing: 8) {
+                    Button {
+                        Task { await saveRelayUrl(relayDraft) }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if relaySaving {
+                                ProgressView()
+                                    .controlSize(.small)
+                            }
+                            Text(String(localized: "Save Relay"))
+                                .font(ArkFont.semibold(12.5))
                         }
-                        Spacer()
-                        Text("Keychain")
-                            .font(ArkFont.mono(10))
-                            .foregroundStyle(ArkTheme.emerald)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3.5)
-                            .background(ArkTheme.emerald.opacity(0.11), in: Capsule())
+                        .foregroundStyle(ArkTheme.onInk)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .background(ArkTheme.ink, in: Capsule())
                     }
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 11)
+                    .buttonStyle(.plain)
+                    .disabled(relaySaving)
 
-                    Divider().padding(.leading, 47)
+                    if store.pairedDesktop?.relayUrl != nil || !relayDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Button {
+                            relayDraft = ""
+                            Task { await saveRelayUrl("") }
+                        } label: {
+                            Text(String(localized: "Clear"))
+                                .font(ArkFont.medium(12.5))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 14)
+                                .frame(height: 36)
+                                .background(ArkTheme.subtleFill, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(relaySaving)
+                    }
                 }
 
-                Button {
-                    showAddHermes = true
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(ArkTheme.onInk)
-                            .frame(width: 24, height: 24)
-                            .background(ArkTheme.ink, in: Circle())
-                        Text(String(localized: "Add Standalone Hermes Server"))
-                            .font(ArkFont.medium(13.5))
-                            .foregroundStyle(.primary)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 11)
+                if let relayNotice {
+                    Label(relayNotice, systemImage: "checkmark.circle.fill")
+                        .font(ArkFont.medium(12))
+                        .foregroundStyle(ArkTheme.emerald)
                 }
-                .buttonStyle(.plain)
+                if let relayError {
+                    Label(relayError, systemImage: "exclamationmark.triangle.fill")
+                        .font(ArkFont.medium(12))
+                        .foregroundStyle(ArkTheme.rose)
+                }
             }
+            .padding(14)
             .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
             .shadow(color: ArkTheme.cardShadow, radius: 10, y: 4)
@@ -325,12 +359,28 @@ struct SyncSettingsView: View {
             }
             .buttonStyle(.plain)
 
-            Text("AES-256-GCM · Keychain · No Cloud Relay")
+            Text("AES-256-GCM · Keychain · Direct or Self-Hosted Relay")
                 .font(ArkFont.mono(10))
                 .foregroundStyle(.tertiary)
                 .frame(maxWidth: .infinity)
         }
         .padding(.top, 2)
+    }
+
+    private func saveRelayUrl(_ value: String) async {
+        relaySaving = true
+        relayNotice = nil
+        relayError = nil
+        defer { relaySaving = false }
+        do {
+            try await store.updateRelayUrl(value)
+            relayDraft = store.pairedDesktop?.relayUrl ?? ""
+            relayNotice = relayDraft.isEmpty
+                ? String(localized: "Relay cleared")
+                : String(localized: "Relay saved")
+        } catch {
+            relayError = error.localizedDescription
+        }
     }
 
     private func handleFileImport(_ result: Result<[URL], Error>) {
@@ -365,81 +415,5 @@ struct SyncSettingsView: View {
         }
         pendingBundleData = nil
         bundleTransferKey = ""
-    }
-}
-
-struct AddStandaloneHermesSheet: View {
-    @Bindable var store: BotLoftStore
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var name = "Hermes"
-    @State private var baseUrl = "http://127.0.0.1:8642"
-    @State private var apiKey = ""
-    @State private var model = ""
-    @State private var busy = false
-    @State private var errorMessage: String?
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section(String(localized: "Connection Details")) {
-                    TextField(String(localized: "Name"), text: $name)
-                        .font(ArkFont.regular(14))
-                    TextField("Base URL", text: $baseUrl)
-                        .font(ArkFont.mono(13))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                    SecureField(String(localized: "API Key (Optional)"), text: $apiKey)
-                        .font(ArkFont.regular(14))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    TextField(String(localized: "Model (Blank to Auto-Detect)"), text: $model)
-                        .font(ArkFont.regular(14))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                }
-
-                if let errorMessage {
-                    Section {
-                        Text(errorMessage)
-                            .font(ArkFont.regular(12.5))
-                            .foregroundStyle(ArkTheme.rose)
-                    }
-                }
-            }
-            .navigationTitle(String(localized: "Connect to Hermes"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: "Cancel")) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        Task { await connect() }
-                    } label: {
-                        if busy { ProgressView() } else { Text(String(localized: "Add")).fontWeight(.semibold) }
-                    }
-                    .disabled(busy || baseUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-        }
-    }
-
-    private func connect() async {
-        busy = true
-        errorMessage = nil
-        defer { busy = false }
-        do {
-            try await store.addStandaloneHermes(
-                name: name,
-                baseUrl: baseUrl,
-                apiKey: apiKey.isEmpty ? nil : apiKey,
-                model: model.isEmpty ? nil : model
-            )
-            dismiss()
-        } catch {
-            errorMessage = error.localizedDescription
-        }
     }
 }
