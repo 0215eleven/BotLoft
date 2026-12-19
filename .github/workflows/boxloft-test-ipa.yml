@@ -1,0 +1,40 @@
+name: BoxLoft iPhone test IPA
+on:
+  push:
+    branches: [build/boxloft-ios-e5c1670]
+    paths: ['.github/workflows/boxloft-test-ipa.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e5c1670943036ad9e1eaa470b110c1dd0c6ae9e8
+          persist-credentials: false
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_16.4.app; xcodebuild -version
+      - name: Compile BoxLoft for iPhone
+        working-directory: ios/BotArk
+        run: |
+          test "$(git rev-parse HEAD)" = "e5c1670943036ad9e1eaa470b110c1dd0c6ae9e8"
+          xcodebuild -project BotArk.xcodeproj -scheme BotArk -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Verify and package app
+        working-directory: ios/BotArk
+        run: |
+          APP=build/Build/Products/Release-iphoneos/BotArk.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist")" = BoxLoft
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")" = 0.22.0
+          test -s "$APP/BotArk"
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry BoxLoft-0.22.0-unsigned.ipa Payload
+          unzip -tq BoxLoft-0.22.0-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BoxLoft-0.22.0-unsigned-ipa
+          path: ios/BotArk/BoxLoft-0.22.0-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
