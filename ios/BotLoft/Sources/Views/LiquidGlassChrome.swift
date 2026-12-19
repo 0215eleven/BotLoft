@@ -178,3 +178,28 @@ struct FilterPillGlassStyle: ViewModifier {
         }
     }
 }
+
+/// Backdrop for a floating top bar over scrolling content (chat / room messages). Blurs and
+/// tints what scrolls beneath the bar, then fades out a little below it, so text never shows
+/// crisp under the glass buttons. Extends into the top safe area; never takes touches.
+struct TopChromeScrim: View {
+    var fadeExtent: CGFloat = 22
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial)
+            ArkTheme.canvas.opacity(0.62)
+        }
+        .mask {
+            VStack(spacing: 0) {
+                Rectangle()
+                LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: fadeExtent)
+            }
+        }
+        .padding(.bottom, -fadeExtent)
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}

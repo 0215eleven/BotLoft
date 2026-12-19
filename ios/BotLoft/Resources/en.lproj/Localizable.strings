@@ -231,3 +231,5 @@
 "Drawer.Close" = "Close Sidebar";
 "Drawer.AddAgent" = "Add Agent";
 "Drawer.NewRoom" = "New Room";
+"Rooms.Empty.Title" = "No Rooms Yet";
+"Rooms.Empty.Subtitle" = "Rooms from your computer show up here.";

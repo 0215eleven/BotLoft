@@ -231,3 +231,5 @@
 "Drawer.Close" = "关闭侧栏";
 "Drawer.AddAgent" = "添加智能体";
 "Drawer.NewRoom" = "新建群聊";
+"Rooms.Empty.Title" = "还没有群聊";
+"Rooms.Empty.Subtitle" = "电脑端的群聊会显示在这里。";

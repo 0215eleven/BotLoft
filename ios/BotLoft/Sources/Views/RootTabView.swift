@@ -210,7 +210,7 @@ struct RootTabView: View {
     // MARK: - Drawer
 
     private var drawerSidebar: some View {
-        ZStack {
+        ZStack(alignment: .top) {
             ArkBackdrop()
 
             Group {
@@ -238,6 +238,9 @@ struct RootTabView: View {
                     )
                 }
             }
+            // Fill the column even when the list / empty state is short, so the header hugs the
+            // top safe area and the bottom bar sits on the bottom one (never vertically centered).
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .safeAreaInset(edge: .top, spacing: 0) {
                 drawerHeader
             }

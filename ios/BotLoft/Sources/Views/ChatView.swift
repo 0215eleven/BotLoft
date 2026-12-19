@@ -201,6 +201,9 @@ struct ChatView: View {
                     .padding(.bottom, 6)
                 }
             }
+            // Messages scroll under the header: blur + fade them out instead of letting text sit
+            // under the glass buttons.
+            .background(alignment: .top) { TopChromeScrim() }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
