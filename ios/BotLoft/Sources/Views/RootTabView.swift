@@ -305,14 +305,15 @@ struct RootTabView: View {
 
             Spacer(minLength: 6)
 
-            LiquidGlassContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    drawerCircleButton(tab: .approvals, badge: store.pendingApprovals.count) {
-                        present(.approvals)
-                    }
-                    drawerCircleButton(tab: .sync, badge: 0) {
-                        present(.settings)
-                    }
+            // Plain HStack, no GlassEffectContainer / interactive glass: inside the drawer an
+            // interactive `.glassEffect` swallowed the tap (the button's hit area collapsed to the
+            // bare SF Symbol and the action never fired), so these two never opened anything.
+            HStack(spacing: 8) {
+                drawerCircleButton(tab: .approvals, badge: store.pendingApprovals.count) {
+                    present(.approvals)
+                }
+                drawerCircleButton(tab: .sync, badge: 0) {
+                    present(.settings)
                 }
             }
         }
@@ -351,7 +352,9 @@ struct RootTabView: View {
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(.primary)
                 .frame(width: 46, height: 46)
-                .liquidGlassCircle(interactive: true)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(ArkTheme.glassBorder, lineWidth: 0.75))
+                .contentShape(Circle())
                 .overlay(alignment: .topTrailing) {
                     if badge > 0 {
                         Text(badge > 9 ? "9+" : "\(badge)")
@@ -364,7 +367,7 @@ struct RootTabView: View {
                     }
                 }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(DrawerPressStyle())
         .accessibilityLabel(tab.label)
     }
 
@@ -468,6 +471,16 @@ private enum RootSheet: Identifiable, Equatable {
     }
 }
 
+/// Visible pressed state for drawer buttons (they no longer use interactive glass).
+private struct DrawerPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.88 : 1)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
 /// Glass two-way switch at the top of the drawer: 对话 / 群聊.
 private struct DrawerSegmentedControl: View {
     @Binding var selection: BotLoftTab
@@ -548,9 +561,11 @@ struct ConnectionStatusChip: View {
             .padding(.leading, 7)
             .padding(.trailing, 10)
             .padding(.vertical, 5)
-            .liquidGlassCapsule(interactive: true)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(ArkTheme.glassBorder, lineWidth: 0.75))
+            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(DrawerPressStyle())
     }
 }
 
