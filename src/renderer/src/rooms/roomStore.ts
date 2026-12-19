@@ -955,9 +955,15 @@ async function memberReply(
 
 export function retryRoomBrief(id: string, botId?: string): Promise<void> {
   const room = roomById(id)
-  if (!room) return Promise.resolve()
-  const brief = room.brief.trim() || room.messages.findLast(isHumanRoomMessage)?.text.trim() || ''
+  if (!room || isRoomRunning(id)) return Promise.resolve()
+  const original = room.messages.findLast(isHumanRoomMessage)
+  const brief = room.brief.trim() || original?.text.trim() || ''
   if (!brief) return Promise.resolve()
+  const replyPlan = !botId && original?.text.trim() === brief ? original.replyPlan : undefined
+  if (replyPlan && room.members.length !== 2) {
+    setError(id, '群聊成员已变化，请重新选择回复方式后发送。')
+    return Promise.resolve()
+  }
   const latestNotice = room.messages.findLast((m) => m.notice)
   const roomError = useRooms.getState().errors[id]
   const failedMember =
@@ -974,13 +980,16 @@ export function retryRoomBrief(id: string, botId?: string): Promise<void> {
       void state.connectAccount(account.id)
     }
   }
+  if (replyPlan) {
+    return submitBrief(id, brief, { replyPlan, references: original?.references })
+  }
   if (!room.coordinatorId && failedMember) {
     return submitBrief(id, `@${failedMember.name} ${brief}`)
   }
   return submitBrief(id, brief)
 }
 
-export type RoomReplyPlan = 'single' | 'review'
+export type RoomReplyPlan = NonNullable<RoomMessage['replyPlan']>
 
 export function isRoomRunning(id: string): boolean {
   return runs.has(id)
@@ -1020,6 +1029,7 @@ export async function submitBrief(
   runs.set(id, run)
   const message: RoomMessage = {
     id: messageId, author, text, createdAt: Date.now(),
+    ...(quick ? { replyPlan: quick } : {}),
     ...(references.length ? { references } : {})
   }
   try {

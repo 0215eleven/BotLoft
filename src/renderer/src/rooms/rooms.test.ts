@@ -12,6 +12,7 @@ import {
   deleteRoom,
   flushRoomPersistence,
   renameRoom,
+  retryRoomBrief,
   setRoomAdministrator,
   stopRoom,
   submitBrief,
@@ -924,6 +925,23 @@ it('gates Orca bots out of collaboration rooms so Home chats never receive room 
   expect(res.ok).toBe(false)
   expect(res.error).toContain('Orca')
   expect(useRooms.getState().rooms[0]?.members.some((m) => m.botId === 'orca-bot')).toBe(false)
+})
+
+it.each(['review', 'single'] as const)('retries a failed %s round with the original routing and material', async (replyPlan) => {
+  const calls: OutgoingMessage[] = []
+  fixture('auto', async (message) => {
+    calls.push(message)
+    if (calls.length === 1) throw new Error('test interruption')
+    return replyPlan === 'single' ? '@Dot please review' : '[FINAL] Answer'
+  })
+  const references = [{ label: 'note', text: 'review this note' }]
+  await submitBrief('room', 'check', { replyPlan, references })
+  expect(useRooms.getState().errors.room).toBeTruthy()
+  await retryRoomBrief('room')
+  expect(calls.slice(1).map(m => m.accountId)).toEqual(replyPlan === 'review' ? ['Muse', 'Dot'] : ['Muse'])
+  expect(useRooms.getState().rooms[0]?.messages.filter(m => m.author === 'User').at(-1))
+    .toMatchObject({ text: 'check', references })
+  if (replyPlan === 'review') expect(calls[2]?.text).toContain('Review the preceding answer')
 })
 
 it('answers once in a two-agent room without requiring an @mention', async () => {

@@ -1,7 +1,7 @@
 /**
  * Electron main-process client for Gemini Web (`https://gemini.google.com/`).
  *
- * Reads BardChatUi bootstrap state and calls `/_/BardChatUi/data/batchexecute`
+ * Reads BardChatUi bootstrap state and calls StreamGenerate and batchexecute
  * through the account's isolated Electron session partition (`ses.fetch`), so
  * per-account proxies and Google cookies are honored automatically and never
  * exposed to the renderer.
@@ -26,7 +26,9 @@ import {
   buildBatchexecuteBody,
   buildDeleteConversationPayload,
   buildGeminiWebBatchexecuteUrl,
+  buildGeminiWebForm,
   buildGeminiWebSapisidHeader,
+  buildGeminiWebStreamUrl,
   buildGetConversationPayload,
   buildListConversationsPayload,
   buildRenameConversationPayload,
@@ -481,20 +483,20 @@ export async function fetchGeminiWebConversation(
   const { bootstrap } = await fetchGeminiWebBootstrap(accountId, { conversationId: normalizedId, forceRefresh: true })
   let transcript = parseGeminiWebConversation(bootstrap.initData, normalizedId)
   if (transcript.messages.length === 0) {
-    try {
-      const raw = await callGeminiWebRpc(accountId, {
-        rpcId: GEMINI_WEB_RPC_IDS.GET_CONVERSATION,
-        payload: buildGetConversationPayload(normalizedId),
-        sourcePath: `${'/app'}/${normalizedId}`
-      })
-      const fromRpc = parseGeminiWebConversation(raw, normalizedId)
-      if (fromRpc.messages.length > 0) transcript = fromRpc
-    } catch (error) {
-      if (error instanceof GeminiWebRpcError && (error.status === 401 || error.status === 403)) throw error
+    const raw = await callGeminiWebRpc(accountId, {
+      rpcId: GEMINI_WEB_RPC_IDS.GET_CONVERSATION,
+      payload: buildGetConversationPayload(normalizedId),
+      sourcePath: `/app/${normalizedId}`
+    })
+    if (!Array.isArray(raw)) {
+      throw new GeminiWebRpcError(502, 'Gemini Web returned no conversation history payload')
     }
+    transcript = parseGeminiWebConversation(raw, normalizedId)
   }
   if (transcript.lastTurn?.responseId) {
     sessionCursors.set(cursorKey(accountId, normalizedId), transcript.lastTurn)
+  } else {
+    sessionCursors.delete(cursorKey(accountId, normalizedId))
   }
   return transcript
 }
@@ -650,7 +652,7 @@ export interface SendGeminiWebMessageParams {
 }
 
 /**
- * Starts a `StreamGenerate` (`hNvQHb`) turn and streams chunks via `onEvent`.
+ * Starts a `StreamGenerate` turn and streams chunks via `onEvent`.
  * Resolves once the HTTP stream has been accepted (or rejects pre-acceptance on
  * HTTP errors); turn completion arrives as `{ type: 'stream', done: true }`.
  */
@@ -698,12 +700,9 @@ export async function sendAndStreamGeminiWebMessage(
     const prepared = await buildRequestHeaders(accountId, authUser)
     if (!prepared) throw new GeminiWebRpcError(401, 'Not signed in to Gemini Web', 'CREDENTIALS_MISSING')
 
-    const sourcePath = gemId ? `/gem/${encodeURIComponent(gemId)}` : sessionId ? `/app/${sessionId}` : '/app'
-    const url = buildGeminiWebBatchexecuteUrl({
-      rpcId: GEMINI_WEB_RPC_IDS.STREAM_GENERATE,
+    const url = buildGeminiWebStreamUrl({
       bootstrap,
       authUser,
-      sourcePath,
       requestId: (reqIdCounter += 1000)
     })
     const payload = buildStreamGeneratePayload({
@@ -735,10 +734,7 @@ export async function sendAndStreamGeminiWebMessage(
           'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
           Accept: 'text/plain, */*'
         },
-        body: buildBatchexecuteBody(
-          [{ rpcId: GEMINI_WEB_RPC_IDS.STREAM_GENERATE, payload }],
-          bootstrap.atToken
-        ),
+        body: buildGeminiWebForm(payload, bootstrap.atToken),
         signal: AbortSignal.any([controller.signal, connectDeadline])
       })
     } catch (error) {
@@ -761,6 +757,7 @@ export async function sendAndStreamGeminiWebMessage(
       accountId,
       conversationId,
       initialSessionId: sessionId,
+      previousTurn: cursor,
       messageId,
       promptText: text,
       body: response.body,
@@ -793,6 +790,7 @@ async function consumeGeminiWebStream(opts: {
   accountId: string
   conversationId: string
   initialSessionId: string
+  previousTurn?: GeminiWebTurnCursor
   messageId: string
   promptText: string
   body: ReadableStream<Uint8Array>
@@ -840,7 +838,7 @@ async function consumeGeminiWebStream(opts: {
     if (!done && snap.text === lastText && metaSig === lastMetaSig) return
     if (snap.text.length > lastText.length || done) lastText = snap.text
     lastMetaSig = metaSig
-    if (done && snap.conversationId && snap.candidateId) {
+    if (done && snap.conversationId && snap.candidateId && snap.candidateId !== 'rc_pending') {
       sessionCursors.set(cursorKey(accountId, snap.conversationId), {
         conversationId: snap.conversationId,
         responseId: snap.responseId,
@@ -864,6 +862,10 @@ async function consumeGeminiWebStream(opts: {
   }
 
   let recoveryAttempted = false
+  const recover = (recoverySignal: AbortSignal) => recoverGeminiWebReplyFromHistory(
+    accountId, conversationId, messageId, run.sessionId, opts.promptText, recoverySignal,
+    opts.previousTurn, accumulator.snapshot(false)
+  )
 
   const toStreamRpcError = (event: Extract<import('./geminiWebProtocol').BatchexecuteEvent, { kind: 'error' }>): GeminiWebRpcError => {
     const status = event.code === 16 || event.code === 401 ? 401
@@ -906,7 +908,7 @@ async function consumeGeminiWebStream(opts: {
     const hasFinalContent = Boolean(finalSnap && (finalSnap.text || finalSnap.media.length > 0 || finalSnap.tools.length > 0))
     if (!hasFinalContent) {
       recoveryAttempted = true
-      const recovered = await recoverGeminiWebReplyFromHistory(accountId, conversationId, messageId, run.sessionId, opts.promptText, overallSignal)
+      const recovered = await recover(overallSignal)
       if (recovered) {
         markAccepted(run.sessionId || '')
         onEvent(recovered)
@@ -930,8 +932,7 @@ async function consumeGeminiWebStream(opts: {
       throw error
     }
     if (accepted && run.sessionId && !recoveryAttempted) {
-      const recovered = await recoverGeminiWebReplyFromHistory(accountId, conversationId, messageId, run.sessionId, opts.promptText, signal)
-        .catch(() => null)
+      const recovered = await recover(signal).catch(() => null)
       if (recovered) {
         onEvent(recovered)
         return
@@ -962,7 +963,9 @@ async function recoverGeminiWebReplyFromHistory(
   messageId: string,
   sessionId: string | undefined,
   promptText: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  previous: GeminiWebTurnCursor | undefined,
+  streamed: GeminiWebTurnCursor | null
 ): Promise<GeminiWebTurnEvent | null> {
   if (!sessionId) return null
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -970,12 +973,19 @@ async function recoverGeminiWebReplyFromHistory(
     if (attempt > 0) await sleep(1200 * attempt, undefined, { signal })
     const transcript = await fetchGeminiWebConversation(accountId, sessionId)
     signal.throwIfAborted()
-    const promptIdx = transcript.messages.findLastIndex(
-      (m) => m.role === 'user' && m.text.trim() === promptText.trim()
-    )
-    if (promptIdx < 0) continue
-    const reply = transcript.messages.slice(promptIdx + 1).find((m) => m.role === 'assistant' && (m.text || m.media?.length))
-    if (!reply) continue
+    const prompt = transcript.messages.at(-2)
+    const reply = transcript.messages.at(-1)
+    if (prompt?.role !== 'user' || prompt.text.trim() !== promptText.trim() ||
+        reply?.role !== 'assistant' || (!reply.text && !reply.media?.length)) continue
+    // Repeated text is common. Require the streamed turn IDs or a new pair after the known parent.
+    if (prompt.id === previous?.responseId || reply.id === previous?.candidateId) continue
+    const candidateId = streamed?.candidateId === 'rc_pending' ? undefined : streamed?.candidateId
+    if (streamed?.responseId && prompt.id !== streamed.responseId) continue
+    if (candidateId && reply.id !== candidateId) continue
+    if (!streamed?.responseId && !candidateId) {
+      if (!previous || !transcript.messages.slice(0, -2).some(m =>
+        m.id === previous.responseId || m.id === previous.candidateId)) continue
+    }
     return {
       type: 'stream',
       accountId,

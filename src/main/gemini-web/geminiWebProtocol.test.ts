@@ -98,8 +98,8 @@ describe('parseJsLiteral & bootstrap extraction', () => {
     const bootstrap = extractGeminiWebBootstrap(html, 'https://gemini.google.com/u/1/app?authuser=1')
     expect(bootstrap.signedIn).toBe(true)
     expect(bootstrap.atToken).toBe('fixture-at-token:1700000000')
-    expect(bootstrap.buildLabel).toBe('-8675658056195183585')
-    expect(bootstrap.sessionId).toBe('-9123456789012345678')
+    expect(bootstrap.buildLabel).toBe('boq_bard-chat-ui_20261201.01_p0')
+    expect(bootstrap.sessionId).toBe('-8675658056195183585')
     expect(bootstrap.authUser).toBe('1')
     expect(bootstrap.profile).toMatchObject({
       email: 'user@example.com',
@@ -124,7 +124,7 @@ describe('parseJsLiteral & bootstrap extraction', () => {
 describe('batchexecute request encoding', () => {
   it('builds BardChatUi batchexecute URLs and form-encoded f.req / at bodies', () => {
     const url = new URL(buildGeminiWebBatchexecuteUrl({
-      rpcId: GEMINI_WEB_RPC_IDS.STREAM_GENERATE,
+      rpcId: GEMINI_WEB_RPC_IDS.GET_CONVERSATION,
       bootstrap: { sessionId: '-42', buildLabel: 'bl-1', authUser: '2' },
       sourcePath: '/gem/helper',
       requestId: 123000
@@ -142,7 +142,7 @@ describe('batchexecute request encoding', () => {
     })
 
     const body = buildBatchexecuteBody(
-      [{ rpcId: 'hNvQHb', payload: buildStreamGeneratePayload({ text: 'Hello "Gemini"' }) }],
+      [{ rpcId: 'hNvQHb', payload: buildGetConversationPayload('c_1') }],
       'token+abc=='
     )
     const params = new URLSearchParams(body)
@@ -152,7 +152,7 @@ describe('batchexecute request encoding', () => {
     expect(freq[0][0][0]).toBe('hNvQHb')
     expect(freq[0][0][3]).toBe('generic')
     const payload = JSON.parse(freq[0][0][1])
-    expect(JSON.parse(payload[1])).toEqual([['Hello "Gemini"'], null, [null, null, null]])
+    expect(payload).toEqual(['c_1', 30, null, 1, [1], [4], null, 1])
   })
 
   it('threads follow-up turns onto the last (conversationId, responseId, candidateId) cursor', () => {
@@ -164,11 +164,11 @@ describe('batchexecute request encoding', () => {
       gemId: 'helper'
     }) as [null, string]
     const parsed = JSON.parse(inner)
-    expect(parsed[0]).toEqual(['Follow up'])
-    expect(parsed[2]).toEqual(['c_abc', 'r_def', 'rc_ghi'])
-    expect(parsed[8][0]).toBe('helper')
+    expect(parsed[0][0]).toBe('Follow up')
+    expect(parsed[2].slice(0, 3)).toEqual(['c_abc', 'r_def', 'rc_ghi'])
+    expect(parsed[7]).toBe(1)
+    expect(parsed[19]).toBe('helper')
     expect(buildListConversationsPayload(500)).toEqual([100, null, null])
-    expect(buildGetConversationPayload('c_1')).toEqual(['c_1'])
     expect(buildRenameConversationPayload('c_1', ' New title ')).toEqual(['c_1', 'New title'])
     expect(buildDeleteConversationPayload('c_1')).toEqual(['c_1'])
   })
@@ -202,6 +202,16 @@ describe('GeminiWebBatchexecuteParser', () => {
       const events = [...parser.push(wire.slice(0, split)), ...parser.push(wire.slice(split)), ...parser.finish()]
       expect(events).toEqual(expected)
     }
+  })
+
+  it('emits a complete StreamGenerate frame without waiting for the next header', () => {
+    const payload = [null, ['c_1', 'r_1'], null, null, [['rc_1', ['你好 👋']]]]
+    const frame = '\n' + JSON.stringify([['wrb.fr', null, JSON.stringify(payload)]]) + '\n'
+    const wire = ")]}'\n\n" + frame.length + frame
+    const parser = new GeminiWebBatchexecuteParser()
+    const events = Array.from(wire).flatMap(char => parser.push(char))
+    expect(events).toEqual([{ kind: 'rpc', rpcId: '', payload }])
+    expect(parser.finish()).toEqual([])
   })
 
   it('surfaces batchexecute error envelopes and rejects truncated or oversized frames', () => {
@@ -301,6 +311,18 @@ describe('Gemini Web conversation list & history normalization', () => {
     ])
   })
 
+  it('uses the hNvQHb turn time for both messages instead of sorting on candidate status flags', () => {
+    const turn = (i: number) => [
+      ['c_history1', `r_${i}`], null, [[String(i)]],
+      [[[`rc_${i}`, [`answer ${i}`], null, 1, null, [2]]]], [1700000000 + i, 125000000]
+    ]
+    const { messages } = parseGeminiWebConversation([[turn(2), turn(1)]], 'c_history1')
+    expect(messages.map(m => [m.text, m.createdAt])).toEqual([
+      ['1', 1700000001125], ['answer 1', 1700000001125],
+      ['2', 1700000002125], ['answer 2', 1700000002125]
+    ])
+  })
+
   it('normalizes multi-turn AF_initDataCallback history with attachments, code blocks, drafts, and follow-up cursor', () => {
     const markdownReply = 'Use `it.each`:\n\n```ts\nexpect(sum(1, 2)).toBe(3)\n```'
     const initData = [
@@ -344,6 +366,20 @@ describe('Gemini Web conversation list & history normalization', () => {
       responseId: 'r_user2',
       candidateId: 'rc_ans2'
     })
+  })
+
+  it.each(['r_test', 'c_file.cpp', 'rc_请分析', 'r_1'])('preserves a literal prompt %s in a typed history turn', (text) => {
+    const turn = [['c_history1', 'r_1'], null, [[text]], [[['rc_1', ['reply']]]], [1700000000, 0]]
+    const transcript = parseGeminiWebConversation([[turn]], 'c_history1')
+    expect(transcript.messages.map(m => [m.role, m.text])).toEqual([['user', text], ['assistant', 'reply']])
+    expect(transcript.lastTurn).toMatchObject({ responseId: 'r_1', candidateId: 'rc_1' })
+  })
+
+  it('keeps the newest unanswered turn after completed turns without reusing a previous candidate', () => {
+    const complete = [['c_1', 'r_1'], null, [['first']], [[['rc_1', ['first answer']]]]]
+    const pending = [['c_1', 'r_2'], null, [['second']], null]
+    const transcript = parseGeminiWebConversation([[pending, complete]], 'c_1')
+    expect(transcript.lastTurn).toEqual({ conversationId: 'c_1', responseId: 'r_2', candidateId: '' })
   })
 
   it('keeps the trailing user turn cursor when the last prompt has no assistant reply yet', () => {
@@ -406,11 +442,17 @@ describe('PR #146 review regressions (protocol)', () => {
     expect(() => unbounded.push(")]}'\n12" + ' '.repeat(80))).toThrow('Invalid Gemini Web batchexecute frame header')
   })
 
-  it('includes the HTTP status code in null-payload wrb.fr errors', () => {
+  it('reports RPC status without inventing HTTP 500 for an empty payload', () => {
     const parser = new GeminiWebBatchexecuteParser()
-    const events = parser.push(`)]}'\n${encodeBatchexecuteChunk([['wrb.fr', 'hNvQHb', null, null, null, 401]])}`)
+    const events = parser.push(`)]}'\n${encodeBatchexecuteChunk([
+      ['wrb.fr', 'hNvQHb', null, null, null, 401],
+      ['wrb.fr', 'hNvQHb', null, null, null, [3]],
+      ['wrb.fr', null, null]
+    ])}`)
     expect(events).toEqual([
-      { kind: 'error', code: 401, rpcId: 'hNvQHb', message: 'Gemini Web RPC hNvQHb returned no payload (HTTP 401)' }
+      { kind: 'error', code: 401, rpcId: 'hNvQHb', message: 'Gemini Web hNvQHb returned no payload (RPC 401)' },
+      { kind: 'error', code: 3, rpcId: 'hNvQHb', message: 'Gemini Web hNvQHb returned no payload (RPC 3)' },
+      { kind: 'error', code: 0, rpcId: '', message: 'Gemini Web StreamGenerate returned no payload' }
     ])
   })
 

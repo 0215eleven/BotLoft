@@ -17,7 +17,7 @@ import {
   type MobileWorkspaceSnapshotPatch,
   type MobileWorkspaceSnapshotUpdate
 } from '@shared/mobileSync'
-import { useRooms } from '@/rooms/roomStore'
+import { isRoomRunning, stopRoom, submitBrief, useRooms } from '@/rooms/roomStore'
 import { useBotStore } from '@/store/botStore'
 import { startMobileSyncBridge } from './mobileSyncBridge'
 
@@ -454,6 +454,25 @@ describe('mobile collaboration rooms sync', () => {
       turnLimit: 8,
       liveReply: { text: '正在检查…' }
     })
+  })
+
+  it('rejects a new phone brief during a desktop round without stopping it, while acknowledging duplicates', async () => {
+    seedRoom()
+    vi.spyOn(adapter, 'getStatus').mockReturnValue('online')
+    vi.spyOn(adapter, 'sendMessage').mockImplementation(() => new Promise(() => {}))
+    const run = submitBrief('room_1', 'desktop', { messageId: 'original' })
+    try {
+      expect(isRoomRunning('room_1')).toBe(true)
+      expect(onSendRoomCommand({ roomId: 'room_1', text: 'desktop', clientMessageId: 'original' }))
+        .toEqual({ ok: true, messageId: 'original' })
+      expect(onSendRoomCommand({ roomId: 'room_1', text: 'phone', clientMessageId: 'new' }))
+        .toMatchObject({ ok: false, status: 409 })
+      expect(isRoomRunning('room_1')).toBe(true)
+      expect(useRooms.getState().rooms[0]?.messages.at(-1)?.id).toBe('original')
+    } finally {
+      stopRoom('room_1')
+      await run
+    }
   })
 
   it('queues mobile room briefs idempotently and stops running rooms', async () => {

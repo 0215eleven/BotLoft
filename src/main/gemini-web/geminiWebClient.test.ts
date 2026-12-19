@@ -46,7 +46,7 @@ vi.mock('../muse/accountProxy', () => ({ applyProxyToPartition: async () => unde
 vi.mock('../webContentsViewManager', () => ({ partitionForAccount: (id: string) => id }))
 
 const APP_HTML = `<!doctype html><html><body>
-  <script>window.WIZ_global_data = {"SNlM0e":"at-fixture-token","FdrFJe":"bl-fixture","qNYULb":"-99","opf0pb":"person@example.com"};</script>
+  <script>window.WIZ_global_data = {"SNlM0e":"at-fixture-token","cfb2h":"bl-fixture","FdrFJe":"-99","opf0pb":"person@example.com"};</script>
   <div>Google AI Ultra</div>
   <script>AF_initDataCallback({key: 'ds:0', data:[[["c_bootstrap1234567", "From bootstrap", [1700000000, 0]]]]});</script>
 </body></html>`
@@ -56,7 +56,7 @@ function encodeChunk(rows: unknown[]): string {
   return `${json.length}\n${json}\n`
 }
 
-function wrb(rpcId: string, payload: unknown): string {
+function wrb(rpcId: string | null, payload: unknown): string {
   return encodeChunk([['wrb.fr', rpcId, JSON.stringify(payload), null, null, null, 'generic']])
 }
 
@@ -128,6 +128,25 @@ describe('Gemini Web session probing', () => {
     expect(req.credentials).toBe('include')
   })
 
+  it('accepts a signed-in app page with a fallback login URL in a script', async () => {
+    const html = APP_HTML.replace('</body>', `<script nonce="fixture">
+      window.loginUrl = "https://accounts.google.com/ServiceLogin?continue=...";
+    </script></body>`)
+    fetchRpc.mockImplementation(async () => htmlResponse(html, `${GEMINI_WEB_ORIGIN}/app`))
+    await expect(probeGeminiWebSession('acct')).resolves.toMatchObject({
+      signedIn: true,
+      profile: { email: 'person@example.com' }
+    })
+    expect(fetchRpc).toHaveBeenCalledOnce()
+  })
+
+  it('still rejects a sign-in link outside scripts, even with bootstrap data', async () => {
+    const html = APP_HTML.replace('</body>', '<a href="https://accounts.google.com/ServiceLogin">Sign in</a></body>')
+    fetchRpc.mockImplementation(async () => htmlResponse(html, `${GEMINI_WEB_ORIGIN}/app`))
+    await expect(probeGeminiWebSession('acct')).resolves.toMatchObject({ signedIn: false, reason: 'unauthorized' })
+    expect(savedAuthUsers.size).toBe(0)
+  })
+
   it('falls back across multi-account authuser indices on 401 and persists the verified index', async () => {
     fetchRpc.mockImplementation(async (_url, req) => {
       const authUser = new Headers(req.headers).get('X-Goog-AuthUser')
@@ -190,6 +209,39 @@ describe('Gemini Web conversation RPCs', () => {
     expect(fallback.map((c) => c.conversationId)).toEqual(['c_bootstrap1234567'])
   })
 
+  it('uses hNvQHb only to read turns, restoring their order and the latest cursor', async () => {
+    const turn = (i: number) => [
+      ['c_abc', `r_${i}`], null, [[`question ${i}`]], [[[`rc_${i}`, [`answer ${i}`]]]]
+    ]
+    fetchRpc.mockResolvedValueOnce(htmlResponse(APP_HTML))
+    fetchRpc.mockResolvedValueOnce(htmlResponse(APP_HTML))
+    fetchRpc.mockResolvedValueOnce(new Response(")]}'\n" + wrb('hNvQHb', [[turn(2), turn(1)]])))
+    const result = await fetchGeminiWebConversation('acct', 'c_abc')
+    const [endpoint, request] = fetchRpc.mock.lastCall!
+    expect(new URL(endpoint).searchParams.get('rpcids')).toBe('hNvQHb')
+    const calls = JSON.parse(new URLSearchParams(String(request.body)).get('f.req')!)
+    expect(JSON.parse(calls[0][0][1])).toEqual(['c_abc', 30, null, 1, [1], [4], null, 1])
+    expect(result.messages.map(m => m.text)).toEqual(['question 1', 'answer 1', 'question 2', 'answer 2'])
+    expect(result.lastTurn).toEqual({ conversationId: 'c_abc', responseId: 'r_2', candidateId: 'rc_2' })
+  })
+
+  it.each([429, 503])('does not turn a history HTTP %i failure into an empty conversation', async (status) => {
+    fetchRpc.mockResolvedValueOnce(htmlResponse(APP_HTML))
+    fetchRpc.mockResolvedValueOnce(htmlResponse(APP_HTML))
+    fetchRpc.mockResolvedValueOnce(new Response(null, { status }))
+    await expect(fetchGeminiWebConversation('acct', 'c_abc')).rejects.toMatchObject({ status })
+  })
+
+  it('keeps a genuinely empty conversation distinct from a missing history response', async () => {
+    fetchRpc.mockResolvedValueOnce(htmlResponse(APP_HTML))
+    fetchRpc.mockResolvedValueOnce(htmlResponse(APP_HTML))
+    fetchRpc.mockResolvedValueOnce(new Response(wrb('hNvQHb', [[]])))
+    await expect(fetchGeminiWebConversation('acct', 'c_abc')).resolves.toMatchObject({ messages: [] })
+    fetchRpc.mockResolvedValueOnce(htmlResponse(APP_HTML))
+    fetchRpc.mockResolvedValueOnce(new Response(''))
+    await expect(fetchGeminiWebConversation('acct', 'c_abc')).rejects.toMatchObject({ status: 502 })
+  })
+
   it('loads, renames, and deletes cloud conversations', async () => {
     const convHtml = `<!doctype html><html><script>WIZ_global_data = {"SNlM0e":"tok"};</script>
       <script>AF_initDataCallback({key: 'ds:1', data:[null, [[["r_u1", ["Hi"], null, [1700000000, 0]], [["rc_a1", ["Hello!"], null, [1700000001, 0]]]]]]});</script></html>`
@@ -226,8 +278,8 @@ describe('Gemini Web StreamGenerate turns', () => {
     const releaseReader = vi.fn()
     fetchRpc.mockResolvedValueOnce(htmlResponse(APP_HTML))
     fetchRpc.mockResolvedValueOnce(streamResponse([
-      ")]}'\n\n" + wrb('hNvQHb', [[[['c_new1234567890', 'r_1', 'rc_1']], ['Hello']]]),
-      wrb('hNvQHb', [[[['c_new1234567890', 'r_1', 'rc_1']], ['Hello **world**']]])
+      ")]}'\n\n" + wrb(null, [null, ['c_new1234567890', 'r_1'], null, null, [['rc_1', ['Hello']]]]),
+      wrb(null, [null, null, null, null, [['rc_1', ['Hello **world**']]]])
     ], { onCancel: cancelReader, onRelease: releaseReader }))
 
     const events: GeminiWebTurnEvent[] = []
@@ -239,6 +291,19 @@ describe('Gemini Web StreamGenerate turns', () => {
       onEvent: (e) => events.push(e)
     })
     expect(ack).toEqual({ sessionId: '', messageId: 'msg-1' })
+    const [url, req] = fetchRpc.mock.lastCall!
+    const target = new URL(url)
+    expect(target.origin).toBe(GEMINI_WEB_ORIGIN)
+    expect(target.pathname).toBe('/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate')
+    expect(target.searchParams.has('rpcids')).toBe(false)
+    expect(target.searchParams.get('bl')).toBe('bl-fixture')
+    expect(target.searchParams.get('f.sid')).toBe('-99')
+    const form = new URLSearchParams(String(req.body))
+    expect(form.get('at')).toBe('at-fixture-token')
+    const [prefix, data] = JSON.parse(form.get('f.req')!)
+    expect(prefix).toBeNull()
+    expect(JSON.parse(data)[0][0]).toBe('Hi')
+    expect(JSON.parse(data)[2].slice(0, 3)).toEqual(['', '', ''])
     await vi.waitFor(() => expect(events.some((e) => e.type === 'stream' && e.done)).toBe(true))
 
     const streams = events.filter((e) => e.type === 'stream')
@@ -250,7 +315,7 @@ describe('Gemini Web StreamGenerate turns', () => {
 
     // Follow-up turn reuses bootstrap and sends the previous (c_, r_, rc_) cursor.
     fetchRpc.mockResolvedValueOnce(streamResponse([
-      ")]}'\n\n" + wrb('hNvQHb', [[[['c_new1234567890', 'r_2', 'rc_2']], ['Follow-up answer']]])
+      ")]}'\n\n" + wrb(null, [[[['c_new1234567890', 'r_2', 'rc_2']], ['Follow-up answer']]])
     ]))
     const followEvents: GeminiWebTurnEvent[] = []
     await sendAndStreamGeminiWebMessage({
@@ -264,8 +329,46 @@ describe('Gemini Web StreamGenerate turns', () => {
     await vi.waitFor(() => expect(followEvents.some((e) => e.type === 'stream' && e.done)).toBe(true))
     const [, followReq] = fetchRpc.mock.lastCall!
     const freq = JSON.parse(new URLSearchParams(String(followReq.body)).get('f.req')!)
-    const inner = JSON.parse(JSON.parse(freq[0][0][1])[1])
-    expect(inner).toEqual([['Next'], null, ['c_new1234567890', 'r_1', 'rc_1']])
+    const inner = JSON.parse(freq[1])
+    expect(inner[0][0]).toBe('Next')
+    expect(inner[2].slice(0, 3)).toEqual(['c_new1234567890', 'r_1', 'rc_1'])
+  })
+
+  it('passes the latest unanswered response ID, without an older candidate, to the next request', async () => {
+    const turns = [
+      [['c_abc', 'r_2'], null, [['pending']], null],
+      [['c_abc', 'r_1'], null, [['earlier']], [[['rc_1', ['done']]]]]
+    ]
+    fetchRpc.mockResolvedValueOnce(htmlResponse(APP_HTML))
+    fetchRpc.mockResolvedValueOnce(htmlResponse(APP_HTML))
+    fetchRpc.mockResolvedValueOnce(new Response(wrb('hNvQHb', [turns])))
+    fetchRpc.mockResolvedValueOnce(new Response(null, { status: 429 }))
+    await expect(sendAndStreamGeminiWebMessage({
+      accountId: 'acct', conversationId: 'bot', sessionId: 'c_abc', text: 'next', onEvent: () => {}
+    })).rejects.toMatchObject({ status: 429 })
+    const body = new URLSearchParams(String(fetchRpc.mock.lastCall![1].body))
+    const inner = JSON.parse(JSON.parse(body.get('f.req')!)[1])
+    expect(inner[2].slice(0, 3)).toEqual(['c_abc', 'r_2', ''])
+  })
+
+  it('recovers a repeated question only after a fresh answer appears in history', async () => {
+    const history = (fresh: boolean) => htmlResponse(`<script>WIZ_global_data = {"SNlM0e":"tok"};</script>
+      <script>AF_initDataCallback({key:'ds:1',data:[null,[
+        [["r_old",["again"]],[["rc_old",["old answer"]]]]
+        ${fresh ? ',[["r_new",["again"]],[["rc_new",["new answer"]]]]' : ''}
+      ]]});</script>`)
+    fetchRpc.mockResolvedValueOnce(history(false))
+    fetchRpc.mockResolvedValueOnce(htmlResponse(APP_HTML))
+    fetchRpc.mockResolvedValueOnce(streamResponse([wrb(null, [])]))
+    fetchRpc.mockResolvedValueOnce(history(false))
+    fetchRpc.mockResolvedValueOnce(history(true))
+    const events: GeminiWebTurnEvent[] = []
+    await sendAndStreamGeminiWebMessage({
+      accountId: 'acct', conversationId: 'bot', sessionId: 'c_abc', text: 'again', onEvent: e => events.push(e)
+    })
+    await vi.waitFor(() => expect(events.some(e => e.type === 'stream' && e.done)).toBe(true), { timeout: 5000 })
+    expect(events.filter(e => e.type === 'stream' && e.done)).toMatchObject([{ text: 'new answer' }])
+    expect(fetchRpc.mock.calls.filter(([url]) => url.includes('/StreamGenerate'))).toHaveLength(1)
   })
 
   it('rejects pre-acceptance HTTP errors without emitting accepted', async () => {
@@ -287,7 +390,7 @@ describe('Gemini Web StreamGenerate turns', () => {
       <script>AF_initDataCallback({key: 'ds:1', data:[null, [[["r_u1", ["Recover me"], null, [1700000000, 0]], [["rc_recovered", ["Recovered reply"], null, [1700000001, 0]]]]]]});</script></html>`
     fetchRpc.mockResolvedValueOnce(htmlResponse(APP_HTML))
     fetchRpc.mockResolvedValueOnce(streamResponse([
-      ")]}'\n\n" + wrb('hNvQHb', [[[['c_rec1234567890', 'r_u1', 'rc_recovered']], ['Recov']]])
+      ")]}'\n\n" + wrb(null, [[[['c_rec1234567890', 'r_u1', 'rc_recovered']], ['Recov']]])
     ], { failAfterFirst: true }))
     fetchRpc.mockResolvedValueOnce(htmlResponse(convHtml, `${GEMINI_WEB_ORIGIN}/app/c_rec1234567890`))
 
@@ -333,7 +436,7 @@ describe('PR #146 review regressions (client & IPC)', () => {
     })
   })
 
-  it('emits a terminal 502 error on an empty existing-chat stream when history recovery finds no reply', async () => {
+  it.each(['New question', 'Earlier'])('never replays an old reply when the stream is empty for "%s"', async (question) => {
     const emptyConvHtml = `<!doctype html><html><script>WIZ_global_data = {"SNlM0e":"tok"};</script>
       <script>AF_initDataCallback({key: 'ds:1', data:[null, [[["r_u1", ["Earlier"], null, [1700000000, 0]], [["rc_a1", ["Earlier reply"], null, [1700000001, 0]]]]]]});</script></html>`
     fetchRpc.mockResolvedValueOnce(htmlResponse(emptyConvHtml, `${GEMINI_WEB_ORIGIN}/app/c_empty123456789`))
@@ -342,7 +445,7 @@ describe('PR #146 review regressions (client & IPC)', () => {
 
     fetchRpc.mockResolvedValueOnce(htmlResponse(APP_HTML))
     fetchRpc.mockResolvedValueOnce(streamResponse([
-      ")]}'\n\n" + wrb('hNvQHb', [])
+      ")]}'\n\n" + wrb(null, [])
     ]))
     for (let i = 0; i < 3; i++) {
       fetchRpc.mockResolvedValueOnce(htmlResponse(emptyConvHtml, `${GEMINI_WEB_ORIGIN}/app/c_empty123456789`))
@@ -350,7 +453,7 @@ describe('PR #146 review regressions (client & IPC)', () => {
     const events: GeminiWebTurnEvent[] = []
     await sendAndStreamGeminiWebMessage({
       accountId: 'acct', conversationId: 'bot-1', sessionId: 'c_empty123456789',
-      clientMessageId: 'msg-empty-existing', text: 'New question', onEvent: (e) => events.push(e)
+      clientMessageId: 'msg-empty-existing', text: question, onEvent: (e) => events.push(e)
     })
     await vi.waitFor(() => expect(events.some((e) => e.type === 'stream' && e.done)).toBe(true), { timeout: 6000 })
     expect(events.filter((e) => e.type === 'stream').at(-1)).toMatchObject({
@@ -363,7 +466,7 @@ describe('PR #146 review regressions (client & IPC)', () => {
   it('surfaces first-frame null-payload 401 before acceptance with HTTP status and neutral activity text', async () => {
     fetchRpc.mockResolvedValueOnce(htmlResponse(APP_HTML))
     fetchRpc.mockResolvedValueOnce(streamResponse([
-      ")]}'\n\n" + encodeChunk([['wrb.fr', 'hNvQHb', null, null, null, 401]])
+      ")]}'\n\n" + encodeChunk([['wrb.fr', null, null, null, null, 401]])
     ]))
     const events: GeminiWebTurnEvent[] = []
     await sendAndStreamGeminiWebMessage({
@@ -373,7 +476,7 @@ describe('PR #146 review regressions (client & IPC)', () => {
     expect(events.some((e) => e.type === 'accepted')).toBe(false)
     expect(events.find((e) => e.type === 'activity' && e.busy)).toMatchObject({ activityText: null })
     expect(events.filter((e) => e.type === 'stream').at(-1)).toMatchObject({
-      done: true, error: { status: 401, message: expect.stringContaining('HTTP 401') }
+      done: true, error: { status: 401, message: expect.stringContaining('RPC 401') }
     })
   })
 
@@ -404,7 +507,7 @@ describe('PR #146 review regressions (client & IPC)', () => {
     fetchRpc.mockResolvedValueOnce(htmlResponse(convHtml, `${GEMINI_WEB_ORIGIN}/app/c_bare1234567890`))
     fetchRpc.mockResolvedValueOnce(htmlResponse(APP_HTML))
     fetchRpc.mockResolvedValueOnce(streamResponse([
-      ")]}'\n\n" + wrb('hNvQHb', [[[['c_bare1234567890', 'r_2', 'rc_2']], ['Next']]])
+      ")]}'\n\n" + wrb(null, [[[['c_bare1234567890', 'r_2', 'rc_2']], ['Next']]])
     ]))
     const events: GeminiWebTurnEvent[] = []
     await sendAndStreamGeminiWebMessage({

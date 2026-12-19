@@ -33,6 +33,7 @@ export interface RoomMessage {
   media?: ChatMediaPart[]
   mediaSource?: Pick<RoomMember, 'accountId' | 'platform' | 'agentId' | 'sessionId'>
   references?: RoomReference[]
+  replyPlan?: 'single' | 'review'
   authorBotId?: string
   notice?: boolean
   final?: boolean

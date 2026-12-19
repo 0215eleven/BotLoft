@@ -41,14 +41,14 @@ function handleEvent(platformId: PlatformId, event: AdapterEvent): void {
   switch (event.type) {
     case "message": {
       const message = event.message
-      const bot = getEventBot(store.bots, accountId, message.conversationId, message.sessionId)
+      const bot = getEventBot(store.bots, accountId, message.conversationId, message.sessionId, store.messages)
       if (!bot) return
       watchdog.touch(bot.id)
       store.receiveMessage({ ...message, conversationId: bot.id })
       break
     }
     case "typing": {
-      const bot = getEventBot(store.bots, accountId, event.conversationId, event.sessionId)
+      const bot = getEventBot(store.bots, accountId, event.conversationId, event.sessionId, store.messages)
       if (!bot) return
       historyRefreshCoordinator.touchLive(bot.id)
       if (event.isTyping) {
@@ -63,7 +63,7 @@ function handleEvent(platformId: PlatformId, event: AdapterEvent): void {
       store.setAccountStatus(event.accountId, event.status, event.detail)
       break
     case "message_delta": {
-      const bot = getEventBot(store.bots, accountId, event.conversationId, event.sessionId)
+      const bot = getEventBot(store.bots, accountId, event.conversationId, event.sessionId, store.messages)
       if (!bot) return
       watchdog.touch(bot.id)
       if (!store.typing[bot.id]) store.setTyping(bot.id, true)

@@ -384,9 +384,13 @@ export const useBotStore = create<BotHubState>()(
       current.activeSessionId === bot.activeSessionId &&
       current.hermesSessionKey === bot.hermesSessionKey)
   }
-  // Keep the previous transcript visible during a manual history load. The
-  // baseline identifies which messages are from that transcript at commit.
-  const transcriptTransitions = new Map<string, { sessionId: string; previous: ChatMessage[] }>()
+  // Keep the previous transcript for rollback. Pending sends can still receive a receipt.
+  const transcriptTransitions = new Map<string, {
+    sessionId: string
+    previousSessionId?: string
+    previous: ChatMessage[]
+    previousIds: Set<string>
+  }>()
   const finalizedReplies = new WeakSet<ChatMessage>()
   const accountGenerations = new Map<string, symbol>()
   const cueRosterGenerations = new Map<string, symbol>()
@@ -481,6 +485,7 @@ export const useBotStore = create<BotHubState>()(
   }
 
   const setFreshSession = (bot: Bot, activeSessionId: string | undefined, hermesSessionKey?: string) => {
+    if (bot.platformId === 'gemini-web') abortDeliveries(bot.id)
     transcriptTransitions.delete(bot.id)
     set((state) => ({
       ...clearedSession(state, bot),
@@ -495,9 +500,15 @@ export const useBotStore = create<BotHubState>()(
     const selection = markSessionSelection(bot.id)
     const before = get().messages[bot.id] ?? []
     if (bot.activeSessionId !== sessionId) {
-      transcriptTransitions.set(bot.id, { sessionId, previous: before })
+      const pending = transcriptTransitions.get(bot.id)
+      const inherited = pending && before.every(m => pending.previousIds.has(m.id))
+      transcriptTransitions.set(bot.id, inherited
+        ? { ...pending, sessionId }
+        : { sessionId, previousSessionId: bot.activeSessionId, previous: before, previousIds: new Set(before.map(m => m.id)) })
+      const inFlight = before.filter(m => m.delivery === 'sending' || m.delivery === 'accepted')
       set((state) => ({
         ...clearedSession(state, bot),
+        ...(before.length ? { messages: { ...state.messages, [bot.id]: inFlight } } : {}),
         bots: state.bots.map((b) => b.id === bot.id ? { ...b, activeSessionId: sessionId } : b)
       }))
     } else {
@@ -511,11 +522,9 @@ export const useBotStore = create<BotHubState>()(
     historyRefreshCoordinator.markHydrated(bot)
     set((state) => {
       if (!isCurrentSession(bot, selection)) return state
-      const transition = transcriptTransitions.get(bot.id)
-      const previous = transition && transition.sessionId === bot.activeSessionId
-        ? new Set(transition.previous.map((m) => m.id)) : undefined
+      const previous = transcriptTransitions.get(bot.id)?.previousIds
       transcriptTransitions.delete(bot.id)
-      const local = (state.messages[bot.id] ?? []).filter((m) => !previous?.has(m.id))
+      const local = (state.messages[bot.id] ?? []).filter(m => !previous?.has(m.id))
       return {
         messages: { ...state.messages, [bot.id]: mergeHydratedMessages(local, history, before) },
         accounts: applyAccountLive(state.accounts, bot.activeAccountId, 'online', ['offline', 'error'])
@@ -593,7 +602,24 @@ export const useBotStore = create<BotHubState>()(
     })
 
   const reportHistoryError = (bot: Bot, selection: symbol, error: unknown) => {
-    if (isCurrentSession(bot, selection)) setChatActionError(bot.id, errorMessage(error))
+    if (!isCurrentSession(bot, selection)) return undefined
+    const transition = transcriptTransitions.get(bot.id)
+    transcriptTransitions.delete(bot.id)
+    // A message already sent to the new target belongs there even if loading its history failed.
+    if (transition && transition.sessionId === bot.activeSessionId) {
+      const live = new Map((get().messages[bot.id] ?? []).map(m => [m.id, m]))
+      const restored = transition.previous.map(m => {
+        const current = live.get(m.id)
+        live.delete(m.id)
+        return current ?? m
+      })
+      set((state) => ({
+        bots: live.size ? state.bots : state.bots.map(b =>
+          b.id === bot.id ? { ...b, activeSessionId: transition.previousSessionId } : b),
+        messages: { ...state.messages, [bot.id]: live.size ? [...live.values()] : restored }
+      }))
+    }
+    setChatActionError(bot.id, errorMessage(error))
     return undefined
   }
 
@@ -779,7 +805,7 @@ export const useBotStore = create<BotHubState>()(
     }
   }
 
-  const loadBotHistory = async (bot: Bot): Promise<void> => {
+  const loadBotHistory = async (bot: Bot, reportError = false): Promise<void> => {
     const bridge = electronBridge()
     const accountId = bot.activeAccountId
     if (!bridge || !accountId) return
@@ -906,18 +932,29 @@ export const useBotStore = create<BotHubState>()(
               action: 'getConversation',
               conversationId: bot.activeSessionId
             })
-            if (res?.ok) applyHydrated(geminiWebHistory(res.data, bot.id, accountId))
+            if (!res?.ok) throw new Error(res?.message || '无法读取 Gemini 网页版历史消息')
+            const history = geminiWebHistory(res.data, bot.id, accountId)
+            if (!history) throw new Error('Gemini 网页版历史消息格式异常')
+            applyHydrated(history)
+            if (reportError && isCurrent()) setChatActionError(bot.id)
             return
           }
         }
-      } catch {
+      } catch (error) {
         // Keep the cached transcript when an opportunistic refresh fails.
+        if (reportError && isCurrent()) setChatActionError(bot.id, errorMessage(error))
       }
     })
   }
 
   const attempts = createDeliveryAttempts()
-  const orcaDeliveryAborts = new Map<string, Set<AbortController>>()
+  const deliveryAborts = new Map<string, Set<AbortController>>()
+  const abortDeliveries = (botId: string) => {
+    const controllers = deliveryAborts.get(botId)
+    if (!controllers) return
+    deliveryAborts.delete(botId)
+    for (const controller of controllers) controller.abort()
+  }
 
   /** Hand a stored user message to the bot's platform adapter. */
   const deliver = async (botId: string, messageId: string, retry = false) => {
@@ -926,6 +963,7 @@ export const useBotStore = create<BotHubState>()(
     const message = state.messages[botId]?.find((m) => m.id === messageId)
     if (!bot || !message || bot.activeAccountId !== message.accountId ||
         (message.agentId && message.agentId !== bot.selectedAgentId)) return
+    if (retry && transcriptTransitions.get(botId)?.previousIds.has(messageId)) return
 
     const adapter = adapterRegistry.get(bot.platformId)
     if (!adapter) {
@@ -936,21 +974,21 @@ export const useBotStore = create<BotHubState>()(
     const key = JSON.stringify([botId, messageId])
     const attempt = attempts.begin(key)
     if (!attempt) return
-    const abortController = bot.platformId === 'orca' ? new AbortController() : undefined
+    const abortController = (bot.platformId === 'orca' || bot.platformId === 'gemini-web') ? new AbortController() : undefined
     if (abortController) {
-      let controllers = orcaDeliveryAborts.get(botId)
+      let controllers = deliveryAborts.get(botId)
       if (!controllers) {
         controllers = new Set()
-        orcaDeliveryAborts.set(botId, controllers)
+        deliveryAborts.set(botId, controllers)
       }
       controllers.add(abortController)
     }
     const finish = () => {
       attempts.finish(key, attempt)
       if (abortController) {
-        const controllers = orcaDeliveryAborts.get(botId)
+        const controllers = deliveryAborts.get(botId)
         controllers?.delete(abortController)
-        if (controllers?.size === 0) orcaDeliveryAborts.delete(botId)
+        if (controllers?.size === 0) deliveryAborts.delete(botId)
       }
     }
     const accountIsCurrent = watchAccount(message.accountId)
@@ -992,7 +1030,7 @@ export const useBotStore = create<BotHubState>()(
       if (!current || current.delivery === 'sent') return
       if (error instanceof SendTimeoutError) {
         updateMessage(botId, messageId, { delivery: 'no-reply', error: SEND_STILL_PENDING_TEXT })
-      } else if (abortController?.signal.aborted && error instanceof DOMException && error.name === 'AbortError') {
+      } else if (bot.platformId === 'orca' && abortController?.signal.aborted && error instanceof DOMException && error.name === 'AbortError') {
         updateMessage(botId, messageId, deliveryAfterError(accepted, 'other', '已停止 Orca 运行'))
       } else if (error instanceof AdapterError && error.code === 'no-reply') {
         updateMessage(botId, messageId, deliveryAfterError(accepted, 'no-reply', error.message || NO_REPLY_TEXT))
@@ -1599,7 +1637,7 @@ export const useBotStore = create<BotHubState>()(
 
     receiveMessage: (incoming) =>
       set((state) => {
-        const targetBot = getEventBot(state.bots, incoming.accountId, incoming.conversationId, incoming.sessionId)
+        const targetBot = getEventBot(state.bots, incoming.accountId, incoming.conversationId, incoming.sessionId, state.messages)
         if (!targetBot) return state
         const botId = targetBot.id
         historyRefreshCoordinator.touchLive(botId)
@@ -1836,13 +1874,7 @@ export const useBotStore = create<BotHubState>()(
       const selection = sessionSelections.get(botId)
       get().finishReply(botId)
       setChatActionError(botId)
-      if (bot.platformId === 'orca') {
-        const controllers = orcaDeliveryAborts.get(botId)
-        if (controllers) {
-          orcaDeliveryAborts.delete(botId)
-          for (const controller of controllers) controller.abort()
-        }
-      }
+      if (bot.platformId === 'orca') abortDeliveries(botId)
       try {
         await cancelPlatformTurn(bot)
       } catch (error) {
@@ -2005,9 +2037,10 @@ export const useBotStore = create<BotHubState>()(
       }).catch((error) => reportHistoryError(target, selection, error))
       if (!res) return
       if (!isCurrentSession(target, selection)) return
-      if (!res.ok) return
+      if (!res.ok) return reportHistoryError(target, selection, new Error(res.message))
       const hydrated = hermesHistory(res.data, botId, bot.activeAccountId)
-      if (hydrated) commitHistory(target, selection, before, hydrated)
+      if (!hydrated) return reportHistoryError(target, selection, new Error('Invalid Hermes history'))
+      commitHistory(target, selection, before, hydrated)
     },
 
     startNewHermesSession: async (botId) => {
@@ -2053,9 +2086,10 @@ export const useBotStore = create<BotHubState>()(
       }).catch((error) => reportHistoryError(target, selection, error))
       if (!res) return
       if (!isCurrentSession(target, selection)) return
-      if (!res.ok) return
+      if (!res.ok) return reportHistoryError(target, selection, new Error(res.message))
       const hydrated = antigravityHistory(res.data, botId, bot.activeAccountId)
-      if (hydrated) commitHistory(target, selection, before, hydrated)
+      if (!hydrated) return reportHistoryError(target, selection, new Error('Invalid Antigravity history'))
+      commitHistory(target, selection, before, hydrated)
     },
 
     startNewAntigravitySession: (botId) => {
@@ -2069,20 +2103,31 @@ export const useBotStore = create<BotHubState>()(
       const bot = get().bots.find((b) => b.id === botId)
       if (!bot || bot.platformId !== 'gemini-web') return
       const api = electronBridge()?.geminiWeb
-      const { selection, before, target } = beginHistorySelection(bot, sessionId)
-      if (!api?.rpc) return
+      // Keep the send target and visible transcript together until the requested history is ready.
+      const selection = markSessionSelection(botId)
+      const before = get().messages[botId] ?? []
+      setChatActionError(botId)
+      if (!api?.rpc) return reportHistoryError(bot, selection, new Error('Gemini Web IPC unavailable'))
       const res = await api.rpc({
         accountId: bot.activeAccountId,
         action: 'getConversation',
         conversationId: sessionId
-      }).catch((error) => reportHistoryError(target, selection, error))
-      if (!res || !isCurrentSession(target, selection)) return
-      if (!res.ok) {
-        reportHistoryError(target, selection, new Error(res.message))
+      }).catch((error) => reportHistoryError(bot, selection, error))
+      if (!res || !isCurrentSession(bot, selection)) return
+      if (!res.ok) return reportHistoryError(bot, selection, new Error(res.message))
+      const hydrated = geminiWebHistory(res.data, botId, bot.activeAccountId)
+      if (!hydrated) return reportHistoryError(bot, selection, new Error('Gemini 网页版历史消息格式异常'))
+      if (bot.activeSessionId === sessionId) {
+        commitHistory(bot, selection, before, hydrated)
         return
       }
-      const hydrated = geminiWebHistory(res.data, botId, bot.activeAccountId)
-      if (hydrated) commitHistory(target, selection, before, hydrated)
+      abortDeliveries(botId)
+      historyRefreshCoordinator.markHydrated({ ...bot, activeSessionId: sessionId })
+      set((state) => ({
+        ...clearedSession(state, bot),
+        bots: state.bots.map(b => b.id === botId ? { ...b, activeSessionId: sessionId } : b),
+        messages: { ...state.messages, [botId]: hydrated }
+      }))
     },
 
     startNewGeminiWebSession: (botId) => {
@@ -2311,7 +2356,7 @@ export const useBotStore = create<BotHubState>()(
             })
             .catch(() => undefined)
           const ownerBot = get().bots.find((b) => b.activeAccountId === accountId && b.activeSessionId)
-          if (ownerBot) void loadBotHistory(ownerBot)
+          if (ownerBot) void loadBotHistory(ownerBot, true)
         } else if (account.platformId === 'dot' && status === 'online') {
           const bridge = electronBridge()
           const ownerBot =
@@ -3366,7 +3411,7 @@ export const useBotStore = create<BotHubState>()(
       }
       if (reason !== 'manual' && account.pending && accountConnections.has(account.id)) return
       if (!historyRefreshCoordinator.shouldRefresh(bot, reason, state.typing[bot.id] === true)) return
-      await loadBotHistory(bot)
+      await loadBotHistory(bot, bot.platformId === 'gemini-web' && reason === 'manual')
     },
 
     setGrokAccessToken: async (accountId, accessToken, accountSlot, machineId, refreshToken) => {

@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HermesAdapter } from '@adapters/hermes/HermesAdapter'
+import { GeminiWebAdapter } from '@adapters/gemini-web/GeminiWebAdapter'
+import { startAdapterBridge } from '@/services/adapterBridge'
+import type { GeminiWebMainEvent } from '@shared/ipc'
 import { OrcaAdapter } from '@adapters/orca/OrcaAdapter'
 import { adapterRegistry } from '@adapters/registry'
 import { orcaHistoryHash } from '@shared/orcaHistory'
@@ -566,6 +569,163 @@ describe('session navigation', () => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+  })
+
+  it.each(['meta-muse', 'hermes', 'antigravity'] as const)(
+    'restores the %s retry target when the selected history fails',
+    async (platformId) => {
+      const account = connected(platformId)
+      const history = deferred<unknown>()
+      const sendMessage = vi.fn(async () => ({ acceptedAt: 1, messageId: 'sent' }))
+      vi.spyOn(adapterRegistry, 'get').mockReturnValue({ sendMessage } as unknown as PlatformAdapter)
+      useBotStore.setState({
+        bots: [{ ...bot, platformId }], accounts: { [account.id]: account },
+        messages: { [bot.id]: [chatMessage('failed', { delivery: 'failed' })] }
+      })
+      vi.stubGlobal('window', { electron: {
+        muse: { loadSessionHistory: () => history.promise },
+        hermes: { rpc: () => history.promise },
+        antigravity: { rpc: () => history.promise }
+      } })
+      const select = platformId === 'meta-muse' ? store().switchMuseSession
+        : platformId === 'hermes' ? store().switchHermesSession : store().switchAntigravitySession
+      const loading = select(bot.id, 'other')
+      await store().retryMessage(bot.id, 'failed')
+      expect(sendMessage).not.toHaveBeenCalled()
+      if (platformId === 'meta-muse') history.reject(new Error('timeout'))
+      else history.resolve({ ok: false, message: 'timeout' })
+      await loading
+      expect(store().bots[0]?.activeSessionId).toBe('initial')
+      expect(store().chatActionErrors[bot.id]).toBe('timeout')
+      await store().retryMessage(bot.id, 'failed')
+      expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'initial' }))
+    }
+  )
+
+  it('keeps new messages sent to the selected target when its history load fails', async () => {
+    const account = connected('hermes')
+    const history = deferred<unknown>()
+    mockHermesSend(async () => ({ acceptedAt: 1, messageId: 'id', sessionId: 'selected' }))
+    vi.stubGlobal('window', { electron: { hermes: { rpc: () => history.promise } } })
+    useBotStore.setState({
+      bots: [bot], accounts: { [account.id]: account }, messages: { [bot.id]: [chatMessage('previous')] }
+    })
+    const loading = store().switchHermesSession(bot.id, 'selected')
+    await store().sendMessage(bot.id, 'new in selected')
+    history.resolve({ ok: false, message: 'timeout' })
+    await loading
+    expect(store().bots[0]?.activeSessionId).toBe('selected')
+    expect(store().messages[bot.id]?.map(m => m.text)).toEqual(['new in selected'])
+  })
+
+  it('keeps the retry target with the visible Gemini Web history during a failed switch', async () => {
+    const account = connected('gemini-web')
+    const history = deferred<unknown>()
+    const sendMessage = vi.fn(async () => ({ acceptedAt: 1, messageId: 'sent' }))
+    vi.spyOn(adapterRegistry, 'get').mockReturnValue({ sendMessage } as unknown as PlatformAdapter)
+    vi.stubGlobal('window', { electron: { geminiWeb: { rpc: () => history.promise } } })
+    useBotStore.setState({
+      bots: [{ ...bot, platformId: 'gemini-web', activeSessionId: 'c_first' }], accounts: { [account.id]: account },
+      messages: { [bot.id]: [chatMessage('failed', { delivery: 'failed' })] }
+    })
+    const loading = store().switchGeminiWebSession(bot.id, 'c_next')
+    const whileLoading = store().bots[0]?.activeSessionId
+    history.resolve({ ok: false, status: 503, message: 'History unavailable' })
+    await loading
+    await store().retryMessage(bot.id, 'failed')
+    expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'c_first' }))
+    expect(whileLoading).toBe('c_first')
+    expect(store().chatActionErrors[bot.id]).toContain('History unavailable')
+  })
+
+  it('reports manual history errors without erasing Gemini Web messages and clears the error on recovery', async () => {
+    const account = connected('gemini-web')
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 429, message: 'HTTP 429' })
+      .mockResolvedValueOnce({ ok: true, data: { messages: [row('kept')] } })
+    vi.stubGlobal('window', { electron: { geminiWeb: { rpc } } })
+    useBotStore.setState({
+      bots: [{ ...bot, platformId: 'gemini-web' }], accounts: { [account.id]: account },
+      messages: { [bot.id]: [chatMessage('kept')] }
+    })
+    await store().refreshBotHistory(bot.id)
+    expect(store().chatActionErrors[bot.id]).toBe('HTTP 429')
+    expect(store().messages[bot.id]?.map(m => m.id)).toEqual(['kept'])
+    await store().refreshBotHistory(bot.id)
+    expect(store().chatActionErrors[bot.id]).toBeUndefined()
+    expect(store().messages[bot.id]?.map(m => m.id)).toEqual(['kept'])
+  })
+
+  it('commits only the latest Gemini Web selection and its matching transcript', async () => {
+    const slow = deferred<unknown>()
+    const rpc = vi.fn().mockReturnValueOnce(slow.promise).mockResolvedValueOnce({ ok: true, data: { messages: [row('B')] } })
+    vi.stubGlobal('window', { electron: { geminiWeb: { rpc } } })
+    useBotStore.setState({ bots: [{ ...bot, platformId: 'gemini-web' }], messages: { [bot.id]: [chatMessage('old')] } })
+    const first = store().switchGeminiWebSession(bot.id, 'c_A')
+    await store().switchGeminiWebSession(bot.id, 'c_B')
+    slow.resolve({ ok: false, message: 'stale failure' })
+    await first
+    expect(store().bots[0]?.activeSessionId).toBe('c_B')
+    expect(store().messages[bot.id]?.map(m => m.text)).toEqual(['B'])
+    expect(store().chatActionErrors[bot.id]).toBeUndefined()
+  })
+
+  it('ignores already queued Gemini Web notifications after opening an empty chat', () => {
+    const account = connected('gemini-web')
+    useBotStore.setState({ bots: [{ ...bot, platformId: 'gemini-web' }], accounts: { [account.id]: account } })
+    const adapter = new GeminiWebAdapter()
+    const subscribe = vi.spyOn(adapter, 'subscribe')
+    vi.spyOn(adapterRegistry, 'list').mockReturnValue([adapter])
+    const stop = startAdapterBridge()
+    try {
+      const emit = subscribe.mock.calls[0]![0]
+      store().startNewGeminiWebSession(bot.id)
+      const turn = { accountId: account.id, conversationId: bot.id, sessionId: 'initial' }
+      emit({ ...turn, type: 'message_delta', messageId: 'late', text: 'old delta' })
+      emit({ type: 'message', message: { ...turn, id: 'late', text: 'old final', createdAt: 1 } })
+      expect(store().messages[bot.id]).toEqual([])
+      expect(store().typing[bot.id]).toBeFalsy()
+    } finally {
+      stop()
+    }
+  })
+
+  it('isolates a new Gemini Web chat from a late delta and final event and accepts its own first reply', async () => {
+    const account = connected('gemini-web')
+    let emit!: (event: GeminiWebMainEvent) => void
+    const sendMessage = vi.fn(async (m: { clientMessageId: string; sessionId?: string }) =>
+      ({ ok: true, messageId: m.clientMessageId, sessionId: m.sessionId }))
+    vi.stubGlobal('window', { electron: { geminiWeb: {
+      onEvent: (cb: typeof emit) => { emit = cb; return () => {} }, sendMessage, cancelRun: async () => {}
+    } } })
+    const adapter = new GeminiWebAdapter()
+    vi.spyOn(adapterRegistry, 'get').mockReturnValue(adapter)
+    vi.spyOn(adapterRegistry, 'list').mockReturnValue([adapter])
+    useBotStore.setState({
+      bots: [{ ...bot, platformId: 'gemini-web', activeSessionId: 'c_old' }], accounts: { [account.id]: account }
+    })
+    const stop = startAdapterBridge()
+    try {
+      const first = store().sendMessage(bot.id, 'previous')
+      const turn = { accountId: account.id, conversationId: bot.id, sessionId: 'c_old',
+        messageId: sendMessage.mock.calls[0]![0].clientMessageId }
+      emit({ ...turn, type: 'accepted' })
+      store().startNewGeminiWebSession(bot.id)
+      emit({ ...turn, type: 'stream', done: false, text: 'old delta' })
+      const typing = store().typing[bot.id]
+      emit({ ...turn, type: 'stream', done: true, text: 'old final' })
+      await first
+      expect(store().messages[bot.id]).toEqual([])
+      expect(typing).toBeFalsy()
+      const next = store().sendMessage(bot.id, 'new question')
+      emit({ ...turn, messageId: sendMessage.mock.calls[1]![0].clientMessageId, sessionId: 'c_new',
+        type: 'stream', done: true, text: 'new answer' })
+      await next
+      expect(store().messages[bot.id]?.map(m => m.text)).toEqual(['new question', 'new answer'])
+      expect(store().bots[0]?.activeSessionId).toBe('c_new')
+    } finally {
+      stop()
+    }
   })
 
   it('keeps the selected Gemini transcript when an older history load completes late', async () => {

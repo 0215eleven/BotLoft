@@ -37,11 +37,11 @@ Shared Google first-party helpers (`src/main/googleFirstPartyAuth.ts` and
 
 ## Protocol notes
 
-Gemini Web's frontend (`BardChatUi`) uses Google's Wiz bootstrap + `batchexecute` RPC transport:
+Gemini Web's frontend (`BardChatUi`) uses Google's Wiz bootstrap, StreamGenerate and batchexecute.
 
 1. **Session probe & bootstrap (`GET /app`, `/u/<n>/app`, or `/app/<c_id>`)**
-   - `WIZ_global_data` supplies the anti-CSRF token `SNlM0e` (`at`), build label `FdrFJe` (`bl`),
-     and session ID `qNYULb` (`f.sid`).
+   - `WIZ_global_data` supplies the anti-CSRF token `SNlM0e` (`at`), build label `cfb2h` (`bl`),
+     and session ID `FdrFJe` (`f.sid`).
    - `AF_initDataCallback({key: 'ds:...', data: [...]})` embeds recent conversations and, on
      `/app/<c_id>`, the conversation turns.
    - Parsed with a safe JS-literal reader (`parseJsLiteral`) — no `eval`.
@@ -55,15 +55,18 @@ Gemini Web's frontend (`BardChatUi`) uses Google's Wiz bootstrap + `batchexecute
    - `GeminiWebBatchexecuteParser` reassembles arbitrarily split chunks and enforces frame size limits.
 
 3. **RPCs used**
-   - `hNvQHb` (`StreamGenerate`): payload `[null, JSON.stringify([[prompt], null, [c_id, r_id, rc_id]])]`.
+   - `POST /_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate` sends
+     `[null, JSON.stringify(inner)]` directly in `f.req`. The first three slots of `inner`
+     contain the prompt, language and conversation cursor.
      Streamed candidate snapshots are reassembled by `GeminiWebStreamAccumulator` (cumulative
      snapshots and delta chunks, primary-draft selection, thought summaries, tool/search badges,
      and Google-hosted image/file metadata).
    - `MaZiqc`: conversation list (falls back to `/app` bootstrap conversations if empty or rotated).
-   - Conversation history: `/app/<c_id>` `AF_initDataCallback` primary, `khRoWe` RPC fallback.
+   - Conversation history uses `/app/<c_id>` bootstrap data with `hNvQHb` as the RPC fallback.
+     The client reverses the newest-first turns for display.
    - `z6a0Od` / `ST9vvd`: rename / delete conversation.
-   - Gems: optional Gem ID or `https://gemini.google.com/gem/<id>` URL sets `source-path` to
-     `/gem/<id>` and bootstraps from the Gem page.
+   - An optional Gem ID or `https://gemini.google.com/gem/<id>` URL selects the Gem page for
+     bootstrap and sets `inner[19]` in the generation request.
 
 4. **Acceptance, cancellation & recovery**
    - The adapter fires `onAccepted` once `StreamGenerate` acknowledges the turn; any error or
@@ -96,7 +99,7 @@ Gemini Web's frontend (`BardChatUi`) uses Google's Wiz bootstrap + `batchexecute
 | Session probe across multi-account `authuser` indices & expired-session detection | Unit-tested with mocked `ses.fetch` |
 | Adapter registration, streaming events, abort, `no-reply`, error mapping, mobile gating & API Key coexistence | Unit-tested |
 | **Live Google sign-in at `gemini.google.com` (embedded window + passkey/compat fallback)** | **Needs live Google account verification** |
-| **Current production RPC IDs (`hNvQHb`, `MaZiqc`, `khRoWe`, `z6a0Od`, `ST9vvd`) and candidate field indices** | **Needs live verification against a signed-in session** |
+| **Current production RPC IDs (`hNvQHb`, `MaZiqc`, `z6a0Od`, `ST9vvd`) and candidate field indices** | **Needs live verification against a signed-in session** |
 | **Live Gem (`/gem/<id>`) streaming & linked-service tool output shapes** | **Needs live Google AI Pro/Ultra verification** |
 
 ## MVP limitations

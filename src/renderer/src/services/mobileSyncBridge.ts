@@ -24,7 +24,7 @@ import {
 } from '@shared/mobileSync'
 import { getBridge } from '@/lib/bridge'
 import { isHumanRoomMessage, supportsCollabRooms } from '@/rooms/model'
-import { addRoom, stopRoom, submitBrief, useRooms } from '@/rooms/roomStore'
+import { addRoom, isRoomRunning, stopRoom, submitBrief, useRooms } from '@/rooms/roomStore'
 import { useBotStore } from '@/store/botStore'
 
 const SNAPSHOT_DEBOUNCE_MS = 750
@@ -67,6 +67,9 @@ function queueCompanionRoomMessage(command: MobileRoomSendCommand): MobileSendRe
     return isHumanRoomMessage(existing) && existing.text === text
       ? { ok: true, messageId: existing.id }
       : { ok: false, status: 409, message: 'Message ID is already in use' }
+  }
+  if (isRoomRunning(room.id)) {
+    return { ok: false, status: 409, message: '群聊正在回复，请等本轮结束或先停止本轮。' }
   }
   if (room.members.length === 0) {
     return { ok: false, status: 409, message: 'Room has no members on the desktop' }

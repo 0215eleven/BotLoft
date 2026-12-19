@@ -2,8 +2,8 @@
  * Pure protocol layer for Gemini Web (`https://gemini.google.com/`).
  *
  * Speaks BardChatUi's own bootstrap (`WIZ_global_data` + `AF_initDataCallback`)
- * and `batchexecute` RPC transport (`StreamGenerate` / `hNvQHb`, conversation
- * list & management), authenticated with Google first-party cookies + SAPISIDHASH.
+ * and separate StreamGenerate and batchexecute transports, authenticated
+ * with Google first-party cookies + SAPISIDHASH.
  *
  * Zero Electron imports so every parser, encoder, and stream accumulator is
  * unit-testable with recorded-shape fixtures.
@@ -21,6 +21,7 @@ export const GEMINI_WEB_ORIGIN = 'https://gemini.google.com'
 export const GEMINI_WEB_APP_PATH = '/app'
 export const GEMINI_WEB_APP_URL = `${GEMINI_WEB_ORIGIN}${GEMINI_WEB_APP_PATH}`
 export const GEMINI_WEB_BATCH_EXECUTE_PATH = '/_/BardChatUi/data/batchexecute'
+const STREAM_GENERATE_PATH = '/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate'
 
 export const GEMINI_WEB_COOKIE_ORIGINS = [
   'https://accounts.google.com',
@@ -40,9 +41,8 @@ const ALLOWED_DOMAINS = [
 ] as const
 
 export const GEMINI_WEB_RPC_IDS = {
-  STREAM_GENERATE: 'hNvQHb',
   LIST_CONVERSATIONS: 'MaZiqc',
-  GET_CONVERSATION: 'khRoWe',
+  GET_CONVERSATION: 'hNvQHb',
   RENAME_CONVERSATION: 'z6a0Od',
   DELETE_CONVERSATION: 'ST9vvd'
 } as const
@@ -380,7 +380,9 @@ export function isGeminiWebSignInHtml(html: string, finalUrl?: string): boolean 
   if (finalUrl && /accounts\.google\.com\/(?:v3\/signin|signin|ServiceLogin|AccountChooser)/i.test(finalUrl)) {
     return true
   }
-  return /accounts\.google\.com\/ServiceLogin|Sign in to continue to Gemini|登录以继续使用 Gemini/i.test(html)
+  // Signed-in Gemini pages also include a fallback ServiceLogin URL in their scripts.
+  const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, ' ')
+  return /accounts\.google\.com\/ServiceLogin|Sign in to continue to Gemini|登录以继续使用 Gemini/i.test(markup)
 }
 
 export function extractGeminiWebBootstrap(html: string, sourceUrl: string = GEMINI_WEB_APP_URL): GeminiWebBootstrap {
@@ -390,11 +392,10 @@ export function extractGeminiWebBootstrap(html: string, sourceUrl: string = GEMI
   const fallbackField = (field: string) => fallbackSource ? matchJsonStringField(fallbackSource, field) : undefined
   const initData = extractGeminiWebInitData(html)
   const atToken = (wiz ? nonEmptyStr(ownField(wiz, 'SNlM0e')) : undefined) ?? fallbackField('SNlM0e')
-  const buildLabel = (wiz ? nonEmptyStr(ownField(wiz, 'FdrFJe')) : undefined) ?? fallbackField('FdrFJe')
+  const buildLabel = (wiz ? nonEmptyStr(ownField(wiz, 'cfb2h')) : undefined) ?? fallbackField('cfb2h')
   const sessionId = wiz
-    ? nonEmptyStr(ownField(wiz, 'qNYULb')) ?? nonEmptyStr(ownField(wiz, 'S06Grb'))
-    : fallbackField('qNYULb')
-  const serverRevision = wiz ? nonEmptyStr(ownField(wiz, 'cfb2h')) : undefined
+    ? nonEmptyStr(ownField(wiz, 'FdrFJe')) ?? nonEmptyStr(ownField(wiz, 'qNYULb')) ?? nonEmptyStr(ownField(wiz, 'S06Grb'))
+    : fallbackField('FdrFJe') ?? fallbackField('qNYULb')
   const outerPath = wiz ? nonEmptyStr(ownField(wiz, 'eptZe')) : undefined
   const rawProfile = wiz ? [ownField(wiz, 'opf0pb'), ownField(wiz, 'oPEP7c'), ownField(wiz, 'SDkWtc')] : []
   const email = rawProfile.map(nonEmptyStr).find((s): s is string => Boolean(s && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s))) ??
@@ -409,7 +410,7 @@ export function extractGeminiWebBootstrap(html: string, sourceUrl: string = GEMI
     atToken,
     buildLabel,
     sessionId,
-    serverRevision,
+    serverRevision: buildLabel,
     outerPath,
     authUser: geminiWebAuthUserFromUrl(sourceUrl),
     profile: { email, displayName, planDisplayName },
@@ -443,16 +444,14 @@ function extractPlanDisplayName(html: string): string | undefined {
 
 // --- batchexecute request builders ---
 
-export function buildGeminiWebBatchexecuteUrl(opts: {
-  rpcId: string
+interface GeminiWebRequestOptions {
   bootstrap: Pick<GeminiWebBootstrap, 'sessionId' | 'buildLabel' | 'authUser'>
-  sourcePath?: string
   authUser?: string
   requestId?: number
-}): string {
-  const url = new URL(GEMINI_WEB_ORIGIN + GEMINI_WEB_BATCH_EXECUTE_PATH)
-  url.searchParams.set('rpcids', opts.rpcId)
-  url.searchParams.set('source-path', opts.sourcePath || GEMINI_WEB_APP_PATH)
+}
+
+function requestUrl(path: string, opts: GeminiWebRequestOptions): URL {
+  const url = new URL(GEMINI_WEB_ORIGIN + path)
   if (opts.bootstrap.sessionId) url.searchParams.set('f.sid', opts.bootstrap.sessionId)
   if (opts.bootstrap.buildLabel) url.searchParams.set('bl', opts.bootstrap.buildLabel)
   url.searchParams.set('hl', 'en')
@@ -460,6 +459,20 @@ export function buildGeminiWebBatchexecuteUrl(opts: {
   url.searchParams.set('rt', 'c')
   const authUser = opts.authUser ?? opts.bootstrap.authUser
   if (authUser) url.searchParams.set('authuser', authUser)
+  return url
+}
+
+export function buildGeminiWebStreamUrl(opts: GeminiWebRequestOptions): string {
+  return requestUrl(STREAM_GENERATE_PATH, opts).href
+}
+
+export function buildGeminiWebBatchexecuteUrl(opts: GeminiWebRequestOptions & {
+  rpcId: string
+  sourcePath?: string
+}): string {
+  const url = requestUrl(GEMINI_WEB_BATCH_EXECUTE_PATH, opts)
+  url.searchParams.set('rpcids', opts.rpcId)
+  url.searchParams.set('source-path', opts.sourcePath || GEMINI_WEB_APP_PATH)
   return url.href
 }
 
@@ -468,8 +481,12 @@ export function buildBatchexecuteBody(
   atToken?: string
 ): string {
   const freq = calls.map((call) => [call.rpcId, JSON.stringify(call.payload ?? null), null, 'generic'])
+  return buildGeminiWebForm([freq], atToken)
+}
+
+export function buildGeminiWebForm(payload: unknown[], atToken?: string): string {
   const params = new URLSearchParams()
-  params.set('f.req', JSON.stringify([freq]))
+  params.set('f.req', JSON.stringify(payload))
   if (atToken) params.set('at', atToken)
   return params.toString() + '&'
 }
@@ -481,16 +498,15 @@ export function buildStreamGeneratePayload(opts: {
   candidateId?: string
   gemId?: string
 }): unknown[] {
+  // StreamGenerate has a positional request body, without the batchexecute RPC envelope.
   const inner: unknown[] = [
-    [opts.text],
-    null,
-    [opts.conversationId || null, opts.responseId || null, opts.candidateId || null]
+    [opts.text, 0, null, null, null, null, 0],
+    ['en'],
+    [opts.conversationId || '', opts.responseId || '', opts.candidateId || '', null, null, null, null, null, null, '']
   ]
-  if (opts.gemId) {
-    const meta: unknown[] = []
-    meta[0] = opts.gemId
-    inner.push(null, null, null, null, null, meta)
-  }
+  inner[6] = [1]
+  inner[7] = 1
+  if (opts.gemId) inner[19] = opts.gemId
   return [null, JSON.stringify(inner)]
 }
 
@@ -499,7 +515,7 @@ export function buildListConversationsPayload(pageSize = 30, pageToken?: string)
 }
 
 export function buildGetConversationPayload(conversationId: string): unknown[] {
-  return [conversationId]
+  return [conversationId, 30, null, 1, [1], [4], null, 1]
 }
 
 export function buildRenameConversationPayload(conversationId: string, title: string): unknown[] {
@@ -556,9 +572,12 @@ export class GeminiWebBatchexecuteParser {
       const len = Number(m[1])
       if (len > this.maxFrameChars) throw new Error('Gemini Web batchexecute frame exceeds its size limit')
       const bodyStart = m[0].length
-      if (this.buffer.length - bodyStart < len) break
-      const rawFrame = this.buffer.slice(bodyStart, bodyStart + len)
-      this.buffer = this.buffer.slice(bodyStart + len)
+      // StreamGenerate counts the newline after the length and the one after the JSON.
+      const framedEnd = bodyStart + len - (m[0].endsWith('\r\n') ? 2 : 1)
+      const end = framedEnd > bodyStart && this.buffer[framedEnd - 1] === '\n' ? framedEnd : bodyStart + len
+      if (this.buffer.length < end) break
+      const rawFrame = this.buffer.slice(bodyStart, end)
+      this.buffer = this.buffer.slice(end)
       this.sawFrame = true
       this.decodeFrame(rawFrame, events)
     }
@@ -599,8 +618,10 @@ export class GeminiWebBatchexecuteParser {
             throw new Error('Invalid inner JSON in Gemini Web batchexecute response')
           }
         } else if (inner === null) {
-          const code = typeof envelope[5] === 'number' ? envelope[5] : 500
-          events.push({ kind: 'error', code, rpcId, message: `Gemini Web RPC ${rpcId || 'unknown'} returned no payload (HTTP ${code})` })
+          const status = Array.isArray(envelope[5]) ? envelope[5][0] : envelope[5]
+          const code = typeof status === 'number' ? status : 0
+          const reason = code ? ` (RPC ${code})` : ''
+          events.push({ kind: 'error', code, rpcId, message: `Gemini Web ${rpcId || 'StreamGenerate'} returned no payload${reason}` })
         }
       } else if (envelope[0] === 'e' && typeof envelope[1] === 'number') {
         events.push({ kind: 'error', code: envelope[1], message: `Gemini Web batchexecute error ${envelope[1]}` })
@@ -843,7 +864,7 @@ interface CandidateAccum {
 }
 
 /**
- * Reassembles streamed `StreamGenerate` (`hNvQHb`) frames across candidates.
+ * Reassembles streamed `StreamGenerate` frames across candidates.
  * Gemini Web emits cumulative candidate snapshots (and occasionally delta chunks);
  * selecting the primary candidate yields a monotonic reply text.
  */
@@ -997,7 +1018,9 @@ function extractUserPromptNode(node: unknown): {
   // User turn in AF_initDataCallback: ["r_<reqId>", ["<prompt>", ...attachments], ..., [sec, nanos]]
   // or [["<prompt>", ...], ..., "r_<reqId>", ...]
   const reqIdx = arr.findIndex((v, i) => i < 4 && typeof v === 'string' && v.startsWith('r_') && !v.startsWith('rc_'))
-  const partsIdx = arr.findIndex((v, i) => i < 2 && isTextPartsArray(v))
+  // An explicit response ID fixes the prompt position, even when the text itself looks like an ID.
+  const partsIdx = reqIdx === 0 && Array.isArray(arr[1]) && typeof arr[1][0] === 'string'
+    ? 1 : arr.findIndex((v, i) => i < 2 && isTextPartsArray(v))
   if (partsIdx < 0) return null
   const parts = arr[partsIdx] as unknown[]
   const text = typeof parts[0] === 'string' ? parts[0] : ''
@@ -1055,6 +1078,8 @@ export function parseGeminiWebConversation(raw: unknown, conversationId: string)
     turnSeq++
     currentUserId = pendingUser.id
     currentUserCreatedAt = pendingUser.createdAt
+    // A completed reply replaces this cursor. A pending turn must not inherit an older draft.
+    lastTurn = { conversationId, responseId: currentUserId, candidateId: '' }
     messages.push({
       id: pendingUser.id || `geminiweb_${conversationId}_u_${turnSeq}`,
       role: 'user',
@@ -1065,7 +1090,7 @@ export function parseGeminiWebConversation(raw: unknown, conversationId: string)
     pendingUser = null
   }
 
-  const visit = (node: unknown, depth: number) => {
+  const visit = (node: unknown, depth: number, turnTime?: number) => {
     if (depth > 14 || ++nodesVisited > 30_000) return
     const arr = asArr(node)
     if (!arr) return
@@ -1076,7 +1101,7 @@ export function parseGeminiWebConversation(raw: unknown, conversationId: string)
       flushUser()
       const mediaMap = new Map<string, MuseMediaPartView>()
       collectMediaFromTree(user.raw, mediaMap)
-      pendingUser = { id: user.id, text: user.text, createdAt: user.createdAt, media: [...mediaMap.values()] }
+      pendingUser = { id: user.id, text: user.text, createdAt: turnTime ?? user.createdAt, media: [...mediaMap.values()] }
       return
     }
 
@@ -1094,7 +1119,7 @@ export function parseGeminiWebConversation(raw: unknown, conversationId: string)
             responseId: candidate.responseId,
             candidateId: candidate.candidateId,
             text: candidate.text,
-            createdAt: candidate.createdAt,
+            createdAt: turnTime ?? candidate.createdAt,
             thought: collectThoughtFromCandidate(candidate.raw),
             media,
             latestRaw: candidate.raw
@@ -1109,21 +1134,31 @@ export function parseGeminiWebConversation(raw: unknown, conversationId: string)
       return
     }
 
-    for (const child of arr) visit(child, depth + 1)
+    for (const child of arr) visit(child, depth + 1, turnTime)
   }
 
-  const sources = Array.isArray(raw) && raw.every((item) => item && typeof item === 'object' && !Array.isArray(item) && 'data' in item)
-    ? (raw as Array<{ data: unknown }>).map((d) => d.data)
-    : [raw]
-  for (const source of sources) visit(source, 0)
+  // hNvQHb returns newest-first turns with the prompt and candidate list in separate slots.
+  const turns = asArr(asArr(raw)?.[0])
+  if (turns?.length && turns.every((turn): turn is unknown[] =>
+    Array.isArray(turn) && Array.isArray(turn[0]) && asStr(turn[0][1])?.startsWith('r_') === true
+    && (Array.isArray(turn[2]) || Array.isArray(turn[3]))
+  )) {
+    for (const row of turns.slice().reverse()) {
+      const responseId = asArr(row[0])?.[1]
+      const prompt = asArr(row[2])?.[0]
+      // The turn owns the timestamp. Small integers in candidate fields are status flags.
+      const turnTime = parseTimestampMs(row[4]) || Date.now()
+      if (Array.isArray(prompt) && typeof prompt[0] === 'string') visit([responseId, prompt], 0, turnTime)
+      visit(asArr(row[3])?.[0], 0, turnTime)
+    }
+  } else {
+    const sources = Array.isArray(raw) && raw.every((item) => item && typeof item === 'object' && !Array.isArray(item) && 'data' in item)
+      ? (raw as Array<{ data: unknown }>).map((d) => d.data)
+      : [raw]
+    for (const source of sources) visit(source, 0)
+  }
   flushAssistant()
   flushUser()
-
-  // Deduplicate trailing assistant if the final user prompt has no reply yet.
-  if (!lastTurn && messages.length > 0) {
-    const lastUser = [...messages].reverse().find((m) => m.role === 'user')
-    lastTurn = { conversationId, responseId: lastUser?.id ?? '', candidateId: '' }
-  }
 
   const title = messages.find((m) => m.role === 'user')?.text.split('\n')[0]?.slice(0, 80)
   return { conversationId, title, messages, lastTurn }
