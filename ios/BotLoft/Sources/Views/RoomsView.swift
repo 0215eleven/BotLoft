@@ -138,61 +138,81 @@ struct RoomsView: View {
         }
     }
 
+    /// Empty rooms list. Scrolls (and pull-to-refreshes) inside its area so the drawer's header and
+    /// bottom bar stay pinned. In the drawer the create action lives only in the bottom bar.
     private var emptyState: some View {
-        VStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(ArkTheme.prismViolet.opacity(0.10))
-                    .frame(width: 72, height: 72)
-                Image(systemName: "person.3.sequence.fill")
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(ArkTheme.accent)
-            }
-            .padding(.top, 56)
-
-            Text(String(localized: "Continue Desktop Rooms Here"))
-                .font(ArkFont.bold(18))
-
-            Text(String(localized: "Create a collaboration room or turn on Administrator Dispatch in BotLoft on your computer. Pair over Mobile Sync to see members, tasks and replies here."))
-                .font(ArkFont.regular(13))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-
-            if store.canCreateRooms {
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    createRoomSession = CreateRoomSession()
-                } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: "plus")
-                        Text(String(localized: "New Collaboration Room"))
-                    }
-                    .font(ArkFont.semibold(13))
-                    .foregroundStyle(ArkTheme.onInk)
-                    .padding(.horizontal, 18)
-                    .frame(height: 40)
-                    .background(ArkTheme.ink, in: Capsule())
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 10) {
+                ZStack {
+                    Circle()
+                        .fill(ArkTheme.subtleFill)
+                        .overlay(Circle().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
+                        .frame(width: 64, height: 64)
+                    Image(systemName: BotLoftTab.rooms.icon)
+                        .font(.system(size: 24, weight: .medium))
+                        .foregroundStyle(ArkTheme.accent)
                 }
-                .buttonStyle(.plain)
-                .padding(.top, 6)
-            }
+                .padding(.top, embedded ? 36 : 56)
+                .padding(.bottom, 4)
 
-            if store.pairedDesktop == nil {
-                Button(action: onOpenScanner) {
-                    HStack(spacing: 7) {
-                        Image(systemName: "qrcode.viewfinder")
-                        Text(String(localized: "Scan to Pair"))
+                Text(String(localized: "Rooms.Empty.Title", defaultValue: "No Rooms Yet"))
+                    .font(ArkFont.bold(17))
+
+                Text(String(localized: "Rooms.Empty.Subtitle", defaultValue: "Rooms from your computer show up here."))
+                    .font(ArkFont.regular(13))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 28)
+
+                if !embedded, store.canCreateRooms {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        createRoomSession = CreateRoomSession()
+                    } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: "plus")
+                            Text(String(localized: "New Collaboration Room"))
+                        }
+                        .font(ArkFont.semibold(13))
+                        .foregroundStyle(ArkTheme.onInk)
+                        .padding(.horizontal, 18)
+                        .frame(height: 40)
+                        .background(ArkTheme.ink, in: Capsule())
                     }
-                    .font(ArkFont.semibold(13))
-                    .foregroundStyle(ArkTheme.onInk)
-                    .padding(.horizontal, 18)
-                    .frame(height: 40)
-                    .background(ArkTheme.ink, in: Capsule())
+                    .buttonStyle(.plain)
+                    .padding(.top, 6)
                 }
-                .buttonStyle(.plain)
-                .padding(.top, 6)
+
+                if store.pairedDesktop == nil {
+                    Button(action: onOpenScanner) {
+                        HStack(spacing: 7) {
+                            Image(systemName: "qrcode.viewfinder")
+                            Text(String(localized: "Scan to Pair"))
+                        }
+                        .font(ArkFont.semibold(13))
+                        .foregroundStyle(embedded ? Color.primary : ArkTheme.onInk)
+                        .padding(.horizontal, 18)
+                        .frame(height: 40)
+                        .background {
+                            if embedded {
+                                Capsule().fill(ArkTheme.subtleFill)
+                                    .overlay(Capsule().strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
+                            } else {
+                                Capsule().fill(ArkTheme.ink)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 6)
+                }
             }
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 24)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .liquidGlassScrollEdge()
+        .refreshable {
+            await store.reconnectDesktop()
         }
     }
 
@@ -452,6 +472,7 @@ struct RoomChatView: View {
                         .padding(.vertical, 2)
                     }
                 }
+                .background(alignment: .top) { TopChromeScrim() }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {

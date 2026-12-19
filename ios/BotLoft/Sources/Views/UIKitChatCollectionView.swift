@@ -239,31 +239,104 @@ struct UIKitChatCollectionView: UIViewRepresentable {
 
         // MARK: - UIScrollViewDelegate (Smart Bottom Pinning)
 
+        /// True while a programmatic "go to bottom" animation runs, so the jump pill doesn't
+        /// flash back mid-scroll and the end-of-animation settle knows to run.
+        private var isAutoScrollingToBottom = false
+
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             let distance = distanceFromBottom(scrollView)
             // Only disengage bottom-pinning when the user is actively dragging/decelerating up.
             if scrollView.isDragging || scrollView.isDecelerating {
                 isPinnedToBottom = distance <= 72
             }
+            if isAutoScrollingToBottom { return }
             container?.setJumpButtonVisible(distance > 160 && !currentMessagesById.isEmpty, animated: true)
         }
 
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            // The user took over: abandon any pending settle.
+            isAutoScrollingToBottom = false
+        }
+
+        func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+            guard isAutoScrollingToBottom else { return }
+            isAutoScrollingToBottom = false
+            // Rows near the end have now self-sized, so contentSize is real: close any gap the
+            // estimated heights left (either a strip of blank space or the last bubble under the
+            // composer).
+            settleAtBottom(animated: true)
+        }
+
+        /// The composer / keyboard / safe area changed the bottom inset (SwiftUI's
+        /// `safeAreaInset` + keyboard avoidance feed `adjustedContentInset`, not our bounds).
+        func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) {
+            guard hasPerformedInitialScroll, isPinnedToBottom else { return }
+            scrollToBottom(animated: false)
+        }
+
         private func distanceFromBottom(_ scrollView: UIScrollView) -> CGFloat {
-            let visibleHeight = scrollView.bounds.height - scrollView.adjustedContentInset.bottom
-            let maxOffsetY = max(0, scrollView.contentSize.height - visibleHeight)
-            return max(0, maxOffsetY - scrollView.contentOffset.y)
+            max(0, bottomOffsetY(scrollView) - scrollView.contentOffset.y)
+        }
+
+        /// Offset that puts the end of the content (last row + section bottom padding) right on
+        /// the top edge of the bottom inset. `adjustedContentInset` already contains the floating
+        /// composer, keyboard and home-indicator safe area exactly once; nothing else is added.
+        private func bottomOffsetY(_ scrollView: UIScrollView) -> CGFloat {
+            let inset = scrollView.adjustedContentInset
+            return max(-inset.top, scrollView.contentSize.height + inset.bottom - scrollView.bounds.height)
+        }
+
+        private var lastIndexPath: IndexPath? {
+            guard let collectionView = container?.collectionView,
+                  collectionView.numberOfSections > 0 else { return nil }
+            let count = collectionView.numberOfItems(inSection: 0)
+            return count > 0 ? IndexPath(item: count - 1, section: 0) : nil
         }
 
         private func scrollToBottom(animated: Bool) {
             guard let collectionView = container?.collectionView, !currentRowIds.isEmpty else { return }
             collectionView.layoutIfNeeded()
-            let visibleHeight = collectionView.bounds.height - collectionView.adjustedContentInset.bottom
-            let maxOffsetY = max(-collectionView.adjustedContentInset.top, collectionView.contentSize.height - visibleHeight)
-            let target = CGPoint(x: 0, y: maxOffsetY)
-            if abs(collectionView.contentOffset.y - target.y) > 1 {
-                collectionView.setContentOffset(target, animated: animated)
-            }
             container?.setJumpButtonVisible(false, animated: animated)
+
+            guard let last = lastIndexPath else {
+                settleAtBottom(animated: false)
+                return
+            }
+            if animated {
+                if distanceFromBottom(collectionView) <= 1 {
+                    settleAtBottom(animated: false)
+                    return
+                }
+                // scrollToItem lays out (and self-sizes) the destination rows instead of trusting
+                // the 64pt estimates in contentSize; the settle afterwards trims the remainder.
+                isAutoScrollingToBottom = true
+                collectionView.scrollToItem(at: last, at: .bottom, animated: true)
+                // If UIKit decided no animation was needed there is no end callback; don't leave
+                // the flag stuck (it would keep the jump pill hidden).
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+                    guard let self, self.isAutoScrollingToBottom else { return }
+                    self.isAutoScrollingToBottom = false
+                    self.settleAtBottom(animated: true)
+                }
+            } else {
+                isAutoScrollingToBottom = false
+                collectionView.scrollToItem(at: last, at: .bottom, animated: false)
+                collectionView.layoutIfNeeded()
+                settleAtBottom(animated: false)
+            }
+        }
+
+        private func settleAtBottom(animated: Bool) {
+            guard let collectionView = container?.collectionView else { return }
+            collectionView.layoutIfNeeded()
+            let target = bottomOffsetY(collectionView)
+            guard abs(collectionView.contentOffset.y - target) > 0.5 else { return }
+            let apply = { collectionView.contentOffset = CGPoint(x: 0, y: target) }
+            if animated {
+                UIView.animate(withDuration: 0.22, delay: 0, options: [.beginFromCurrentState, .curveEaseOut, .allowUserInteraction], animations: apply)
+            } else {
+                apply()
+            }
         }
     }
 }
@@ -289,7 +362,7 @@ final class ChatCollectionContainerView: UIView {
         let group = NSCollectionLayoutGroup.vertical(layoutSize: itemSize, subitems: [item])
         let section = NSCollectionLayoutSection(group: group)
         section.interGroupSpacing = 14
-        section.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16)
+        section.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 10, trailing: 16)
 
         let layout = UICollectionViewCompositionalLayout(section: section)
         self.collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)

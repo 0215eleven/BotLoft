@@ -72,7 +72,7 @@ struct SidebarDrawer<Sidebar: View, Content: View>: View {
 
             sidebar()
                 .frame(width: revealWidth)
-                .frame(maxHeight: .infinity, alignment: .leading)
+                .frame(maxHeight: .infinity, alignment: .topLeading)
                 .modifier(SidebarMotionModifier(motion: motion, configuration: configuration))
                 .allowsHitTesting(sidebarAcceptsTouches)
                 .accessibilityHidden(!sidebarAcceptsTouches)
