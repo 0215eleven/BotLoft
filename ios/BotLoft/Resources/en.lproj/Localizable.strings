@@ -240,6 +240,7 @@
 "Hark.Projects.Create" = "Create";
 "Hark.Projects.NewHint" = "Leave the name empty to let Hark name it from your first message.";
 "Hark.Projects.Loading" = "Loading projects from your computer…";
+"Hark.Projects.LoadingDirect" = "Loading Hark projects…";
 "Hark.Projects.Section" = "Hark Projects";
 "Hark.Projects.Archived" = "Archived (%lld)";
 "Hark.Projects.Refresh" = "Refresh List";

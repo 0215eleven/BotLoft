@@ -130,20 +130,38 @@ public struct HarkSendAck: Equatable, Sendable {
 
     /// Parses the JSON dictionary returned by `POST /api/messages/send?cid=<cid>`.
     /// Server may assign its own `messageId` and `responseMessageId` / `assistantMessageId`
-    /// rather than echoing the client's UUID.
+    /// (top-level or nested under `data`/`result`/`message`/`response`) rather than echoing
+    /// the client's UUID.
     public static func parse(
         responseJSON: Any?,
         clientIdempotencyKey: String,
         clientResponseMessageId: String
     ) -> HarkSendAck {
-        let rec = responseJSON as? [String: Any]
-        let userMessageId = firstNonEmptyString(rec, keys: ["messageId", "message_id"])
-        let serverResponseId = firstNonEmptyString(rec, keys: [
-            "responseMessageId",
-            "response_message_id",
-            "assistantMessageId",
-            "assistant_message_id"
-        ])
+        let root = responseJSON as? [String: Any]
+        let nestedData = (root?["data"] as? [String: Any]) ?? (root?["result"] as? [String: Any])
+        let messageObj = (root?["message"] as? [String: Any]) ?? (nestedData?["message"] as? [String: Any])
+        let responseObj = (root?["response"] as? [String: Any]) ?? (nestedData?["response"] as? [String: Any])
+
+        let userMessageId =
+            firstNonEmptyString(root, keys: ["messageId", "message_id", "userMessageId", "user_message_id"]) ??
+            firstNonEmptyString(nestedData, keys: ["messageId", "message_id", "userMessageId", "user_message_id"]) ??
+            firstNonEmptyString(messageObj, keys: ["id", "messageId", "message_id"]) ??
+            firstNonEmptyString(root, keys: ["id"]) ??
+            firstNonEmptyString(nestedData, keys: ["id"])
+
+        let serverResponseId =
+            firstNonEmptyString(root, keys: [
+                "responseMessageId", "response_message_id",
+                "assistantMessageId", "assistant_message_id",
+                "replyMessageId", "reply_message_id"
+            ]) ??
+            firstNonEmptyString(nestedData, keys: [
+                "responseMessageId", "response_message_id",
+                "assistantMessageId", "assistant_message_id",
+                "replyMessageId", "reply_message_id"
+            ]) ??
+            firstNonEmptyString(responseObj, keys: ["id", "messageId", "message_id"])
+
         return HarkSendAck(
             idempotencyKey: clientIdempotencyKey,
             responseMessageId: serverResponseId ?? clientResponseMessageId,
@@ -294,23 +312,34 @@ public final class HarkConversationSyncState {
             narration = payload["narration"] as? String
 
             if (parsed["shape"] as? String) == "records",
-               let msgMap = payload["messages"] as? [String: [String: Any]] {
-                let log = payload["log"] as? [[String: Any]] ?? []
+               let msgMap = payload["messages"] as? [String: Any] {
+                let log = payload["log"] as? [Any] ?? []
                 for entry in log {
-                    guard let id = nonEmptyString(entry["id"]) else { continue }
-                    if let rawMsg = msgMap[id] {
-                        messages[id] = Self.normalizeSyncMessage(id: id, raw: rawMsg)
+                    let id: String?
+                    if let s = entry as? String {
+                        id = nonEmptyString(s)
+                    } else if let obj = entry as? [String: Any] {
+                        id = nonEmptyString(obj["id"])
+                    } else {
+                        id = nil
+                    }
+                    guard let id, let rawMsg = msgMap[id] as? [String: Any] else { continue }
+                    messages[id] = Self.normalizeSyncMessage(id: id, raw: rawMsg)
+                    if !order.contains(id) {
                         order.append(id)
                     }
                 }
-                for (id, rawMsg) in msgMap where messages[id] == nil {
+                for (id, rawVal) in msgMap where messages[id] == nil {
+                    guard let rawMsg = rawVal as? [String: Any] else { continue }
                     messages[id] = Self.normalizeSyncMessage(id: id, raw: rawMsg)
                     order.append(id)
                 }
             } else {
                 for msg in Self.extractMessages(from: payload) {
                     messages[msg.id] = msg
-                    order.append(msg.id)
+                    if !order.contains(msg.id) {
+                        order.append(msg.id)
+                    }
                 }
             }
             historyRevision += 1
@@ -326,8 +355,8 @@ public final class HarkConversationSyncState {
                 let op = patch["op"] as? String ?? ""
                 switch op {
                 case "entry_add", "message_add":
-                    let entryKind = patch["entry"] as? String ?? "message"
-                    guard entryKind == "message" else { continue }
+                    let entryKind = (patch["entry"] as? String ?? "message").lowercased()
+                    guard entryKind != "window" && entryKind != "ask" else { continue }
                     guard let id = firstNonEmptyString(patch, keys: ["id", "messageId"]) else { continue }
                     let val = patch["value"] as? [String: Any] ?? [:]
                     messages[id] = Self.normalizeSyncMessage(id: id, raw: val)
@@ -337,47 +366,71 @@ public final class HarkConversationSyncState {
                     changed = true
 
                 case "message_update":
-                    guard let id = firstNonEmptyString(patch, keys: ["id", "messageId"]),
-                          var existing = messages[id] else { continue }
+                    guard let id = firstNonEmptyString(patch, keys: ["id", "messageId"]) else { continue }
                     let fields = patch["fields"] as? [String: Any] ?? [:]
-                    let patched = Self.normalizeSyncMessage(id: id, raw: fields)
+                    if var existing = messages[id] {
+                        let patched = Self.normalizeSyncMessage(id: id, raw: fields)
 
-                    let nextContent: String? = {
-                        if let c = fields["content"] as? String, !c.isEmpty { return c }
-                        if let t = fields["text"] as? String, !t.isEmpty { return t }
-                        if fields["presentation"] != nil, !patched.content.isEmpty { return patched.content }
-                        return nil
-                    }()
+                        let nextContent: String? = {
+                            if let c = fields["content"] as? String, !c.isEmpty { return c }
+                            if let t = fields["text"] as? String, !t.isEmpty { return t }
+                            if fields["presentation"] != nil, !patched.content.isEmpty { return patched.content }
+                            return nil
+                        }()
 
-                    if let nextContent, !nextContent.isEmpty || existing.content.isEmpty {
-                        existing.content = nextContent
-                    }
-                    let terminalJob = Self.jobOutcome(for: fields["jobStatus"] as? String)
-                    if let isStreaming = fields["isStreaming"] as? Bool {
-                        existing.isStreaming = isStreaming
-                    } else if terminalJob != nil {
-                        existing.isStreaming = false
-                    }
-                    if let jobStatus = fields["jobStatus"] as? String {
-                        existing.jobStatus = jobStatus
-                    }
-                    if let triggered = patched.triggeredByMessageId {
-                        existing.triggeredByMessageId = triggered
-                    }
-                    if let err = fields["error"] as? String {
-                        existing.error = err
-                        if existing.content.isEmpty && !err.isEmpty {
-                            existing.content = "⚠️ \(err)"
+                        if let nextContent, !nextContent.isEmpty || existing.content.isEmpty {
+                            existing.content = nextContent
                         }
+                        let terminalJob = Self.jobOutcome(for: fields["jobStatus"] as? String)
+                        let nextStreaming: Bool?
+                        if let isStreaming = fields["isStreaming"] as? Bool {
+                            nextStreaming = isStreaming
+                        } else if terminalJob != nil {
+                            nextStreaming = false
+                        } else {
+                            nextStreaming = existing.isStreaming
+                        }
+                        existing.isStreaming = nextStreaming
+                        if let jobStatus = fields["jobStatus"] as? String {
+                            existing.jobStatus = jobStatus
+                        }
+                        if let triggered = patched.triggeredByMessageId {
+                            existing.triggeredByMessageId = triggered
+                        }
+                        if let err = fields["error"] as? String {
+                            existing.error = err
+                            if existing.content.isEmpty && !err.isEmpty {
+                                existing.content = "⚠️ \(err)"
+                            }
+                        }
+                        if let thought = fields["thought"] as? String {
+                            existing.thought = thought
+                        }
+                        if let narration = fields["narration"] as? String {
+                            existing.narration = narration
+                        }
+                        if !patched.toolCalls.isEmpty {
+                            existing.toolCalls = patched.toolCalls
+                        }
+                        if nextStreaming == false {
+                            existing.thought = nil
+                            existing.narration = nil
+                        }
+                        messages[id] = existing
+                        let hasContentOrStateField = fields.keys.contains { $0 != "narration" && $0 != "thought" }
+                        if hasContentOrStateField {
+                            changed = true
+                        } else {
+                            activityChanged = true
+                        }
+                    } else {
+                        // Mirror desktop harkClient.ts: upsert if message_update arrives before entry_add.
+                        messages[id] = Self.normalizeSyncMessage(id: id, raw: fields)
+                        if !order.contains(id) {
+                            order.append(id)
+                        }
+                        changed = true
                     }
-                    if let thought = fields["thought"] as? String {
-                        existing.thought = thought
-                    }
-                    if let narration = fields["narration"] as? String {
-                        existing.narration = narration
-                    }
-                    messages[id] = existing
-                    changed = true
 
                 case "tool_add":
                     guard let id = firstNonEmptyString(patch, keys: ["id", "messageId"]),
@@ -565,10 +618,13 @@ public final class HarkConversationSyncState {
 // MARK: - Server-Assigned Reply ID Matcher (d5eaa50)
 
 /// Resolves the active assistant message ID even when Hark ignores the client's
-/// `responseMessageId` UUID and assigns a server-generated ID.
+/// `responseMessageId` UUID, assigns a server-generated ID, or emits a mismatched/missing
+/// `triggeredByMessageId`.
 public struct HarkReplyMatcher: Sendable {
     public private(set) var targetId: String?
     public let userMessageId: String?
+    public let idempotencyKey: String?
+    public let serverAssignedResponseId: Bool
     public let afterMessageIds: Set<String>
     public let hasAfterBaseline: Bool
 
@@ -576,7 +632,9 @@ public struct HarkReplyMatcher: Sendable {
         responseMessageId: String?,
         userMessageId: String?,
         afterMessageIds: Set<String>,
-        hasAfterBaseline: Bool = true
+        hasAfterBaseline: Bool = true,
+        idempotencyKey: String? = nil,
+        serverAssignedResponseId: Bool = false
     ) {
         self.targetId = responseMessageId?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
             ? responseMessageId
@@ -584,13 +642,37 @@ public struct HarkReplyMatcher: Sendable {
         self.userMessageId = userMessageId?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
             ? userMessageId
             : nil
-        self.afterMessageIds = afterMessageIds
+        self.idempotencyKey = idempotencyKey?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            ? idempotencyKey
+            : nil
+        self.serverAssignedResponseId = serverAssignedResponseId
+        self.afterMessageIds = Self.normalizeBaselineIds(afterMessageIds)
         self.hasAfterBaseline = hasAfterBaseline
     }
 
+    /// Expands baseline IDs so desktop-prefixed `hark_<id>` entries also match raw Hark `<id>`.
+    public static func normalizeBaselineIds(_ rawIds: Set<String>) -> Set<String> {
+        var expanded = Set<String>()
+        for raw in rawIds {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, !trimmed.hasPrefix("ios_msg_") else { continue }
+            expanded.insert(trimmed)
+            if trimmed.hasPrefix("hark_") {
+                let stripped = String(trimmed.dropFirst(5))
+                if !stripped.isEmpty { expanded.insert(stripped) }
+            }
+        }
+        return expanded
+    }
+
     public mutating func resolveTargetId(in state: HarkConversationSyncState) -> String? {
-        if let targetId, state.messages[targetId] != nil {
-            return targetId
+        if let targetId,
+           !afterMessageIds.contains(targetId),
+           let existing = state.messages[targetId],
+           existing.isAssistantRole {
+            if serverAssignedResponseId || existing.hasPayloadOrActivity {
+                return targetId
+            }
         }
 
         func assistantCandidate(_ id: String) -> HarkChatMessage? {
@@ -614,17 +696,30 @@ public struct HarkReplyMatcher: Sendable {
             }
         }
 
-        // Priority 2: Fallback to the newest assistant message after `userMessageId` (or after baseline).
-        if targetId == nil || hasAfterBaseline {
-            let searchSlice: ArraySlice<String>
-            if let userMessageId, let userIdx = state.order.lastIndex(of: userMessageId) {
-                let nextIdx = state.order.index(after: userIdx)
-                searchSlice = state.order[nextIdx...]
-            } else {
-                searchSlice = state.order[...]
+        // Priority 2: Anchor on the sent user message in `state.order` (via `userMessageId` or `idempotencyKey`).
+        let userIdx: Int? = {
+            if let userMessageId, let idx = state.order.lastIndex(of: userMessageId) {
+                return idx
+            }
+            if let idempotencyKey, let idx = state.order.lastIndex(of: idempotencyKey) {
+                return idx
+            }
+            return nil
+        }()
+
+        if let userIdx {
+            let nextIdx = state.order.index(after: userIdx)
+            // Limit scan to messages after our user message and before any later user message.
+            var turnCandidates: [String] = []
+            for candidateId in state.order[nextIdx...] {
+                if let msg = state.messages[candidateId], msg.role.lowercased() == "user" {
+                    break
+                }
+                turnCandidates.append(candidateId)
             }
 
-            if let matchedId = searchSlice.reversed().first(where: { candidateId in
+            // 2a: First assistant message after the user message whose triggeredByMessageId is absent or matches.
+            if let matchedId = turnCandidates.first(where: { candidateId in
                 guard let msg = assistantCandidate(candidateId) else { return false }
                 if let userMessageId,
                    let triggered = msg.triggeredByMessageId,
@@ -637,31 +732,153 @@ public struct HarkReplyMatcher: Sendable {
                 targetId = matchedId
                 return matchedId
             }
+
+            // 2b: Fallback when `triggeredByMessageId` doesn't match (e.g. server used internal ID):
+            // pick the first eligible assistant message right after our user message as long as
+            // it wasn't triggered by an older baseline message.
+            if let fallbackId = turnCandidates.first(where: { candidateId in
+                guard let msg = assistantCandidate(candidateId) else { return false }
+                if let triggered = msg.triggeredByMessageId,
+                   !triggered.isEmpty,
+                   triggered != userMessageId,
+                   afterMessageIds.contains(triggered) {
+                    return false
+                }
+                return true
+            }) {
+                targetId = fallbackId
+                return fallbackId
+            }
+            return targetId
+        }
+
+        // Priority 3: User message hasn't appeared in `state.order` yet (or ID wasn't echoed).
+        // Fall back to any brand-new assistant message not in `afterMessageIds` and not linked to an older turn.
+        if targetId == nil || hasAfterBaseline {
+            if let matchedId = state.order.reversed().first(where: { candidateId in
+                guard let msg = assistantCandidate(candidateId) else { return false }
+                if let triggered = msg.triggeredByMessageId, !triggered.isEmpty {
+                    if let userMessageId, triggered == userMessageId { return true }
+                    if afterMessageIds.contains(triggered) { return false }
+                }
+                return true
+            }) {
+                targetId = matchedId
+                return matchedId
+            }
         }
 
         return targetId
     }
 }
 
-// MARK: - Conversation ID Extraction
+// MARK: - Conversation ID & Hark Projects Parsing
 
-public func harkConversationId(from payload: Any?) -> String? {
+public func harkConversationId(from payload: Any?, allowMain: Bool = true) -> String? {
     guard let root = payload as? [String: Any] else { return nil }
+    let conv = root["conversation"] as? [String: Any]
+    if !allowMain && (root["conversationId"] != nil || root["conversation_id"] != nil || conv != nil) {
+        return firstNonEmptyString(root, keys: ["conversationId", "conversation_id"])
+            ?? nonEmptyString(conv?["id"])
+    }
     if let id = firstNonEmptyString(root, keys: ["conversationId", "conversation_id"]) {
         return id
     }
-    if let conv = root["conversation"] as? [String: Any],
-       let id = nonEmptyString(conv["id"]) {
+    if let id = nonEmptyString(conv?["id"]) {
         return id
     }
     if let id = nonEmptyString(root["id"]) {
         return id
     }
-    if let main = root["main"] as? [String: Any],
+    if allowMain, let main = root["main"] as? [String: Any],
        let id = nonEmptyString(main["id"]) {
         return id
     }
     return nil
+}
+
+/// Parses `GET /api/conversations` response into `[SyncedHarkProject]`,
+/// mirroring `harkProjects()` in `src/shared/harkProjects.ts`.
+public func parseHarkProjects(from payload: Any?) throws -> [SyncedHarkProject] {
+    let rows: [Any]
+    if let arr = payload as? [Any] {
+        rows = arr
+    } else if let obj = payload as? [String: Any], let arr = obj["conversations"] as? [Any] {
+        rows = arr
+    } else {
+        throw HarkDirectError.invalidResponse
+    }
+
+    return rows.compactMap { item in
+        guard let row = item as? [String: Any],
+              let id = nonEmptyString(row["id"]) else { return nil }
+        let rawTitle = row["title"]
+        let isMain = (rawTitle == nil) || (rawTitle is NSNull)
+        let title = nonEmptyString(rawTitle) ?? "主会话"
+        let archivedRaw = row["archivedAt"]
+        let isArchived = (archivedRaw != nil) && !(archivedRaw is NSNull)
+        return SyncedHarkProject(
+            id: id,
+            title: title,
+            main: isMain,
+            archived: isArchived
+        )
+    }
+}
+
+/// Builds the exact body required by `POST /api/conversations` (`autoTitle` + `timezone`),
+/// mirroring `harkCreateProjectBody()` in `src/shared/harkProjects.ts`.
+public func buildHarkCreateProjectBody(title: String?, timezone: String) -> [String: Any] {
+    let trimmed = (title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    return [
+        "title": trimmed.isEmpty ? "新项目" : trimmed,
+        "timezone": timezone,
+        "autoTitle": trimmed.isEmpty
+    ]
+}
+
+public struct HarkPendingProject: Equatable, Sendable {
+    public let id: String
+    public let title: String
+    public let createdAt: TimeInterval
+
+    public init(id: String, title: String, createdAt: TimeInterval = Date().timeIntervalSince1970) {
+        self.id = id
+        self.title = title
+        self.createdAt = createdAt
+    }
+}
+
+public enum HarkProjectsMerge {
+    public static let pendingTTLSeconds: TimeInterval = 120
+
+    public static func merge(
+        rows: [SyncedHarkProject],
+        pending: [HarkPendingProject],
+        now: TimeInterval = Date().timeIntervalSince1970
+    ) -> [SyncedHarkProject] {
+        let known = Set(rows.map(\.id))
+        let extra = pending
+            .filter { !known.contains($0.id) && (now - $0.createdAt) < pendingTTLSeconds }
+            .map { SyncedHarkProject(id: $0.id, title: $0.title, main: false, archived: false) }
+        guard !extra.isEmpty else { return rows }
+        if let mainIndex = rows.firstIndex(where: \.isMain) {
+            var out = Array(rows[...mainIndex])
+            out.append(contentsOf: extra)
+            out.append(contentsOf: rows[rows.index(after: mainIndex)...])
+            return out
+        }
+        return extra + rows
+    }
+
+    public static func prune(
+        rows: [SyncedHarkProject],
+        pending: [HarkPendingProject],
+        now: TimeInterval = Date().timeIntervalSince1970
+    ) -> [HarkPendingProject] {
+        let known = Set(rows.map(\.id))
+        return pending.filter { !known.contains($0.id) && (now - $0.createdAt) < pendingTTLSeconds }
+    }
 }
 
 // MARK: - Private JSON String Helpers

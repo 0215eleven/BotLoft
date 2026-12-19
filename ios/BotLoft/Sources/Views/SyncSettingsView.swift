@@ -18,6 +18,7 @@ struct SyncSettingsView: View {
     @State private var relayNotice: String?
     @State private var relayError: String?
     @State private var showHarkDirectLogin = false
+    @State private var headerBottomY: CGFloat = 0
     private let theme = ThemeStore.shared
 
     init(store: BotLoftStore, showQRScanner: Binding<Bool>) {
@@ -45,6 +46,7 @@ struct SyncSettingsView: View {
             .padding(.bottom, 24)
         }
         .liquidGlassScrollEdge()
+        .overlay { ChatEdgeScrims(headerBottomY: headerBottomY, composerTopY: 0) }
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack {
                 Text(String(localized: "Settings"))
@@ -61,6 +63,7 @@ struct SyncSettingsView: View {
             .padding(.horizontal, 18)
             .padding(.top, 10)
             .padding(.bottom, 12)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { headerBottomY = $0 }
         }
         .background { ArkBackdrop() }
         .onAppear {

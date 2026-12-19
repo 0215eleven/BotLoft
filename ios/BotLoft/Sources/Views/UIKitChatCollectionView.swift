@@ -11,14 +11,16 @@ struct UIKitChatCollectionView: UIViewRepresentable {
     let isTyping: Bool
     let onOpenImage: (UIImage) -> Void
     let onOpenVideo: (SyncedMediaPart) -> Void
+    var onRefresh: (() async -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onOpenImage: onOpenImage, onOpenVideo: onOpenVideo)
+        Coordinator(onOpenImage: onOpenImage, onOpenVideo: onOpenVideo, onRefresh: onRefresh)
     }
 
     func makeUIView(context: Context) -> ChatCollectionContainerView {
         let container = ChatCollectionContainerView()
         context.coordinator.attach(to: container)
+        context.coordinator.updateRefreshHandler(onRefresh)
         context.coordinator.apply(bot: bot, botStatus: botStatus, messages: messages, isTyping: isTyping)
         return container
     }
@@ -26,6 +28,7 @@ struct UIKitChatCollectionView: UIViewRepresentable {
     func updateUIView(_ uiView: ChatCollectionContainerView, context: Context) {
         context.coordinator.onOpenImage = onOpenImage
         context.coordinator.onOpenVideo = onOpenVideo
+        context.coordinator.updateRefreshHandler(onRefresh)
         context.coordinator.apply(bot: bot, botStatus: botStatus, messages: messages, isTyping: isTyping)
     }
 
@@ -43,9 +46,11 @@ struct UIKitChatCollectionView: UIViewRepresentable {
     final class Coordinator: NSObject, UICollectionViewDelegate {
         var onOpenImage: (UIImage) -> Void
         var onOpenVideo: (SyncedMediaPart) -> Void
+        var onRefresh: (() async -> Void)?
 
         private weak var container: ChatCollectionContainerView?
         private var dataSource: UICollectionViewDiffableDataSource<Int, ChatRowID>?
+        private let refreshControl = UIRefreshControl()
 
         private var currentBotId: String = ""
         private var currentBot: SyncedBot?
@@ -55,9 +60,40 @@ struct UIKitChatCollectionView: UIViewRepresentable {
         private var hasPerformedInitialScroll = false
         private var isPinnedToBottom = true
 
-        init(onOpenImage: @escaping (UIImage) -> Void, onOpenVideo: @escaping (SyncedMediaPart) -> Void) {
+        init(
+            onOpenImage: @escaping (UIImage) -> Void,
+            onOpenVideo: @escaping (SyncedMediaPart) -> Void,
+            onRefresh: (() async -> Void)?
+        ) {
             self.onOpenImage = onOpenImage
             self.onOpenVideo = onOpenVideo
+            self.onRefresh = onRefresh
+            super.init()
+            refreshControl.addTarget(self, action: #selector(handlePullToRefresh), for: .valueChanged)
+        }
+
+        func updateRefreshHandler(_ handler: (() async -> Void)?) {
+            onRefresh = handler
+            guard let collectionView = container?.collectionView else { return }
+            if handler != nil {
+                if collectionView.refreshControl !== refreshControl {
+                    collectionView.refreshControl = refreshControl
+                }
+            } else if collectionView.refreshControl != nil {
+                refreshControl.endRefreshing()
+                collectionView.refreshControl = nil
+            }
+        }
+
+        @objc private func handlePullToRefresh() {
+            guard let handler = onRefresh else {
+                refreshControl.endRefreshing()
+                return
+            }
+            Task { @MainActor [weak self] in
+                await handler()
+                self?.refreshControl.endRefreshing()
+            }
         }
 
         func attach(to container: ChatCollectionContainerView) {

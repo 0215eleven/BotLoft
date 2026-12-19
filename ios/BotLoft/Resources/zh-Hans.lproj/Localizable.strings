@@ -240,6 +240,7 @@
 "Hark.Projects.Create" = "创建";
 "Hark.Projects.NewHint" = "名称留空时，Hark 会根据第一条消息自动命名。";
 "Hark.Projects.Loading" = "正在从电脑获取项目列表…";
+"Hark.Projects.LoadingDirect" = "正在获取 Hark 项目列表…";
 "Hark.Projects.Section" = "Hark 项目";
 "Hark.Projects.Archived" = "已归档（%lld）";
 "Hark.Projects.Refresh" = "刷新列表";
