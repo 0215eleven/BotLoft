@@ -5,11 +5,24 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - name: Read app version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ -z "$version" ]; then
+            echo "::error::Could not read version from package.json"
+            exit 1
+          fi
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+          echo "Packaging BotLoft iOS unsigned IPA v$version"
       - name: Xcode version
-        run: sudo xcode-select -s /Applications/Xcode_16.4.app || true; xcodebuild -version
+        run: |
+          if [ -d /Applications/Xcode_16.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app
+          fi
+          xcodebuild -version
       - name: Build
         working-directory: ios/BotLoft
         run: |
@@ -20,10 +33,17 @@ jobs:
         working-directory: ios/BotLoft
         run: |
           APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          if [ -z "$APP" ]; then
+            echo "::error::Built .app bundle not found under build/Build/Products/Release-iphoneos"
+            exit 1
+          fi
+          rm -rf Payload
           mkdir -p Payload && cp -R "$APP" Payload/
-          zip -qry BotLoft-0.22.0-unsigned.ipa Payload
-          ls -l BotLoft-0.22.0-unsigned.ipa
-      - uses: actions/upload-artifact@v4
+          IPA_NAME="BotLoft-${APP_VERSION}-unsigned.ipa"
+          zip -qry "$IPA_NAME" Payload
+          ls -l "$IPA_NAME"
+      - uses: actions/upload-artifact@v7
         with:
           name: BotLoft-unsigned-ipa
-          path: ios/BotLoft/BotLoft-0.22.0-unsigned.ipa
+          if-no-files-found: error
+          path: ios/BotLoft/BotLoft-${{ env.APP_VERSION }}-unsigned.ipa

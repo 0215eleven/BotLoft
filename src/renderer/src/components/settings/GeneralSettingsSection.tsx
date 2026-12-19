@@ -17,7 +17,7 @@ import { errorMessage, PLATFORM_LABELS } from './PlatformAccountsSection'
 import type { SettingsActivity } from './SettingsView'
 
 const PURGED_VAULT_STORES = new Set([
-  'proxy', 'proxy-pool', 'grok-tokens', 'dot-tokens', 'cue-tokens', 'hermes-accounts', 'dsbot-accounts', 'secrets-vault'
+  'proxy', 'proxy-pool', 'grok-tokens', 'dot-tokens', 'cue-tokens', 'hermes-accounts', 'dsbot-accounts', 'orca-accounts', 'secrets-vault'
 ])
 
 async function purgeCredentials() {

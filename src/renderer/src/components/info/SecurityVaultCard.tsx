@@ -242,7 +242,11 @@ const vaultLabels: Record<string, string> = {
   "cue-tokens": "Cue session credential vault",
   "hermes-accounts": "Hermes gateway key vault",
   "dsbot-accounts": "DS Bot credential and key vault",
+  "orca-accounts": "Orca CLI account store",
+  "gemini-sessions": "Gemini conversation history database",
   "mcp-registry": "MCP service key vault",
+  "dispatch-mcp": "Dispatch MCP token hash & allowlist",
+  "slack-rooms": "Slack room bindings store",
   "mobile-sync": "iOS paired-device token hash store",
   "secrets-vault": "Memory snapshot and private data vault",
 }

@@ -8,6 +8,8 @@ import {
   fetchGeminiWebConversations,
   fetchGeminiWebMedia,
   getGeminiWebAuthUser,
+  matchGeminiWebRecoveredTurn,
+  normalizeGeminiWebPromptForMatch,
   probeGeminiWebSession,
   renameGeminiWebConversation,
   sendAndStreamGeminiWebMessage
@@ -572,6 +574,94 @@ describe('PR #146 review regressions (client & IPC)', () => {
     const chunks = [new Uint8Array(60), new Uint8Array(60)]
     fetchRpc.mockResolvedValueOnce(streamResponseRaw(chunks))
     await expect(fetchMedia('acct', 'https://lh3.googleusercontent.com/chunked', undefined, 100)).rejects.toMatchObject({ status: 413 })
+  })
+})
+
+describe('matchGeminiWebRecoveredTurn edge cases & diagnostics', () => {
+  it('normalizes CRLF and repeated whitespace when matching prompt text', () => {
+    expect(normalizeGeminiWebPromptForMatch('  Hello\r\n\tworld  \r\n next ')).toBe('Hello world next')
+
+    const match = matchGeminiWebRecoveredTurn(
+      {
+        conversationId: 'c_ws',
+        messages: [
+          { id: 'r_1', role: 'user', text: 'Earlier', createdAt: 1 },
+          { id: 'rc_1', role: 'assistant', text: 'Old answer', createdAt: 2 },
+          { id: 'r_2', role: 'user', text: 'Line 1\nLine 2', createdAt: 3 },
+          { id: 'rc_2', role: 'assistant', text: 'Normalized match', createdAt: 4 }
+        ]
+      },
+      'Line 1\r\n  Line 2  ',
+      { conversationId: 'c_ws', responseId: 'r_1', candidateId: 'rc_1' },
+      null
+    )
+    expect(match).toMatchObject({ matched: true, matchMode: 'prompt_text', reply: { id: 'rc_2', text: 'Normalized match' } })
+  })
+
+  it('recovers attachment-annotated prompt turns when streamed responseId confirms turn identity', () => {
+    const match = matchGeminiWebRecoveredTurn(
+      {
+        conversationId: 'c_att',
+        messages: [
+          { id: 'r_1', role: 'user', text: 'Old', createdAt: 1 },
+          { id: 'rc_1', role: 'assistant', text: 'Old reply', createdAt: 2 },
+          {
+            id: 'r_2',
+            role: 'user',
+            text: '[Attachment: report.pdf] Summarize',
+            createdAt: 3,
+            media: [{ path: 'https://lh3.googleusercontent.com/a', mimeType: 'application/pdf', kind: 'file' }]
+          },
+          {
+            id: 'rc_2',
+            role: 'assistant',
+            text: '',
+            createdAt: 4,
+            tools: [{ id: 'tool-1', name: 'google_search', status: 'completed' }]
+          }
+        ]
+      },
+      'Summarize',
+      { conversationId: 'c_att', responseId: 'r_1', candidateId: 'rc_1' },
+      { conversationId: 'c_att', responseId: 'r_2', candidateId: 'rc_pending' }
+    )
+    expect(match).toMatchObject({ matched: true, matchMode: 'streamed_turn_id', reply: { id: 'rc_2' } })
+  })
+
+  it('reports specific miss reasons without replaying previous turns', () => {
+    const baseTranscript = {
+      conversationId: 'c_diag',
+      messages: [
+        { id: 'r_1', role: 'user' as const, text: 'Earlier', createdAt: 1 },
+        { id: 'rc_1', role: 'assistant' as const, text: 'Old reply', createdAt: 2 }
+      ]
+    }
+    expect(matchGeminiWebRecoveredTurn(
+      baseTranscript,
+      'Earlier',
+      { conversationId: 'c_diag', responseId: 'r_1', candidateId: 'rc_1' },
+      null
+    )).toEqual({ matched: false, reason: 'matches_previous_turn' })
+
+    expect(matchGeminiWebRecoveredTurn(
+      baseTranscript,
+      'Different prompt',
+      undefined,
+      null
+    )).toEqual({ matched: false, reason: 'prompt_mismatch' })
+
+    expect(matchGeminiWebRecoveredTurn(
+      {
+        conversationId: 'c_diag',
+        messages: [
+          { id: 'r_2', role: 'user', text: 'Same', createdAt: 3 },
+          { id: 'rc_2', role: 'assistant', text: 'Reply', createdAt: 4 }
+        ]
+      },
+      'Same',
+      { conversationId: 'c_diag', responseId: 'r_1', candidateId: 'rc_1' },
+      null
+    )).toEqual({ matched: false, reason: 'missing_previous_anchor' })
   })
 })
 

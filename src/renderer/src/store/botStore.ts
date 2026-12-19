@@ -78,7 +78,7 @@ const workspacePersistence = createShardedWorkspaceStorage<WorkspaceSnapshot>({
   onError: (error) => {
     if (warnedStorage) return
     warnedStorage = true
-    console.warn('[bothub] could not save workspace:', error instanceof Error ? error.name : 'error')
+    console.warn('[botloft] could not save workspace:', error instanceof Error ? error.name : 'error')
   },
   debounceMs: 350
 })

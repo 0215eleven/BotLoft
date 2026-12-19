@@ -48,6 +48,7 @@ import {
   type GeminiWebBootstrap,
   type GeminiWebConversationSummary,
   type GeminiWebConversationTranscript,
+  type GeminiWebTranscriptMessage,
   type GeminiWebTurnCursor,
   type GeminiWebTurnEvent,
   type GeminiWebUserProfile
@@ -953,6 +954,102 @@ async function consumeGeminiWebStream(opts: {
   }
 }
 
+export type GeminiWebHistoryRecoveryMissReason =
+  | 'missing_session_id'
+  | 'missing_turn_pair'
+  | 'empty_assistant_reply'
+  | 'prompt_mismatch'
+  | 'matches_previous_turn'
+  | 'streamed_response_mismatch'
+  | 'streamed_candidate_mismatch'
+  | 'missing_previous_anchor'
+
+export type GeminiWebHistoryRecoveryMatch =
+  | {
+      matched: true
+      prompt: GeminiWebTranscriptMessage
+      reply: GeminiWebTranscriptMessage
+      matchMode: 'prompt_text' | 'streamed_turn_id'
+    }
+  | {
+      matched: false
+      reason: GeminiWebHistoryRecoveryMissReason
+    }
+
+const HISTORY_RECOVERY_ATTEMPTS = 3
+
+/**
+ * Normalize line endings and consecutive whitespace when comparing a locally sent
+ * prompt against BardChatUi's stored transcript text.
+ */
+export function normalizeGeminiWebPromptForMatch(text: string): string {
+  return text.replace(/\r\n?/g, '\n').trim().replace(/\s+/g, ' ')
+}
+
+function hasRecoverableAssistantContent(reply: GeminiWebTranscriptMessage): boolean {
+  return Boolean(
+    reply.text ||
+    reply.media?.length ||
+    reply.tools?.length ||
+    reply.richWidgets?.length
+  )
+}
+
+/**
+ * Pure turn matcher for history fallback recovery.
+ *
+ * Prevents replaying a previous reply when a stream closes empty, while tolerating
+ * whitespace normalization and server-annotated attachment prompts when the streamed
+ * `responseId` confirms the turn identity.
+ */
+export function matchGeminiWebRecoveredTurn(
+  transcript: GeminiWebConversationTranscript,
+  promptText: string,
+  previous: GeminiWebTurnCursor | undefined,
+  streamed: GeminiWebTurnCursor | null
+): GeminiWebHistoryRecoveryMatch {
+  const prompt = transcript.messages.at(-2)
+  const reply = transcript.messages.at(-1)
+  if (prompt?.role !== 'user' || reply?.role !== 'assistant') {
+    return { matched: false, reason: 'missing_turn_pair' }
+  }
+  if (!hasRecoverableAssistantContent(reply)) {
+    return { matched: false, reason: 'empty_assistant_reply' }
+  }
+  // Repeated text is common. Require the streamed turn IDs or a new pair after the known parent.
+  if (prompt.id === previous?.responseId || reply.id === previous?.candidateId) {
+    return { matched: false, reason: 'matches_previous_turn' }
+  }
+  const candidateId = streamed?.candidateId === 'rc_pending' ? undefined : streamed?.candidateId
+  if (streamed?.responseId && prompt.id !== streamed.responseId) {
+    return { matched: false, reason: 'streamed_response_mismatch' }
+  }
+  if (candidateId && reply.id !== candidateId) {
+    return { matched: false, reason: 'streamed_candidate_mismatch' }
+  }
+
+  const normalizedPrompt = normalizeGeminiWebPromptForMatch(prompt.text)
+  const normalizedExpected = normalizeGeminiWebPromptForMatch(promptText)
+  const textMatched = normalizedPrompt === normalizedExpected
+  const confirmedByStreamedTurnId = Boolean(streamed?.responseId && prompt.id === streamed.responseId)
+  if (!textMatched && !confirmedByStreamedTurnId) {
+    return { matched: false, reason: 'prompt_mismatch' }
+  }
+
+  if (!streamed?.responseId && !candidateId) {
+    if (!previous || !transcript.messages.slice(0, -2).some(m =>
+      m.id === previous.responseId || m.id === previous.candidateId)) {
+      return { matched: false, reason: 'missing_previous_anchor' }
+    }
+  }
+  return {
+    matched: true,
+    prompt,
+    reply,
+    matchMode: textMatched ? 'prompt_text' : 'streamed_turn_id'
+  }
+}
+
 /**
  * Fallback when the streaming transport closes early or omits frames: read the
  * conversation's own bootstrap history and emit the assistant turn after our prompt.
@@ -968,24 +1065,23 @@ async function recoverGeminiWebReplyFromHistory(
   streamed: GeminiWebTurnCursor | null
 ): Promise<GeminiWebTurnEvent | null> {
   if (!sessionId) return null
-  for (let attempt = 0; attempt < 3; attempt++) {
+  let lastReason: GeminiWebHistoryRecoveryMissReason = 'missing_turn_pair'
+  let lastMessageCount = 0
+  let lastPromptHasMedia = false
+
+  for (let attempt = 0; attempt < HISTORY_RECOVERY_ATTEMPTS; attempt++) {
     signal.throwIfAborted()
     if (attempt > 0) await sleep(1200 * attempt, undefined, { signal })
     const transcript = await fetchGeminiWebConversation(accountId, sessionId)
     signal.throwIfAborted()
-    const prompt = transcript.messages.at(-2)
-    const reply = transcript.messages.at(-1)
-    if (prompt?.role !== 'user' || prompt.text.trim() !== promptText.trim() ||
-        reply?.role !== 'assistant' || (!reply.text && !reply.media?.length)) continue
-    // Repeated text is common. Require the streamed turn IDs or a new pair after the known parent.
-    if (prompt.id === previous?.responseId || reply.id === previous?.candidateId) continue
-    const candidateId = streamed?.candidateId === 'rc_pending' ? undefined : streamed?.candidateId
-    if (streamed?.responseId && prompt.id !== streamed.responseId) continue
-    if (candidateId && reply.id !== candidateId) continue
-    if (!streamed?.responseId && !candidateId) {
-      if (!previous || !transcript.messages.slice(0, -2).some(m =>
-        m.id === previous.responseId || m.id === previous.candidateId)) continue
+    lastMessageCount = transcript.messages.length
+    lastPromptHasMedia = Boolean(transcript.messages.at(-2)?.media?.length)
+    const match = matchGeminiWebRecoveredTurn(transcript, promptText, previous, streamed)
+    if (!match.matched) {
+      lastReason = match.reason
+      continue
     }
+    const { reply } = match
     return {
       type: 'stream',
       accountId,
@@ -1001,5 +1097,15 @@ async function recoverGeminiWebReplyFromHistory(
       richWidgets: reply.richWidgets
     }
   }
+
+  console.warn('[botloft][gemini-web] history recovery missed', {
+    attempts: HISTORY_RECOVERY_ATTEMPTS,
+    reason: lastReason,
+    messageCount: lastMessageCount,
+    hasPreviousCursor: Boolean(previous?.responseId || previous?.candidateId),
+    hasStreamedResponseId: Boolean(streamed?.responseId),
+    hasStreamedCandidateId: Boolean(streamed?.candidateId && streamed.candidateId !== 'rc_pending'),
+    promptHasMedia: lastPromptHasMedia
+  })
   return null
 }

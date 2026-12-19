@@ -146,7 +146,7 @@ export function ChatArea() {
     [botId, retryMessage]
   )
   const onCancel = useCallback(() => {
-    if (botId) void cancelGeneration(botId).catch((error: unknown) => console.error('[bothub] Could not stop generation', error))
+    if (botId) void cancelGeneration(botId).catch((error: unknown) => console.error('[botloft] Could not stop generation', error))
   }, [botId, cancelGeneration])
   const onConnect = useCallback((accountId: string) => void connectAccount(accountId), [connectAccount])
   const onMuseLogin = useCallback((accountId: string) => void openMuseLogin(accountId), [openMuseLogin])

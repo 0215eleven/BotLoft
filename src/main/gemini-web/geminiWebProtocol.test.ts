@@ -11,9 +11,12 @@ import {
   extractGeminiWebBootstrap,
   extractGeminiWebInitData,
   GEMINI_WEB_ORIGIN,
+  GEMINI_WEB_PAYLOAD_DEFAULTS,
   GEMINI_WEB_RPC_IDS,
+  GET_CONVERSATION_TURN_SLOTS,
   GeminiWebBatchexecuteParser,
   GeminiWebStreamAccumulator,
+  STREAM_GENERATE_SLOTS,
   geminiWebAppUrl,
   geminiWebAuthUserFromUrl,
   isAllowedGeminiWebMediaUrl,
@@ -164,10 +167,13 @@ describe('batchexecute request encoding', () => {
       gemId: 'helper'
     }) as [null, string]
     const parsed = JSON.parse(inner)
-    expect(parsed[0][0]).toBe('Follow up')
-    expect(parsed[2].slice(0, 3)).toEqual(['c_abc', 'r_def', 'rc_ghi'])
-    expect(parsed[7]).toBe(1)
-    expect(parsed[19]).toBe('helper')
+    expect(parsed[STREAM_GENERATE_SLOTS.PROMPT_TUPLE][0]).toBe('Follow up')
+    expect(parsed[STREAM_GENERATE_SLOTS.LOCALE_TUPLE]).toEqual([GEMINI_WEB_PAYLOAD_DEFAULTS.STREAM_LOCALE])
+    expect(parsed[STREAM_GENERATE_SLOTS.CURSOR_TUPLE].slice(0, 3)).toEqual(['c_abc', 'r_def', 'rc_ghi'])
+    expect(parsed[STREAM_GENERATE_SLOTS.CLIENT_FLAGS]).toEqual([...GEMINI_WEB_PAYLOAD_DEFAULTS.STREAM_CLIENT_FLAGS])
+    expect(parsed[STREAM_GENERATE_SLOTS.STREAM_MODE]).toBe(GEMINI_WEB_PAYLOAD_DEFAULTS.STREAM_MODE)
+    expect(parsed[STREAM_GENERATE_SLOTS.GEM_ID]).toBe('helper')
+    expect(GET_CONVERSATION_TURN_SLOTS).toEqual({ IDS: 0, USER_PROMPT: 2, CANDIDATES: 3, TIMESTAMP: 4 })
     expect(buildListConversationsPayload(500)).toEqual([100, null, null])
     expect(buildRenameConversationPayload('c_1', ' New title ')).toEqual(['c_1', 'New title'])
     expect(buildDeleteConversationPayload('c_1')).toEqual(['c_1'])
