@@ -489,6 +489,7 @@ struct ChatView: View {
             }
             .padding(.horizontal, compact ? 10 : 12)
             .padding(.vertical, 5)
+            .frame(maxWidth: compact ? 155 : nil, alignment: .leading)
             .liquidGlassCapsule(interactive: false)
         }
     }

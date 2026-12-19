@@ -11,10 +11,14 @@ struct BotListView: View {
     var embedded: Bool = false
     /// Conversation currently shown in the chat card, highlighted in the drawer list.
     var selectedBotId: String? = nil
+    /// Whether the enclosing drawer is currently open (resets any revealed row when closed).
+    var drawerOpen: Bool = true
 
     @State private var glowBreath = false
     @State private var openSwipeBotId: String? = nil
     @State private var pendingDeleteBot: SyncedBot? = nil
+    @State private var scrollViewportRect: CGRect = .zero
+    @State private var rowsStackRect: CGRect = .zero
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -43,6 +47,11 @@ struct BotListView: View {
                 withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
                     openSwipeBotId = nil
                 }
+            }
+        }
+        .onChange(of: drawerOpen) { _, open in
+            if !open && openSwipeBotId != nil {
+                openSwipeBotId = nil
             }
         }
         .onDisappear {
@@ -402,15 +411,27 @@ struct BotListView: View {
             .padding(.horizontal, 8)
             .padding(.top, 2)
             .padding(.bottom, 28)
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .global)
+            } action: { rect in
+                rowsStackRect = rect
+                syncBotListSwipeRect()
+            }
         }
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .global)
         } action: { rect in
-            DrawerGestureGate.shared.botListSwipeRect = rect
+            scrollViewportRect = rect
+            syncBotListSwipeRect()
         }
         .refreshable {
             await store.reconnectDesktop()
         }
+    }
+
+    private func syncBotListSwipeRect() {
+        let visibleRows = scrollViewportRect.intersection(rowsStackRect)
+        DrawerGestureGate.shared.botListSwipeRect = visibleRows.isNull ? .zero : visibleRows
     }
 
     private func sectionHeader(_ title: String, trailing: String? = nil) -> some View {

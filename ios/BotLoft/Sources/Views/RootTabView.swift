@@ -101,11 +101,6 @@ struct RootTabView: View {
                 activeChatBotId = first
             }
         }
-        .onChange(of: drawerOpen) { _, open in
-            if !open {
-                DrawerGestureGate.shared.botListSwipeRect = .zero
-            }
-        }
         .sheet(item: $activeSheet, onDismiss: presentQueuedSheet) { sheet in
             switch sheet {
             case .qrScanner:
@@ -250,7 +245,8 @@ struct RootTabView: View {
                             openChat(botId)
                         },
                         embedded: true,
-                        selectedBotId: showingRoom ? nil : activeChatBotId
+                        selectedBotId: showingRoom ? nil : activeChatBotId,
+                        drawerOpen: drawerOpen
                     )
                 }
             }
