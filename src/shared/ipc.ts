@@ -1599,6 +1599,16 @@ export interface GeminiWebImportCredentialsRequest {
   rawInput: string
 }
 
+export interface GeminiWebModelView {
+  id: string
+  displayName: string
+  description?: string
+  category?: string
+  capacity: number
+  capacityField: 12 | 13
+  modelNumber: number
+}
+
 export interface GeminiWebAuthStatus {
   accountId: string
   signedIn: boolean
@@ -1607,6 +1617,7 @@ export interface GeminiWebAuthStatus {
   planDisplayName?: string
   gemId?: string
   gemName?: string
+  modelId?: string
   sessionCookieNames: string[]
   error?: string
 }
@@ -1618,6 +1629,7 @@ export interface GeminiWebSendRequest {
   text: string
   clientMessageId?: string
   gemId?: string
+  modelId?: string
 }
 
 export type GeminiWebSendResponse =
@@ -1628,6 +1640,7 @@ export interface GeminiWebRpcRequest {
   accountId: string
   action:
     | 'profile'
+    | 'listModels'
     | 'listConversations'
     | 'getConversation'
     | 'renameConversation'
@@ -1635,12 +1648,14 @@ export interface GeminiWebRpcRequest {
     | 'fetchMedia'
     | 'setPrefs'
   pageSize?: number
+  forceRefresh?: boolean
   conversationId?: string
   title?: string
   url?: string
   name?: string
   gemId?: string
   gemName?: string
+  modelId?: string
 }
 
 export type GeminiWebRpcResponse =

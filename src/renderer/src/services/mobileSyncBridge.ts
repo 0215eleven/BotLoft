@@ -418,6 +418,7 @@ export function startMobileSyncBridge(): () => void {
       if (!bot) return
       if (bot.platformId === 'meta-muse') void store.startNewMuseSession(bot.id)
       else if (bot.platformId === 'antigravity') store.startNewAntigravitySession(bot.id)
+      else if (bot.platformId === 'gemini-web') store.startNewGeminiWebSession(bot.id)
       else if (bot.platformId === 'grok' && bot.activeAccountId && bot.selectedAgentId) {
         void getBridge()
           ?.grok?.rpc({

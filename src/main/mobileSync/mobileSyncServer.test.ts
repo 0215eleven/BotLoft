@@ -1059,6 +1059,65 @@ describe('MobileSyncServer zero-server LAN bridge', () => {
     }
   })
 
+  it('gates gemini-web entries behind gemini-web-platform-v1 on HTTP snapshot and WS', async () => {
+    const server = new MobileSyncServer({ defaultPort: 0 })
+    const sockets: WebSocket[] = []
+    try {
+      server.updateSnapshot({
+        version: 1,
+        updatedAtMs: 1,
+        hostName: 'Test',
+        selectedBotId: 'bot_gw',
+        groups: [],
+        bots: [
+          { id: 'bot_hark', platformId: 'hark', name: 'Hark', groupId: 'g', activeAccountId: 'acc_h', lastActivityAt: 1 },
+          { id: 'bot_gw', platformId: 'gemini-web', name: 'Gemini Web', groupId: 'g', activeAccountId: 'acc_gw', lastActivityAt: 2 }
+        ],
+        accounts: {
+          acc_h: { id: 'acc_h', platformId: 'hark', displayName: 'H', handle: 'h', status: 'online' },
+          acc_gw: { id: 'acc_gw', platformId: 'gemini-web', displayName: 'GW', handle: 'gw@example.com', status: 'online' }
+        },
+        messages: {
+          bot_hark: [],
+          bot_gw: [{ id: 'm1', botId: 'bot_gw', accountId: 'acc_gw', role: 'bot', text: 'hi', createdAt: 2 }]
+        },
+        approvals: {},
+        rooms: []
+      }, true)
+
+      const { base, deviceToken } = await pairTestDevice(server)
+      const fetchSnap = async (caps?: string) => {
+        const res = await fetch(`${base}/api/mobile/v1/snapshot${caps ? `?caps=${caps}` : ''}`, {
+          headers: { Authorization: `Bearer ${deviceToken}` }
+        })
+        expect(res.status).toBe(200)
+        return (await res.json() as { snapshot: { bots: Array<{ id: string }>; selectedBotId: string | null } }).snapshot
+      }
+
+      const legacySnap = await fetchSnap('orca-platform-v1')
+      expect(legacySnap.bots.map((b) => b.id)).toEqual(['bot_hark'])
+      expect(legacySnap.selectedBotId).toBeNull()
+
+      const capableSnap = await fetchSnap('orca-platform-v1,gemini-web-platform-v1')
+      expect(capableSnap.bots.map((b) => b.id)).toEqual(['bot_hark', 'bot_gw'])
+      expect(capableSnap.selectedBotId).toBe('bot_gw')
+
+      const ws = new WebSocket(`${base.replace('http:', 'ws:')}/api/mobile/v1/ws?token=${deviceToken}&caps=orca-platform-v1`)
+      sockets.push(ws)
+      const frames: Array<{ snapshot?: { bots: Array<{ id: string }> } }> = []
+      ws.on('message', (raw) => frames.push(JSON.parse(String(raw)) as { snapshot?: { bots: Array<{ id: string }> } }))
+      await vi.waitFor(() => expect(frames).toHaveLength(1))
+      expect(frames[0]?.snapshot?.bots.map((b) => b.id)).toEqual(['bot_hark'])
+
+      ws.send(JSON.stringify({ type: 'hello', capabilities: ['gemini-web-platform-v1'] }))
+      await vi.waitFor(() => expect(frames).toHaveLength(2))
+      expect(frames[1]?.snapshot?.bots.map((b) => b.id)).toEqual(['bot_hark', 'bot_gw'])
+    } finally {
+      for (const ws of sockets) ws.terminate()
+      await server.stop()
+    }
+  })
+
   it('rate-limits repeated invalid /pair attempts per client IP', async () => {
     const server = new MobileSyncServer({ defaultPort: 0 })
     try {

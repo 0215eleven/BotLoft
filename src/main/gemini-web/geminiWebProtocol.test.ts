@@ -3,11 +3,14 @@ import {
   buildBatchexecuteBody,
   buildDeleteConversationPayload,
   buildGeminiWebBatchexecuteUrl,
+  buildGeminiWebModelHeaders,
   buildGeminiWebSapisidHeader,
+  buildGeminiWebUserStatusHeaders,
   buildGetConversationPayload,
   buildListConversationsPayload,
   buildRenameConversationPayload,
   buildStreamGeneratePayload,
+  computeGeminiWebCapacity,
   extractGeminiWebBootstrap,
   extractGeminiWebInitData,
   GEMINI_WEB_ORIGIN,
@@ -24,6 +27,7 @@ import {
   isGeminiWebAppUrl,
   parseGeminiWebConversation,
   parseGeminiWebConversations,
+  parseGeminiWebModels,
   parseJsLiteral
 } from './geminiWebProtocol'
 
@@ -485,5 +489,82 @@ describe('PR #146 review regressions (protocol)', () => {
     ]) {
       expect(isAllowedGeminiWebMediaUrl(url)).toBe(false)
     }
+  })
+
+  it('parses live Gemini Web models from otAQ7b and encodes model headers for capacityField 12 and 13', () => {
+    const status = new Array(18).fill(null)
+    status[14] = 1000
+    status[15] = [
+      ['56fdd199312815e2', 'Fast', 'Fast answers', null, null, null, null, null, null, 1, 'Fast', 'Gemini 3 Fast', 'Answers quickly', null, null, null, null, 2],
+      ['e6fa609c3fa255c0', 'Thinking', 'Reasoning', null, null, null, null, null, null, 1, 'Thinking', 'Gemini 3 Thinking', 'Thinks through complex topics', null, null, null, null, 3],
+      ['56fdd199312815e2', 'Duplicate']
+    ]
+    status[16] = [16]
+    status[17] = []
+
+    const models = parseGeminiWebModels(status)
+    expect(models).toEqual([
+      {
+        id: '56fdd199312815e2',
+        displayName: 'Gemini 3 Fast',
+        description: 'Answers quickly',
+        category: 'Fast',
+        capacity: 3,
+        capacityField: 12,
+        modelNumber: 2
+      },
+      {
+        id: 'e6fa609c3fa255c0',
+        displayName: 'Gemini 3 Thinking',
+        description: 'Thinks through complex topics',
+        category: 'Thinking',
+        capacity: 3,
+        capacityField: 12,
+        modelNumber: 3
+      }
+    ])
+
+    expect(buildGeminiWebUserStatusHeaders()).toEqual({
+      'x-goog-ext-525001261-jspb': '[1,null,null,null,null,null,null,null,[4,5,6,8]]',
+      'x-goog-ext-73010989-jspb': '[0]'
+    })
+    expect(buildGeminiWebModelHeaders(null)).toEqual({})
+    expect(buildGeminiWebModelHeaders(models[0])).toEqual({
+      'x-goog-ext-525001261-jspb': '[1,null,null,null,"56fdd199312815e2",null,null,0,[4,5,6,8],null,null,3,null,null,2]',
+      'x-goog-ext-73010989-jspb': '[0]',
+      'x-goog-ext-73010990-jspb': '[0,0,0]'
+    })
+
+    expect(computeGeminiWebCapacity([21], [])).toEqual({ capacity: 1, capacityField: 13 })
+    expect(computeGeminiWebCapacity([22], [])).toEqual({ capacity: 2, capacityField: 13 })
+    expect(computeGeminiWebCapacity([], [115])).toEqual({ capacity: 4, capacityField: 12 })
+    expect(buildGeminiWebModelHeaders({ ...models[1]!, capacity: 2, capacityField: 13 })).toEqual({
+      'x-goog-ext-525001261-jspb': '[1,null,null,null,"e6fa609c3fa255c0",null,null,0,[4,5,6,8],null,null,null,2,null,null,3]',
+      'x-goog-ext-73010989-jspb': '[0]',
+      'x-goog-ext-73010990-jspb': '[0,0,0]'
+    })
+  })
+
+  it('encodes uploaded attachments in StreamGenerate prompt tuple and extracts upload bootstrap tokens', () => {
+    const [, rawInner] = buildStreamGeneratePayload({
+      text: 'Describe this',
+      attachments: [{ uploadedPath: '/contrib_service/ttl_1d/abc123', filename: 'photo.png' }]
+    })
+    const inner = JSON.parse(rawInner as string) as unknown[]
+    expect(inner[STREAM_GENERATE_SLOTS.PROMPT_TUPLE]).toEqual([
+      'Describe this',
+      0,
+      null,
+      [[['/contrib_service/ttl_1d/abc123', 1], 'photo.png']],
+      null,
+      null,
+      0
+    ])
+
+    const bootstrap = extractGeminiWebBootstrap(
+      '<script>WIZ_global_data = {"SNlM0e":"tok","qKIAYe":"feeds/push123","Ylro7b":"pctx_abc"};</script>'
+    )
+    expect(bootstrap.uploadPushId).toBe('feeds/push123')
+    expect(bootstrap.uploadClientPctx).toBe('pctx_abc')
   })
 })

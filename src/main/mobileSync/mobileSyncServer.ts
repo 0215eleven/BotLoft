@@ -18,14 +18,16 @@ import {
   applyMobileSnapshotPatch,
   buildPairingUri,
   MOBILE_HARK_PROJECT_TITLE_MAX,
+  MOBILE_SYNC_GEMINI_WEB_PLATFORM_CAPABILITY,
   MOBILE_SYNC_ORCA_PLATFORM_CAPABILITY,
   MOBILE_SYNC_ROOM_CREATE_CAPABILITY,
   MOBILE_SYNC_SNAPSHOT_PATCH_CAPABILITY,
   normalizeMobileRelayUrl,
-  stripOrcaFromMobileSnapshot,
+  stripPlatformsFromMobileSnapshot,
   validateMobileRoomCreateInput,
   type DirectHermesCredential,
   type MobileBridgeLiveEvent,
+  type MobilePlatformId,
   type MobileRelayCommand,
   type MobileRoomCreateCommand,
   type MobileRoomCreateResult,
@@ -75,6 +77,12 @@ interface ClientSocket {
    * entries), and never receive live events for Orca bots/accounts.
    */
   supportsOrcaPlatform: boolean
+  /**
+   * Advertised `gemini-web-platform-v1`: this client's platform enum decodes
+   * `'gemini-web'`. Clients without it get Gemini Web stripped from snapshots
+   * and never receive Gemini Web live events or patches that touch Gemini Web.
+   */
+  supportsGeminiWebPlatform: boolean
   /** Advertised `room-create-v1`: receives desktop server capabilities in snapshots. */
   supportsRoomCreate: boolean
 }
@@ -220,9 +228,9 @@ export class MobileSyncServer {
   private includeDirectCredentials = true
   private readonly pairFailures = new Map<string, number[]>()
   private latestSnapshot: MobileWorkspaceSnapshot
-  /** Cached Orca-stripped view of `latestSnapshot`, keyed by its identity. */
-  private legacySnapshotCache:
-    | { source: MobileWorkspaceSnapshot; filtered: MobileWorkspaceSnapshot }
+  /** Cached platform-filtered views of `latestSnapshot`, keyed by capability bitmask. */
+  private filteredSnapshotCache:
+    | { source: MobileWorkspaceSnapshot; byKey: Map<string, MobileWorkspaceSnapshot> }
     | undefined
   private syncEpoch: string | undefined
   private syncRevision = 0
@@ -418,6 +426,7 @@ export class MobileSyncServer {
           void this.connectSocket(ws, device.deviceId, {
             supportsSnapshotPatch: caps.has(MOBILE_SYNC_SNAPSHOT_PATCH_CAPABILITY),
             supportsOrcaPlatform: caps.has(MOBILE_SYNC_ORCA_PLATFORM_CAPABILITY),
+            supportsGeminiWebPlatform: caps.has(MOBILE_SYNC_GEMINI_WEB_PLATFORM_CAPABILITY),
             supportsRoomCreate: caps.has(MOBILE_SYNC_ROOM_CREATE_CAPABILITY)
           })
         })
@@ -607,6 +616,7 @@ export class MobileSyncServer {
       void this.options.refreshSnapshot?.()
       return
     }
+    const prevHasGeminiWeb = this.snapshotHasPlatform(this.latestSnapshot, 'gemini-web')
     const applied = applyMobileSnapshotPatch(this.latestSnapshot, patch)
     this.latestSnapshot = {
       ...applied,
@@ -614,38 +624,61 @@ export class MobileSyncServer {
       updatedAtMs: Date.now()
     }
     this.syncRevision = patch.revision
-    this.broadcastSnapshot(patch)
+    const touchesGeminiWeb = prevHasGeminiWeb || this.snapshotHasPlatform(this.latestSnapshot, 'gemini-web')
+    this.broadcastSnapshot(patch, touchesGeminiWeb)
   }
 
-  /** Snapshot as a client may see it: Orca stripped unless it advertised `orca-platform-v1`. */
-  private snapshotForClient(supportsOrcaPlatform: boolean): MobileWorkspaceSnapshot {
-    if (supportsOrcaPlatform) return this.latestSnapshot
-    if (this.legacySnapshotCache?.source !== this.latestSnapshot) {
-      this.legacySnapshotCache = {
-        source: this.latestSnapshot,
-        filtered: stripOrcaFromMobileSnapshot(this.latestSnapshot)
-      }
+  private snapshotHasPlatform(snapshot: MobileWorkspaceSnapshot, platformId: MobilePlatformId): boolean {
+    if (snapshot.bots.some((bot) => bot.platformId === platformId)) return true
+    if (Object.values(snapshot.accounts).some((account) => account.platformId === platformId)) return true
+    return (snapshot.rooms ?? []).some((room) =>
+      room.members.some((member) => member.platformId === platformId)
+    )
+  }
+
+  /** Snapshot as a client may see it: unsupported platforms stripped per advertised capabilities. */
+  private snapshotForClient(
+    supportsOrcaPlatform: boolean,
+    supportsGeminiWebPlatform = false
+  ): MobileWorkspaceSnapshot {
+    if (supportsOrcaPlatform && supportsGeminiWebPlatform) return this.latestSnapshot
+    if (this.filteredSnapshotCache?.source !== this.latestSnapshot) {
+      this.filteredSnapshotCache = { source: this.latestSnapshot, byKey: new Map() }
     }
-    return this.legacySnapshotCache.filtered
+    const cacheKey = `${supportsOrcaPlatform ? 1 : 0}:${supportsGeminiWebPlatform ? 1 : 0}`
+    let filtered = this.filteredSnapshotCache.byKey.get(cacheKey)
+    if (!filtered) {
+      const blocked = new Set<MobilePlatformId>()
+      if (!supportsOrcaPlatform) blocked.add('orca')
+      if (!supportsGeminiWebPlatform) blocked.add('gemini-web')
+      filtered = stripPlatformsFromMobileSnapshot(this.latestSnapshot, blocked)
+      this.filteredSnapshotCache.byKey.set(cacheKey, filtered)
+    }
+    return filtered
   }
 
   /** Full-snapshot frame for one client (revision only for patch-capable clients, as before). */
   private encodeSnapshotForClient(client: ClientSocket): string {
     return this.snapshotJson.encodeSnapshotEvent(
-      this.snapshotForClient(client.supportsOrcaPlatform),
+      this.snapshotForClient(client.supportsOrcaPlatform, client.supportsGeminiWebPlatform),
       client.supportsSnapshotPatch ? this.syncRevision : undefined,
       client.supportsRoomCreate ? [MOBILE_SYNC_ROOM_CREATE_CAPABILITY] : undefined
     )
   }
 
-  private broadcastSnapshot(patch?: MobileWorkspaceSnapshotPatch): void {
+  private broadcastSnapshot(patch?: MobileWorkspaceSnapshotPatch, patchTouchesGeminiWeb = false): void {
     const encodedByClientKind = new Map<string, string>()
     for (const [ws, client] of this.sockets) {
       if (!client.ready) continue
-      // Clients without the Orca capability always get a full filtered
-      // snapshot: a patch could reintroduce Orca bots/accounts/messages
-      // their closed platform enum cannot decode.
-      if (client.supportsSnapshotPatch && client.supportsOrcaPlatform && patch) {
+      // Clients without the Orca capability always get a full filtered snapshot.
+      // Clients without `gemini-web-platform-v1` also fall back to a full filtered
+      // snapshot whenever the patch touches any Gemini Web entry.
+      const canSendPatch =
+        client.supportsSnapshotPatch &&
+        client.supportsOrcaPlatform &&
+        Boolean(patch) &&
+        (client.supportsGeminiWebPlatform || !patchTouchesGeminiWeb)
+      if (canSendPatch && patch) {
         let patchEncoded = encodedByClientKind.get('patch')
         if (patchEncoded === undefined) {
           patchEncoded = JSON.stringify({ type: 'snapshot_patch', patch })
@@ -653,9 +686,11 @@ export class MobileSyncServer {
         }
         this.sendWs(ws, patchEncoded)
       } else {
-        const kind = `${client.supportsOrcaPlatform ? 'orca' : 'legacy'}:${
-          client.supportsSnapshotPatch ? 'versioned' : 'plain'
-        }:${client.supportsRoomCreate ? 'room-create' : 'base'}`
+        const kind = `${client.supportsOrcaPlatform ? 'orca' : 'no-orca'}:${
+          client.supportsGeminiWebPlatform ? 'gemweb' : 'no-gemweb'
+        }:${client.supportsSnapshotPatch ? 'versioned' : 'plain'}:${
+          client.supportsRoomCreate ? 'room-create' : 'base'
+        }`
         let encoded = encodedByClientKind.get(kind)
         if (encoded === undefined) {
           encoded = this.encodeSnapshotForClient(client)
@@ -666,8 +701,8 @@ export class MobileSyncServer {
     }
   }
 
-  /** True when a live event belongs to an Orca bot/account in the latest snapshot. */
-  private isOrcaLiveEvent(event: MobileBridgeLiveEvent): boolean {
+  /** True when a live event belongs to a specific platform's bot/account in the latest snapshot. */
+  private isPlatformLiveEvent(event: MobileBridgeLiveEvent, platformId: MobilePlatformId): boolean {
     const botIds: string[] = []
     const accountIds: string[] = []
     switch (event.type) {
@@ -692,34 +727,36 @@ export class MobileSyncServer {
     }
     return (
       botIds.some(
-        (botId) => this.latestSnapshot.bots.find((bot) => bot.id === botId)?.platformId === 'orca'
+        (botId) => this.latestSnapshot.bots.find((bot) => bot.id === botId)?.platformId === platformId
       ) ||
-      accountIds.some((accountId) => this.latestSnapshot.accounts[accountId]?.platformId === 'orca')
+      accountIds.some((accountId) => this.latestSnapshot.accounts[accountId]?.platformId === platformId)
     )
   }
 
   broadcastLiveEvent(event: MobileBridgeLiveEvent): void {
     const encodedByKind = new Map<string, string>()
-    const orcaEvent = this.isOrcaLiveEvent(event)
+    const orcaEvent = this.isPlatformLiveEvent(event, 'orca')
+    const geminiWebEvent = this.isPlatformLiveEvent(event, 'gemini-web')
     for (const [ws, client] of this.sockets) {
       if (!client.ready) continue
       if (event.type === 'snapshot_patch') {
-        // Same rule as broadcastSnapshot: no patch without both capabilities.
         if (!client.supportsSnapshotPatch || !client.supportsOrcaPlatform) continue
-      } else if (!client.supportsOrcaPlatform && orcaEvent) {
+        if (!client.supportsGeminiWebPlatform && this.snapshotHasPlatform(this.latestSnapshot, 'gemini-web')) continue
+      } else if ((!client.supportsOrcaPlatform && orcaEvent) || (!client.supportsGeminiWebPlatform && geminiWebEvent)) {
         continue
       }
       if (event.type === 'snapshot') {
-        const kind = `${client.supportsOrcaPlatform ? 'orca' : 'legacy'}:${
-          client.supportsRoomCreate ? 'room-create' : 'base'
-        }`
+        const kind = `${client.supportsOrcaPlatform ? 'orca' : 'no-orca'}:${
+          client.supportsGeminiWebPlatform ? 'gemweb' : 'no-gemweb'
+        }:${client.supportsRoomCreate ? 'room-create' : 'base'}`
         let encoded = encodedByKind.get(kind)
         if (encoded === undefined) {
+          const blocked = new Set<MobilePlatformId>()
+          if (!client.supportsOrcaPlatform) blocked.add('orca')
+          if (!client.supportsGeminiWebPlatform) blocked.add('gemini-web')
           encoded = JSON.stringify({
             ...event,
-            snapshot: client.supportsOrcaPlatform
-              ? event.snapshot
-              : stripOrcaFromMobileSnapshot(event.snapshot),
+            snapshot: stripPlatformsFromMobileSnapshot(event.snapshot, blocked),
             ...(client.supportsRoomCreate
               ? { capabilities: [MOBILE_SYNC_ROOM_CREATE_CAPABILITY] }
               : {})
@@ -744,6 +781,7 @@ export class MobileSyncServer {
     capabilities: {
       supportsSnapshotPatch?: boolean
       supportsOrcaPlatform?: boolean
+      supportsGeminiWebPlatform?: boolean
       supportsRoomCreate?: boolean
     } = {}
   ): Promise<void> {
@@ -753,6 +791,7 @@ export class MobileSyncServer {
       awaitingPong: false,
       supportsSnapshotPatch: Boolean(capabilities.supportsSnapshotPatch),
       supportsOrcaPlatform: Boolean(capabilities.supportsOrcaPlatform),
+      supportsGeminiWebPlatform: Boolean(capabilities.supportsGeminiWebPlatform),
       supportsRoomCreate: Boolean(capabilities.supportsRoomCreate)
     }
     ws.on('error', () => this.dropSocket(ws))
@@ -784,6 +823,13 @@ export class MobileSyncServer {
             !client.supportsOrcaPlatform
           ) {
             client.supportsOrcaPlatform = true
+            upgraded = true
+          }
+          if (
+            msg.capabilities.includes(MOBILE_SYNC_GEMINI_WEB_PLATFORM_CAPABILITY) &&
+            !client.supportsGeminiWebPlatform
+          ) {
+            client.supportsGeminiWebPlatform = true
             upgraded = true
           }
           if (
@@ -995,7 +1041,10 @@ export class MobileSyncServer {
           deviceToken,
           hostName: this.hostLabel,
           fp,
-          snapshot: this.snapshotForClient(pairCaps.has(MOBILE_SYNC_ORCA_PLATFORM_CAPABILITY)),
+          snapshot: this.snapshotForClient(
+            pairCaps.has(MOBILE_SYNC_ORCA_PLATFORM_CAPABILITY),
+            pairCaps.has(MOBILE_SYNC_GEMINI_WEB_PLATFORM_CAPABILITY)
+          ),
           ...(pairCaps.has(MOBILE_SYNC_ROOM_CREATE_CAPABILITY)
             ? { capabilities: [MOBILE_SYNC_ROOM_CREATE_CAPABILITY] }
             : {}),
@@ -1018,7 +1067,10 @@ export class MobileSyncServer {
           const caps = parseCapabilities(searchParams.get('caps'))
           sendJson(res, 200, {
             ok: true,
-            snapshot: this.snapshotForClient(caps.has(MOBILE_SYNC_ORCA_PLATFORM_CAPABILITY)),
+            snapshot: this.snapshotForClient(
+              caps.has(MOBILE_SYNC_ORCA_PLATFORM_CAPABILITY),
+              caps.has(MOBILE_SYNC_GEMINI_WEB_PLATFORM_CAPABILITY)
+            ),
             ...(caps.has(MOBILE_SYNC_ROOM_CREATE_CAPABILITY)
               ? { capabilities: [MOBILE_SYNC_ROOM_CREATE_CAPABILITY] }
               : {})

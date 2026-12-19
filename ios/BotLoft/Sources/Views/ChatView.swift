@@ -33,6 +33,7 @@ struct ChatView: View {
     @State private var previewVideoItem: PreviewableVideoItem?
     @State private var showHarkDirectLogin = false
     @State private var showHarkProjectsSheet = false
+    @State private var showGeminiWebDirectLogin = false
     /// Global y of the header's bottom edge / composer's top edge, for the edge scrims.
     @State private var chromeHeaderBottomY: CGFloat = 0
     @State private var chromeComposerTopY: CGFloat = 0
@@ -77,16 +78,31 @@ struct ChatView: View {
                     .padding(16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .onTapGesture { previewImageItem = nil }
-                Button {
-                    previewImageItem = nil
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 36, height: 36)
-                        .background(Color.white.opacity(0.18), in: Circle())
+                HStack(spacing: 10) {
+                    ShareLink(
+                        item: Image(uiImage: item.image),
+                        preview: SharePreview("BotLoft Image", image: Image(uiImage: item.image))
+                    ) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .background(Color.white.opacity(0.18), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "Chat.Image.ShareOrSave", defaultValue: "Save or Share Image"))
+
+                    Button {
+                        previewImageItem = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .background(Color.white.opacity(0.18), in: Circle())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
                 .padding(20)
             }
         }
@@ -108,13 +124,36 @@ struct ChatView: View {
                 showHarkDirectLogin = false
             }
         }
+        .sheet(isPresented: $showGeminiWebDirectLogin) {
+            GeminiWebDirectLoginSheet(store: store) {
+                showGeminiWebDirectLogin = false
+            }
+        }
     }
 
     private func studioCanvas(for bot: SyncedBot) -> some View {
         let isTyping = store.typingByBotId[bot.id] == true
         let isDirectHark = store.isHarkDirectActive(for: bot)
+        let isDirectGeminiWeb = store.isGeminiWebDirectActive(for: bot)
         let canSend = store.canSend(to: bot)
-        let canAttach = store.connectionState.isBridgeConnected && !isDirectHark
+        let canAttach = (store.connectionState.isBridgeConnected && !isDirectHark && !isDirectGeminiWeb)
+            || (isDirectGeminiWeb && store.isGeminiWebDirectSignedIn)
+
+        let refreshHandler: (() async -> Void)? = {
+            if isDirectHark && store.isHarkDirectSignedIn {
+                return {
+                    await store.refreshHarkDirectHistory(for: bot, force: true)
+                    store.refreshHarkProjects(for: bot)
+                }
+            }
+            if isDirectGeminiWeb && store.isGeminiWebDirectSignedIn {
+                return {
+                    await store.refreshGeminiWebDirectHistory(for: bot, force: true)
+                    await store.refreshGeminiWebConversations()
+                }
+            }
+            return nil
+        }()
 
         return UIKitChatCollectionView(
             bot: bot,
@@ -131,21 +170,30 @@ struct ChatView: View {
                     attachError = String(localized: "The video is still syncing. Try again in a moment.")
                 }
             },
-            onRefresh: (isDirectHark && store.isHarkDirectSignedIn) ? {
-                await store.refreshHarkDirectHistory(for: bot, force: true)
-                store.refreshHarkProjects(for: bot)
-            } : nil
+            onRefresh: refreshHandler
         )
         .onAppear {
             if isDirectHark && store.isHarkDirectSignedIn {
                 Task { await store.refreshHarkDirectHistory(for: bot, force: false) }
                 store.refreshHarkProjects(for: bot)
+            } else if isDirectGeminiWeb && store.isGeminiWebDirectSignedIn {
+                Task {
+                    await store.refreshGeminiWebModels(force: false)
+                    await store.refreshGeminiWebConversations()
+                    await store.refreshGeminiWebDirectHistory(for: bot, force: false)
+                }
             }
         }
         .onChange(of: scenePhase) { _, newPhase in
-            if newPhase == .active && isDirectHark && store.isHarkDirectSignedIn {
+            guard newPhase == .active else { return }
+            if isDirectHark && store.isHarkDirectSignedIn {
                 Task { await store.refreshHarkDirectHistory(for: bot, force: false) }
                 store.refreshHarkProjects(for: bot)
+            } else if isDirectGeminiWeb && store.isGeminiWebDirectSignedIn {
+                Task {
+                    await store.refreshGeminiWebDirectHistory(for: bot, force: false)
+                    await store.refreshGeminiWebConversations()
+                }
             }
         }
         // Messages fade out under the status bar + header and above the composer.
@@ -156,6 +204,12 @@ struct ChatView: View {
                 chatHeaderBar(for: bot, canSend: canSend, isDirectHark: isDirectHark)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
+
+                if isDirectGeminiWeb && store.isGeminiWebDirectSignedIn {
+                    geminiWebDirectControlsBar(for: bot)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 6)
+                }
 
                 if bot.platformId == .hark, let projErr = store.harkProjectError, !projErr.isEmpty {
                     Text(projErr)
@@ -174,27 +228,23 @@ struct ChatView: View {
                     .padding(.horizontal, 14)
                     .padding(.bottom, 6)
                 } else if isDirectHark, let err = store.harkDirectStatusError, !err.isEmpty {
-                    HStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(ArkTheme.rose)
-                        Text(err)
-                            .font(ArkFont.medium(11.5))
-                            .foregroundStyle(ArkTheme.rose)
-                            .lineLimit(2)
-                        Spacer()
-                        Button {
-                            store.harkDirectStatusError = nil
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
+                    directStatusErrorPill(err) {
+                        store.harkDirectStatusError = nil
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .liquidGlassCard(cornerRadius: 14, accentBorder: ArkTheme.rose.opacity(0.35))
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
+                }
+
+                if isDirectGeminiWeb && !store.isGeminiWebDirectSignedIn {
+                    GeminiWebDirectAuthBanner(expired: store.geminiWebDirectAuthExpired) {
+                        showGeminiWebDirectLogin = true
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
+                } else if isDirectGeminiWeb, let err = store.geminiWebDirectStatusError, !err.isEmpty {
+                    directStatusErrorPill(err) {
+                        store.geminiWebDirectStatusError = nil
+                    }
                     .padding(.horizontal, 14)
                     .padding(.bottom, 6)
                 }
@@ -217,6 +267,13 @@ struct ChatView: View {
             .task(id: "\(bot.id)-\(bot.activeSessionId ?? "")-\(isDirectHark)-\(store.isHarkDirectSignedIn)") {
                 if isDirectHark && store.isHarkDirectSignedIn {
                     await store.refreshHarkDirectHistory(for: bot)
+                }
+            }
+            .task(id: "\(bot.id)-\(bot.activeSessionId ?? "")-\(isDirectGeminiWeb)-\(store.isGeminiWebDirectSignedIn)") {
+                if isDirectGeminiWeb && store.isGeminiWebDirectSignedIn {
+                    await store.refreshGeminiWebModels(force: false)
+                    await store.refreshGeminiWebConversations()
+                    await store.refreshGeminiWebDirectHistory(for: bot)
                 }
             }
             .task(id: "\(bot.id)-\(isDirectHark)-\(store.isHarkDirectSignedIn)-\(store.canManageHarkProjects(for: bot))") {
@@ -623,12 +680,166 @@ struct ChatView: View {
         return url
     }
 
+    private func directStatusErrorPill(_ err: String, onDismiss: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(ArkTheme.rose)
+            Text(err)
+                .font(ArkFont.medium(11.5))
+                .foregroundStyle(ArkTheme.rose)
+                .lineLimit(2)
+            Spacer()
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .liquidGlassCard(cornerRadius: 14, accentBorder: ArkTheme.rose.opacity(0.35))
+    }
+
+    /// Floating sub-header bar for Gemini Web Direct: live model selector (`otAQ7b`) + conversation switcher (`MaZiqc`).
+    private func geminiWebDirectControlsBar(for bot: SyncedBot) -> some View {
+        let selectedModel = store.selectedGeminiWebModel
+        let modelLabel = selectedModel?.displayName ?? String(localized: "GeminiWeb.Direct.ModelAuto", defaultValue: "Auto")
+        let activeConv = store.geminiWebConversations.first { $0.conversationId == bot.activeSessionId }
+        let convLabel = activeConv?.title ?? String(localized: "GeminiWeb.Direct.History", defaultValue: "History")
+        let busy = store.geminiWebDirectHistoryLoadingBotId == bot.id || store.geminiWebModelsLoading
+
+        return HStack(spacing: 8) {
+            Menu {
+                Button {
+                    store.selectGeminiWebModel(id: "")
+                } label: {
+                    if store.selectedGeminiWebModelId.isEmpty {
+                        Label(String(localized: "GeminiWeb.Direct.ModelAutoServer", defaultValue: "Auto (Server Default)"), systemImage: "checkmark")
+                    } else {
+                        Text(String(localized: "GeminiWeb.Direct.ModelAutoServer", defaultValue: "Auto (Server Default)"))
+                    }
+                }
+
+                if !store.geminiWebModels.isEmpty {
+                    Section(String(localized: "GeminiWeb.Direct.ModelsSection", defaultValue: "Available Models")) {
+                        ForEach(store.geminiWebModels) { model in
+                            Button {
+                                store.selectGeminiWebModel(id: model.id)
+                            } label: {
+                                if model.id == store.selectedGeminiWebModelId {
+                                    Label(model.displayName, systemImage: "checkmark")
+                                } else {
+                                    Text(model.displayName)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Divider()
+                Button {
+                    Task { await store.refreshGeminiWebModels(force: true) }
+                } label: {
+                    Label(String(localized: "GeminiWeb.Direct.RefreshModels", defaultValue: "Refresh Models"), systemImage: "arrow.clockwise")
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(PlatformId.geminiWeb.brandColor)
+                    Text(modelLabel)
+                        .font(ArkFont.semibold(11.5))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .liquidGlassCapsule(interactive: true)
+            }
+            .buttonStyle(.plain)
+
+            Menu {
+                Button {
+                    store.startNewGeminiWebConversation(for: bot)
+                } label: {
+                    Label(String(localized: "New Chat"), systemImage: "square.and.pencil")
+                }
+
+                if !store.geminiWebConversations.isEmpty {
+                    Section(String(localized: "GeminiWeb.Direct.ConversationsSection", defaultValue: "Recent Conversations")) {
+                        ForEach(store.geminiWebConversations.prefix(20)) { conv in
+                            Button {
+                                store.switchGeminiWebConversation(for: bot, conversationId: conv.conversationId)
+                            } label: {
+                                if conv.conversationId == bot.activeSessionId {
+                                    Label(conv.title, systemImage: "checkmark")
+                                } else {
+                                    Text(conv.title)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Divider()
+                Button {
+                    Task {
+                        await store.refreshGeminiWebConversations()
+                        await store.refreshGeminiWebDirectHistory(for: bot, force: true)
+                    }
+                } label: {
+                    Label(String(localized: "Hark.Projects.Refresh", defaultValue: "Refresh List"), systemImage: "arrow.clockwise")
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Text(convLabel)
+                        .font(ArkFont.medium(11.5))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .frame(maxWidth: 180, alignment: .leading)
+                .liquidGlassCapsule(interactive: true)
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 0)
+
+            if busy {
+                ProgressView()
+                    .controlSize(.mini)
+                    .padding(.trailing, 4)
+            }
+        }
+    }
+
     private func shortTransportLabel(for bot: SyncedBot) -> String {
         if store.isHarkDirectActive(for: bot) {
             if store.isHarkDirectSignedIn {
                 return String(localized: "Hark.Direct.Badge", defaultValue: "Direct")
             }
             if store.harkDirectAuthExpired {
+                return String(localized: "Hark.Direct.ExpiredBadge", defaultValue: "Direct · Expired")
+            }
+            return String(localized: "Hark.Direct.SignInBadge", defaultValue: "Direct · Sign In")
+        }
+        if store.isGeminiWebDirectActive(for: bot) {
+            if store.isGeminiWebDirectSignedIn {
+                return String(localized: "Hark.Direct.Badge", defaultValue: "Direct")
+            }
+            if store.geminiWebDirectAuthExpired {
                 return String(localized: "Hark.Direct.ExpiredBadge", defaultValue: "Direct · Expired")
             }
             return String(localized: "Hark.Direct.SignInBadge", defaultValue: "Direct · Sign In")
@@ -1185,5 +1396,59 @@ private struct HarkDirectAuthBanner: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .liquidGlassCard(cornerRadius: 18, accentBorder: (expired ? ArkTheme.amber : PlatformId.hark.brandColor).opacity(0.35))
+    }
+}
+
+private struct GeminiWebDirectAuthBanner: View {
+    let expired: Bool
+    let onSignIn: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: expired ? "exclamationmark.triangle.fill" : "sparkles")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(expired ? ArkTheme.amber : PlatformId.geminiWeb.brandColor)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(
+                    expired
+                        ? String(localized: "GeminiWeb.Direct.ExpiredBannerTitle", defaultValue: "Gemini Web Sign-In Expired")
+                        : String(localized: "GeminiWeb.Direct.SignInBannerTitle", defaultValue: "Chat Directly with Gemini Web")
+                )
+                .font(ArkFont.semibold(12.5))
+                .foregroundStyle(.primary)
+
+                Text(
+                    expired
+                        ? String(localized: "GeminiWeb.Direct.ExpiredBannerSubtitle", defaultValue: "Sign in again to keep chatting while your computer is offline.")
+                        : String(localized: "GeminiWeb.Direct.SignInBannerSubtitle", defaultValue: "Sign in on this iPhone to chat with Gemini Web even when your computer is offline.")
+                )
+                .font(ArkFont.regular(11))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+            }
+
+            Spacer(minLength: 4)
+
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                onSignIn()
+            } label: {
+                Text(
+                    expired
+                        ? String(localized: "Hark.Direct.SignInAgain", defaultValue: "Sign In Again")
+                        : String(localized: "Hark.Direct.SignIn", defaultValue: "Sign In")
+                )
+                .font(ArkFont.semibold(12))
+                .foregroundStyle(ArkTheme.onInk)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(ArkTheme.ink, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .liquidGlassCard(cornerRadius: 18, accentBorder: (expired ? ArkTheme.amber : PlatformId.geminiWeb.brandColor).opacity(0.35))
     }
 }

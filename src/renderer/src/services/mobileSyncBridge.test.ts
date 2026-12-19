@@ -432,8 +432,6 @@ describe('mobile collaboration rooms sync', () => {
       .toMatchObject({ ok: false, status: 404, code: 'unknown_bot' })
     expect(onCreateRoomCommand({ memberIds: ['bot_grok', 'bot_gem'] }))
       .toMatchObject({ ok: false, status: 400, code: 'ineligible_bot' })
-    expect(onCreateRoomCommand({ memberIds: ['bot_grok', 'bot_gemweb'] }))
-      .toMatchObject({ ok: false, status: 400, code: 'ineligible_bot' })
     expect(onCreateRoomCommand({ memberIds: ['bot_grok', 'bot_off'] }))
       .toMatchObject({ ok: false, status: 409, code: 'bot_offline' })
     expect(useRooms.getState().rooms).toHaveLength(0)

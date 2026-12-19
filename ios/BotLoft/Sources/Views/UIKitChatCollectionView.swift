@@ -1018,7 +1018,19 @@ private final class ChatMediaPillView: UIView {
 }
 
 private final class ChatToolPillView: UIView {
+    private var isExpanded = false
+    private let previewLabel = UILabel()
+    private let detailLabel = UILabel()
+    private let chevronView = UIImageView()
+    private let expandable: Bool
+
     init(tool: SyncedToolCall) {
+        let summaryText = tool.summary?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.expandable = !summaryText.isEmpty && (
+            tool.name.caseInsensitiveCompare("Thinking") == .orderedSame
+                || summaryText.count > 42
+                || summaryText.contains("\n")
+        )
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         backgroundColor = ArkTheme.uiSurface
@@ -1027,12 +1039,18 @@ private final class ChatToolPillView: UIView {
         layer.borderWidth = 0.8
         layer.borderColor = ArkTheme.uiHairline.cgColor
 
+        let container = UIStackView()
+        container.axis = .vertical
+        container.alignment = .fill
+        container.spacing = 6
+        container.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(container)
+
         let row = UIStackView()
         row.axis = .horizontal
         row.alignment = .center
         row.spacing = 5
-        row.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(row)
+        container.addArrangedSubview(row)
 
         if tool.status == "running" {
             let spinner = UIActivityIndicatorView(style: .medium)
@@ -1044,8 +1062,12 @@ private final class ChatToolPillView: UIView {
             let tint: UIColor
             switch tool.status {
             case "completed":
-                iconName = "checkmark.circle.fill"
-                tint = ArkTheme.uiEmerald
+                iconName = tool.name.caseInsensitiveCompare("Thinking") == .orderedSame
+                    ? "sparkles"
+                    : "checkmark.circle.fill"
+                tint = tool.name.caseInsensitiveCompare("Thinking") == .orderedSame
+                    ? ArkTheme.uiAccent
+                    : ArkTheme.uiEmerald
             case "errored", "failed":
                 iconName = "xmark.circle.fill"
                 tint = ArkTheme.uiRose
@@ -1071,21 +1093,65 @@ private final class ChatToolPillView: UIView {
         nameLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         row.addArrangedSubview(nameLabel)
 
-        if let summary = tool.summary, !summary.isEmpty {
-            let summaryLabel = UILabel()
-            summaryLabel.text = summary
-            summaryLabel.font = ArkFont.uiRegular(11)
-            summaryLabel.textColor = UIColor.secondaryLabel
-            summaryLabel.lineBreakMode = .byTruncatingTail
-            row.addArrangedSubview(summaryLabel)
+        if !summaryText.isEmpty {
+            let singleLine = summaryText
+                .replacingOccurrences(of: "\n", with: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            previewLabel.text = singleLine
+            previewLabel.font = ArkFont.uiRegular(11)
+            previewLabel.textColor = UIColor.secondaryLabel
+            previewLabel.lineBreakMode = .byTruncatingTail
+            row.addArrangedSubview(previewLabel)
+        }
+
+        if expandable {
+            chevronView.image = UIImage(systemName: "chevron.down")
+            chevronView.tintColor = UIColor.tertiaryLabel
+            chevronView.contentMode = .scaleAspectFit
+            chevronView.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                chevronView.widthAnchor.constraint(equalToConstant: 10),
+                chevronView.heightAnchor.constraint(equalToConstant: 10)
+            ])
+            row.addArrangedSubview(chevronView)
+
+            detailLabel.text = summaryText
+            detailLabel.font = ArkFont.uiRegular(12)
+            detailLabel.textColor = UIColor.secondaryLabel
+            detailLabel.numberOfLines = 0
+            detailLabel.lineBreakMode = .byWordWrapping
+            detailLabel.isHidden = true
+            container.addArrangedSubview(detailLabel)
+
+            isUserInteractionEnabled = true
+            let tap = UITapGestureRecognizer(target: self, action: #selector(toggleExpanded))
+            addGestureRecognizer(tap)
         }
 
         NSLayoutConstraint.activate([
-            row.topAnchor.constraint(equalTo: topAnchor, constant: 4.5),
-            row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4.5),
-            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 9),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -9)
+            container.topAnchor.constraint(equalTo: topAnchor, constant: 5),
+            container.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5),
+            container.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 9),
+            container.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -9)
         ])
+    }
+
+    @objc private func toggleExpanded() {
+        guard expandable else { return }
+        isExpanded.toggle()
+        detailLabel.isHidden = !isExpanded
+        previewLabel.isHidden = isExpanded
+        chevronView.transform = isExpanded ? CGAffineTransform(rotationAngle: .pi) : .identity
+        invalidateIntrinsicContentSize()
+
+        var ancestor = superview
+        while let view = ancestor {
+            if let cv = view as? UICollectionView {
+                cv.performBatchUpdates(nil)
+                break
+            }
+            ancestor = view.superview
+        }
     }
 
     required init?(coder: NSCoder) {

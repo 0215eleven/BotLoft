@@ -10,6 +10,7 @@ export type MobilePlatformId =
   | 'cue'
   | 'ds-bot'
   | 'orca'
+  | 'gemini-web'
 export type MobileConnectionStatus = 'online' | 'busy' | 'attention' | 'offline' | 'error'
 
 export const MOBILE_SYNC_CHANNELS = {
@@ -192,6 +193,14 @@ export const MOBILE_SYNC_SNAPSHOT_PATCH_CAPABILITY = 'snapshot-patch-v1' as cons
 export const MOBILE_SYNC_ORCA_PLATFORM_CAPABILITY = 'orca-platform-v1' as const
 
 /**
+ * Companion clients advertise this (WS `caps` query param or `hello`
+ * capabilities) once their platform enum decodes `'gemini-web'`. Older builds
+ * decode platform IDs as a closed enum without it, so the desktop server
+ * strips `gemini-web` entries for clients that have not advertised it.
+ */
+export const MOBILE_SYNC_GEMINI_WEB_PLATFORM_CAPABILITY = 'gemini-web-platform-v1' as const
+
+/**
  * Advertised by companion builds that can create collaboration rooms on the
  * desktop (`POST /api/mobile/v1/rooms`). The desktop echoes its supported
  * server capabilities (`capabilities: ['room-create-v1']`) only to clients
@@ -217,49 +226,59 @@ export const MOBILE_ROOM_GOAL_MAX_CHARS = 8_000
  * unchanged (same reference) when it contains no Orca entries, and otherwise
  * reuses untouched sections/message tails/rooms by reference.
  */
-export function stripOrcaFromMobileSnapshot(
-  snapshot: MobileWorkspaceSnapshot
+/**
+ * Returns a snapshot with entries belonging to any platform in `blockedPlatforms`
+ * removed (bots, accounts, messages, approvals, selectedBotId, and room member
+ * `platformId` tags). Pure; returns the input unchanged by reference when no
+ * blocked entries exist.
+ */
+export function stripPlatformsFromMobileSnapshot(
+  snapshot: MobileWorkspaceSnapshot,
+  blockedPlatforms: ReadonlySet<MobilePlatformId>
 ): MobileWorkspaceSnapshot {
-  const orcaBotIds = new Set<string>()
+  if (blockedPlatforms.size === 0) return snapshot
+  const blockedBotIds = new Set<string>()
   for (const bot of snapshot.bots) {
-    if (bot.platformId === 'orca') orcaBotIds.add(bot.id)
+    if (blockedPlatforms.has(bot.platformId)) blockedBotIds.add(bot.id)
   }
-  const orcaAccountIds = new Set<string>()
+  const blockedAccountIds = new Set<string>()
   for (const account of Object.values(snapshot.accounts)) {
-    if (account.platformId === 'orca') orcaAccountIds.add(account.id)
+    if (blockedPlatforms.has(account.platformId)) blockedAccountIds.add(account.id)
   }
-  const hasOrcaRoomMember = (snapshot.rooms ?? []).some((room) =>
-    room.members.some((member) => member.platformId === 'orca')
+  const hasBlockedRoomMember = (snapshot.rooms ?? []).some((room) =>
+    room.members.some((member) => member.platformId !== undefined && blockedPlatforms.has(member.platformId))
   )
-  if (orcaBotIds.size === 0 && orcaAccountIds.size === 0 && !hasOrcaRoomMember) {
+  if (blockedBotIds.size === 0 && blockedAccountIds.size === 0 && !hasBlockedRoomMember) {
     return snapshot
   }
 
   const accounts: Record<string, MobileSyncedAccount> = {}
   for (const [id, account] of Object.entries(snapshot.accounts)) {
-    if (!orcaAccountIds.has(id)) accounts[id] = account
+    if (!blockedAccountIds.has(id)) accounts[id] = account
   }
 
   const messages: Record<string, MobileSyncedMessage[]> = {}
   for (const [botId, list] of Object.entries(snapshot.messages)) {
-    if (!orcaBotIds.has(botId)) messages[botId] = list
+    if (!blockedBotIds.has(botId)) messages[botId] = list
   }
 
   let approvals = snapshot.approvals
-  if (Object.keys(approvals).some((accountId) => orcaAccountIds.has(accountId))) {
+  if (Object.keys(approvals).some((accountId) => blockedAccountIds.has(accountId))) {
     approvals = Object.fromEntries(
-      Object.entries(approvals).filter(([accountId]) => !orcaAccountIds.has(accountId))
+      Object.entries(approvals).filter(([accountId]) => !blockedAccountIds.has(accountId))
     )
   }
 
   let rooms = snapshot.rooms
-  if (rooms && hasOrcaRoomMember) {
+  if (rooms && hasBlockedRoomMember) {
     rooms = rooms.map((room) => {
-      if (!room.members.some((member) => member.platformId === 'orca')) return room
+      if (!room.members.some((member) => member.platformId !== undefined && blockedPlatforms.has(member.platformId))) {
+        return room
+      }
       return {
         ...room,
         members: room.members.map((member) => {
-          if (member.platformId !== 'orca') return member
+          if (member.platformId === undefined || !blockedPlatforms.has(member.platformId)) return member
           const { platformId: _omitted, ...rest } = member
           return rest
         })
@@ -272,16 +291,22 @@ export function stripOrcaFromMobileSnapshot(
     updatedAtMs: snapshot.updatedAtMs,
     hostName: snapshot.hostName,
     selectedBotId:
-      snapshot.selectedBotId && orcaBotIds.has(snapshot.selectedBotId)
+      snapshot.selectedBotId && blockedBotIds.has(snapshot.selectedBotId)
         ? null
         : snapshot.selectedBotId,
     groups: snapshot.groups,
-    bots: snapshot.bots.filter((bot) => !orcaBotIds.has(bot.id)),
+    bots: snapshot.bots.filter((bot) => !blockedBotIds.has(bot.id)),
     accounts,
     messages,
     approvals,
     ...(rooms !== undefined ? { rooms } : {})
   }
+}
+
+export function stripOrcaFromMobileSnapshot(
+  snapshot: MobileWorkspaceSnapshot
+): MobileWorkspaceSnapshot {
+  return stripPlatformsFromMobileSnapshot(snapshot, new Set<MobilePlatformId>(['orca']))
 }
 
 export type MobileSyncedRoomPatch =

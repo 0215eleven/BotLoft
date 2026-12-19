@@ -18,6 +18,7 @@ struct SyncSettingsView: View {
     @State private var relayNotice: String?
     @State private var relayError: String?
     @State private var showHarkDirectLogin = false
+    @State private var showGeminiWebDirectLogin = false
     @State private var headerBottomY: CGFloat = 0
     private let theme = ThemeStore.shared
 
@@ -38,6 +39,7 @@ struct SyncSettingsView: View {
                     .padding(.top, 2)
                 obsidianBridgeHeroCard
                 harkDirectCard
+                geminiWebDirectCard
                 if store.pairedDesktop != nil {
                     relaySettingsCard
                 }
@@ -101,6 +103,11 @@ struct SyncSettingsView: View {
         .sheet(isPresented: $showHarkDirectLogin) {
             HarkDirectLoginSheet(store: store) {
                 showHarkDirectLogin = false
+            }
+        }
+        .sheet(isPresented: $showGeminiWebDirectLogin) {
+            GeminiWebDirectLoginSheet(store: store) {
+                showGeminiWebDirectLogin = false
             }
         }
     }
@@ -491,6 +498,114 @@ struct SyncSettingsView: View {
                     if store.harkDirectCredentials != nil {
                         Button {
                             store.signOutHarkDirect()
+                        } label: {
+                            Text(String(localized: "Hark.Direct.SignOut", defaultValue: "Sign Out"))
+                                .font(ArkFont.semibold(12.5))
+                                .foregroundStyle(ArkTheme.rose)
+                                .padding(.horizontal, 14)
+                                .frame(height: 36)
+                                .background(ArkTheme.rose.opacity(0.12), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(14)
+            .liquidGlassCard(cornerRadius: 20)
+        }
+    }
+
+    private var geminiWebDirectCard: some View {
+        let signedIn = store.isGeminiWebDirectSignedIn
+        let expired = store.geminiWebDirectAuthExpired
+        let accountLabel: String = {
+            let base = store.geminiWebDirectCredentials?.email
+                ?? store.geminiWebDirectCredentials?.displayName
+                ?? "gemini.google.com"
+            if let plan = store.geminiWebDirectCredentials?.planDisplayName, !plan.isEmpty {
+                return "\(base) · \(plan)"
+            }
+            return base
+        }()
+
+        return VStack(alignment: .leading, spacing: 7) {
+            sectionLabel(String(localized: "GeminiWeb.Direct.SettingsSection", defaultValue: "Gemini Web Direct (On-Device)"))
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    PlatformIconView(platform: .geminiWeb, size: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(String(localized: "GeminiWeb.Direct.CardTitle", defaultValue: "Gemini Web Direct Chat"))
+                                .font(ArkFont.semibold(14))
+                                .foregroundStyle(.primary)
+                            if signedIn {
+                                Text(String(localized: "Hark.Direct.Badge", defaultValue: "Direct"))
+                                    .font(ArkFont.mono(9.5))
+                                    .foregroundStyle(ArkTheme.emerald)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(ArkTheme.emerald.opacity(0.14), in: Capsule())
+                            } else if expired {
+                                Text(String(localized: "Hark.Direct.ExpiredTag", defaultValue: "Expired"))
+                                    .font(ArkFont.mono(9.5))
+                                    .foregroundStyle(ArkTheme.amber)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(ArkTheme.amber.opacity(0.14), in: Capsule())
+                            }
+                        }
+                        Text(
+                            signedIn
+                                ? accountLabel
+                                : (expired
+                                    ? String(localized: "GeminiWeb.Direct.SessionExpired", defaultValue: "Your Gemini Web sign-in expired. Please sign in again.")
+                                    : String(localized: "GeminiWeb.Direct.NotSignedIn", defaultValue: "Sign in to Gemini Web to chat directly from this iPhone."))
+                        )
+                        .font(ArkFont.regular(11.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                    }
+                    Spacer(minLength: 4)
+                }
+
+                Toggle(isOn: $store.preferDirectGeminiWeb) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(localized: "Hark.Direct.PreferToggle", defaultValue: "Always Use Mobile Direct"))
+                            .font(ArkFont.medium(13))
+                            .foregroundStyle(.primary)
+                        Text(String(localized: "Hark.Direct.PreferSubtitle", defaultValue: "Automatically used when your computer is offline. Enable to bypass the desktop bridge even when online."))
+                            .font(ArkFont.regular(11))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .tint(PlatformId.geminiWeb.brandColor)
+
+                HStack(spacing: 8) {
+                    Button {
+                        showGeminiWebDirectLogin = true
+                    } label: {
+                        Text(
+                            signedIn
+                                ? String(localized: "Hark.Direct.Reconnect", defaultValue: "Re-sign In")
+                                : (expired
+                                    ? String(localized: "Hark.Direct.SignInAgain", defaultValue: "Sign In Again")
+                                    : String(localized: "GeminiWeb.Direct.SignIn", defaultValue: "Sign In to Gemini Web"))
+                        )
+                        .font(ArkFont.semibold(12.5))
+                        .foregroundStyle(signedIn ? .primary : ArkTheme.onInk)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .background(
+                            signedIn ? AnyShapeStyle(ArkTheme.subtleFill) : AnyShapeStyle(ArkTheme.ink),
+                            in: Capsule()
+                        )
+                    }
+                    .buttonStyle(.plain)
+
+                    if store.geminiWebDirectCredentials != nil {
+                        Button {
+                            store.signOutGeminiWebDirect()
                         } label: {
                             Text(String(localized: "Hark.Direct.SignOut", defaultValue: "Sign Out"))
                                 .font(ArkFont.semibold(12.5))

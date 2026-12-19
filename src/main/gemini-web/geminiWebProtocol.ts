@@ -41,11 +41,27 @@ const ALLOWED_DOMAINS = [
 ] as const
 
 export const GEMINI_WEB_RPC_IDS = {
+  GET_USER_STATUS: 'otAQ7b',
   LIST_CONVERSATIONS: 'MaZiqc',
   GET_CONVERSATION: 'hNvQHb',
   RENAME_CONVERSATION: 'z6a0Od',
   DELETE_CONVERSATION: 'ST9vvd'
 } as const
+
+export interface GeminiWebModelOption {
+  id: string
+  displayName: string
+  description?: string
+  category?: string
+  capacity: number
+  capacityField: 12 | 13
+  modelNumber: number
+}
+
+export interface GeminiWebUploadedAttachment {
+  uploadedPath: string
+  filename: string
+}
 
 export interface GeminiWebUserProfile {
   email?: string
@@ -61,6 +77,8 @@ export interface GeminiWebBootstrap {
   serverRevision?: string
   outerPath?: string
   authUser?: string
+  uploadPushId?: string
+  uploadClientPctx?: string
   profile: GeminiWebUserProfile
   conversations: GeminiWebConversationSummary[]
   initData: Array<{ key?: string; data: unknown }>
@@ -397,6 +415,8 @@ export function extractGeminiWebBootstrap(html: string, sourceUrl: string = GEMI
     ? nonEmptyStr(ownField(wiz, 'FdrFJe')) ?? nonEmptyStr(ownField(wiz, 'qNYULb')) ?? nonEmptyStr(ownField(wiz, 'S06Grb'))
     : fallbackField('FdrFJe') ?? fallbackField('qNYULb')
   const outerPath = wiz ? nonEmptyStr(ownField(wiz, 'eptZe')) : undefined
+  const uploadPushId = (wiz ? nonEmptyStr(ownField(wiz, 'qKIAYe')) : undefined) ?? fallbackField('qKIAYe')
+  const uploadClientPctx = (wiz ? nonEmptyStr(ownField(wiz, 'Ylro7b')) : undefined) ?? fallbackField('Ylro7b')
   const rawProfile = wiz ? [ownField(wiz, 'opf0pb'), ownField(wiz, 'oPEP7c'), ownField(wiz, 'SDkWtc')] : []
   const email = rawProfile.map(nonEmptyStr).find((s): s is string => Boolean(s && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s))) ??
     extractEmailFromHtml(html)
@@ -413,6 +433,8 @@ export function extractGeminiWebBootstrap(html: string, sourceUrl: string = GEMI
     serverRevision: buildLabel,
     outerPath,
     authUser: geminiWebAuthUserFromUrl(sourceUrl),
+    uploadPushId,
+    uploadClientPctx,
     profile: { email, displayName, planDisplayName },
     conversations,
     initData
@@ -545,10 +567,14 @@ export function buildStreamGeneratePayload(opts: {
   responseId?: string
   candidateId?: string
   gemId?: string
+  attachments?: ReadonlyArray<GeminiWebUploadedAttachment>
 }): unknown[] {
   // StreamGenerate has a positional request body, without the batchexecute RPC envelope.
   const inner: unknown[] = []
-  inner[STREAM_GENERATE_SLOTS.PROMPT_TUPLE] = [opts.text, 0, null, null, null, null, 0]
+  const attachmentTuple = opts.attachments && opts.attachments.length > 0
+    ? opts.attachments.map((att) => [[att.uploadedPath, 1], att.filename])
+    : null
+  inner[STREAM_GENERATE_SLOTS.PROMPT_TUPLE] = [opts.text, 0, null, attachmentTuple, null, null, 0]
   inner[STREAM_GENERATE_SLOTS.LOCALE_TUPLE] = [GEMINI_WEB_PAYLOAD_DEFAULTS.STREAM_LOCALE]
   inner[STREAM_GENERATE_SLOTS.CURSOR_TUPLE] = [
     opts.conversationId || '',
@@ -566,6 +592,98 @@ export function buildStreamGeneratePayload(opts: {
   inner[STREAM_GENERATE_SLOTS.STREAM_MODE] = GEMINI_WEB_PAYLOAD_DEFAULTS.STREAM_MODE
   if (opts.gemId) inner[STREAM_GENERATE_SLOTS.GEM_ID] = opts.gemId
   return [null, JSON.stringify(inner)]
+}
+
+/**
+ * Computes BardChatUi's account capacity tuple `(capacity, capacityField)` from
+ * `otAQ7b` (`GetUserStatus`) `status[16]` (tier flags) and `status[17]` (capability flags).
+ */
+export function computeGeminiWebCapacity(
+  tierFlags: ReadonlyArray<number>,
+  capabilityFlags: ReadonlyArray<number>
+): { capacity: number; capacityField: 12 | 13 } {
+  if (tierFlags.includes(21)) return { capacity: 1, capacityField: 13 }
+  if (tierFlags.includes(22)) return { capacity: 2, capacityField: 13 }
+  if (capabilityFlags.includes(115)) return { capacity: 4, capacityField: 12 }
+  if (tierFlags.includes(16) || capabilityFlags.includes(106)) return { capacity: 3, capacityField: 12 }
+  if (tierFlags.includes(8) || capabilityFlags.includes(19)) return { capacity: 2, capacityField: 12 }
+  return { capacity: 1, capacityField: 12 }
+}
+
+function asIntArray(value: unknown): number[] {
+  const arr = asArr(value)
+  if (!arr) return []
+  return arr.filter((item): item is number => typeof item === 'number' && Number.isFinite(item))
+}
+
+/**
+ * Parses selectable models returned by `otAQ7b` (`GetUserStatus`).
+ * `status[15]` carries model descriptors, while `status[16]` / `status[17]`
+ * carry tier/capability flags required by the `x-goog-ext-525001261-jspb` header.
+ */
+export function parseGeminiWebModels(raw: unknown): GeminiWebModelOption[] {
+  const status = asArr(raw)
+  if (!status) return []
+  const rawModels = asArr(status[15])
+  if (!rawModels) return []
+  const tierFlags = asIntArray(status[16])
+  const capabilityFlags = asIntArray(status[17])
+  const { capacity, capacityField } = computeGeminiWebCapacity(tierFlags, capabilityFlags)
+
+  const seen = new Set<string>()
+  const out: GeminiWebModelOption[] = []
+  for (const item of rawModels) {
+    const m = asArr(item)
+    if (!m) continue
+    const id = nonEmptyStr(m[0])
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    const category = nonEmptyStr(m[1]) ?? nonEmptyStr(m[10])
+    const displayName = nonEmptyStr(m[11]) ?? nonEmptyStr(m[19]) ?? category ?? id
+    const description = nonEmptyStr(m[12]) ?? nonEmptyStr(m[2])
+    const rawNumber = typeof m[17] === 'number' && Number.isFinite(m[17])
+      ? Math.trunc(m[17])
+      : typeof m[9] === 'number' && Number.isFinite(m[9])
+        ? Math.trunc(m[9])
+        : 1
+    out.push({
+      id,
+      displayName,
+      description,
+      category,
+      capacity,
+      capacityField,
+      modelNumber: rawNumber
+    })
+  }
+  return out
+}
+
+/** Headers sent on `otAQ7b` (`GetUserStatus`) so Gemini returns the full selectable model list. */
+export function buildGeminiWebUserStatusHeaders(): Record<string, string> {
+  return {
+    'x-goog-ext-525001261-jspb': '[1,null,null,null,null,null,null,null,[4,5,6,8]]',
+    'x-goog-ext-73010989-jspb': '[0]'
+  }
+}
+
+/**
+ * Encodes a selected `GeminiWebModelOption` into BardChatUi's `StreamGenerate`
+ * extension headers. Returns an empty object when no model is explicitly selected.
+ */
+export function buildGeminiWebModelHeaders(model?: GeminiWebModelOption | null): Record<string, string> {
+  if (!model || !model.id.trim()) return {}
+  const modelId = model.id.trim()
+  const modelNumber = Number.isFinite(model.modelNumber) ? Math.trunc(model.modelNumber) : 1
+  const capacity = Number.isFinite(model.capacity) ? Math.trunc(model.capacity) : 1
+  const jspb: unknown[] = model.capacityField === 13
+    ? [1, null, null, null, modelId, null, null, 0, [4, 5, 6, 8], null, null, null, capacity, null, null, modelNumber]
+    : [1, null, null, null, modelId, null, null, 0, [4, 5, 6, 8], null, null, capacity, null, null, modelNumber]
+  return {
+    'x-goog-ext-525001261-jspb': JSON.stringify(jspb),
+    'x-goog-ext-73010989-jspb': '[0]',
+    'x-goog-ext-73010990-jspb': '[0,0,0]'
+  }
 }
 
 export function buildListConversationsPayload(

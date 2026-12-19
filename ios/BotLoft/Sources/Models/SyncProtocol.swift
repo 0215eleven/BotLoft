@@ -9,6 +9,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
     case antigravity = "antigravity"
     case cue = "cue"
     case orca = "orca"
+    case geminiWeb = "gemini-web"
 
     public var id: String { rawValue }
 
@@ -22,6 +23,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
         case .antigravity: return "Antigravity"
         case .cue: return "Cue (Manus)"
         case .orca: return "Orca"
+        case .geminiWeb: return "Gemini Web"
         }
     }
 
@@ -35,6 +37,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
         case .antigravity: return "Antigravity"
         case .cue: return "Cue"
         case .orca: return "Orca"
+        case .geminiWeb: return "Gemini"
         }
     }
 
@@ -48,15 +51,20 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
         case .antigravity: return "PlatformAntigravity"
         case .cue: return "PlatformCue"
         case .orca: return "PlatformOrca"
+        case .geminiWeb: return "PlatformGeminiWeb"
         }
     }
 
     public var supportsQuickNewSession: Bool {
-        self == .metaMuse || self == .grok || self == .antigravity
+        self == .metaMuse || self == .grok || self == .antigravity || self == .geminiWeb
     }
 
     public var supportsCollabRooms: Bool {
         self != .orca
+    }
+
+    public var supportsNativeMobileDirect: Bool {
+        self == .hark || self == .geminiWeb
     }
 
     public var defaultHomeUrl: String {
@@ -68,6 +76,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
         case .hark: return "https://app.hark.com"
         case .cue: return "https://cue.im"
         case .orca: return "https://orca.dev/docs/bots"
+        case .geminiWeb: return "https://gemini.google.com/app"
         case .hermes: return ""
         }
     }
@@ -82,6 +91,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
         case .cue: return String(localized: "Manus Cue Personal Agent")
         case .hermes: return String(localized: "Legacy Agent")
         case .orca: return "Orca Desktop Agent"
+        case .geminiWeb: return String(localized: "GeminiWeb.Direct.Subtitle", defaultValue: "Google Gemini Web")
         }
     }
 
@@ -91,7 +101,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
 
     /// Standalone add-bot picker order (personal web agents only).
     public static let pickerOrder: [PlatformId] = [
-        .antigravity, .metaMuse, .grok, .dot, .hark, .cue
+        .geminiWeb, .antigravity, .metaMuse, .grok, .dot, .hark, .cue
     ]
 }
 
