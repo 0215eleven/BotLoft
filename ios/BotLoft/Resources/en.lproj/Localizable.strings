@@ -223,3 +223,7 @@
 "Graphite" = "Graphite";
 "Switch Agent" = "Switch Agent";
 "All Agents" = "All Agents";
+"Tab.Chats" = "Chats";
+"Tab.Rooms" = "Rooms";
+"Tab.Approvals" = "Approvals";
+"Tab.Settings" = "Settings";

@@ -223,3 +223,7 @@
 "Graphite" = "石墨";
 "Switch Agent" = "切换智能体";
 "All Agents" = "全部智能体";
+"Tab.Chats" = "对话";
+"Tab.Rooms" = "群聊";
+"Tab.Approvals" = "审批";
+"Tab.Settings" = "设置";

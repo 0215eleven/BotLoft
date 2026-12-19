@@ -9,19 +9,20 @@ enum BotLoftTab: Hashable, CaseIterable {
 
     var label: String {
         switch self {
-        case .chats: return String(localized: "Chats")
-        case .rooms: return String(localized: "Rooms")
-        case .approvals: return String(localized: "Approvals")
-        case .sync: return String(localized: "Settings")
+        case .chats: return String(localized: "Tab.Chats", defaultValue: "Chats")
+        case .rooms: return String(localized: "Tab.Rooms", defaultValue: "Rooms")
+        case .approvals: return String(localized: "Tab.Approvals", defaultValue: "Approvals")
+        case .sync: return String(localized: "Tab.Settings", defaultValue: "Settings")
         }
     }
 
     var icon: String {
         switch self {
-        case .chats: return "bubble.left.and.bubble.right.fill"
-        case .rooms: return "person.3.fill"
-        case .approvals: return "checkmark.shield.fill"
-        case .sync: return "gearshape.fill"
+        // One family: outline symbols that switch to their .fill variant when selected.
+        case .chats: return "bubble.left.and.bubble.right"
+        case .rooms: return "rectangle.3.group.bubble"
+        case .approvals: return "checkmark.shield"
+        case .sync: return "gearshape"
         }
     }
 }
@@ -285,8 +286,8 @@ struct RootTabView: View {
     }
 
     private var floatingDock: some View {
-        LiquidGlassContainer(spacing: 4) {
-            HStack(spacing: 4) {
+        LiquidGlassContainer(spacing: 10) {
+            HStack(spacing: 10) {
                 ForEach(BotLoftTab.allCases, id: \.self) { tab in
                     let active = selectedTab == tab
                     let badge = tab == .approvals ? store.pendingApprovals.count : 0
@@ -299,10 +300,13 @@ struct RootTabView: View {
                             selectedTab = tab
                         }
                     } label: {
-                        HStack(spacing: 6) {
+                        VStack(spacing: 3) {
                             ZStack(alignment: .topTrailing) {
                                 Image(systemName: tab.icon)
-                                    .font(.system(size: 14.5, weight: .semibold))
+                                    .symbolVariant(active ? .fill : .none)
+                                    .font(.system(size: 17, weight: .medium))
+                                    .frame(width: 26, height: 22)
+                                    .foregroundStyle(active ? AnyShapeStyle(ArkTheme.accentGradient) : AnyShapeStyle(Color.secondary))
 
                                 if badge > 0 {
                                     Text(badge > 9 ? "9+" : "\(badge)")
@@ -311,28 +315,28 @@ struct RootTabView: View {
                                         .padding(.horizontal, 4)
                                         .frame(minWidth: 14, minHeight: 14)
                                         .background(ArkTheme.amber, in: Capsule())
-                                        .offset(x: 7, y: -6)
+                                        .offset(x: 8, y: -5)
                                 }
                             }
 
-                            if active {
-                                Text(tab.label)
-                                    .font(ArkFont.semibold(12.5))
-                                    .lineLimit(1)
-                                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                            }
+                            Text(tab.label)
+                                .font(ArkFont.semibold(10.5))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .foregroundStyle(active ? ArkTheme.accent : Color.secondary)
                         }
-                        .foregroundStyle(active ? ArkTheme.accent : Color.secondary)
-                        .padding(.horizontal, active ? 16 : 14)
-                        .frame(height: 42)
+                        .frame(width: 66, height: 50)
+                        .contentShape(Capsule())
                         .background {
                             if active {
                                 Capsule()
-                                    .fill(ArkTheme.accent.opacity(0.16))
+                                    .fill(ArkTheme.accent.opacity(0.15))
                                     .matchedGeometryEffect(id: "dock-pill", in: dockNamespace)
                             }
                         }
                     }
+                    .accessibilityLabel(tab.label)
+                    .accessibilityAddTraits(active ? .isSelected : [])
                     .buttonStyle(.plain)
                 }
             }
