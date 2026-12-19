@@ -64,11 +64,14 @@ final class SidebarDrawerMotion {
 }
 
 /// Lets the card's content claim the left-edge swipe (e.g. a web page that can go back: edge swipe
-/// = back, otherwise = open the drawer).
+/// = back, otherwise = open the drawer) and lets the open drawer's bot list claim row left-swipes
+/// without colliding with the drawer close pan.
 final class DrawerGestureGate: @unchecked Sendable {
     static let shared = DrawerGestureGate()
     /// Only touched on the main thread (SwiftUI views and UIKit gesture delegates).
     var contentOwnsLeftEdge = false
+    /// Global/window frame of the flat bot list scroll area while visible in the open drawer.
+    var botListSwipeRect: CGRect = .zero
 }
 
 struct SidebarDrawer<Sidebar: View, Content: View>: View {
@@ -199,7 +202,7 @@ struct SidebarDrawer<Sidebar: View, Content: View>: View {
                     let dx = value.translation.width
                     if abs(dx) <= abs(value.translation.height) {
                         dragDisposition = .vertical
-                    } else if canBeginHorizontalDrag(startX: value.startLocation.x, dx: dx) {
+                    } else if canBeginHorizontalDrag(startLocation: value.startLocation, dx: dx) {
                         dragDisposition = .horizontal
                         beginPan()
                     } else {
@@ -219,11 +222,17 @@ struct SidebarDrawer<Sidebar: View, Content: View>: View {
             }
     }
 
-    private func canBeginHorizontalDrag(startX: CGFloat, dx: CGFloat) -> Bool {
+    private func canBeginHorizontalDrag(startLocation: CGPoint, dx: CGFloat) -> Bool {
         if motion.progress <= 0.001 {
-            return !DrawerGestureGate.shared.contentOwnsLeftEdge && startX <= configuration.edgeActivationWidth && dx > 0
+            return !DrawerGestureGate.shared.contentOwnsLeftEdge && startLocation.x <= configuration.edgeActivationWidth && dx > 0
         }
-        if motion.progress >= 0.999 { return dx < 0 }
+        if motion.progress >= 0.999 {
+            guard dx < 0 else { return false }
+            if DrawerGestureGate.shared.botListSwipeRect.contains(startLocation) {
+                return false
+            }
+            return true
+        }
         return true
     }
 
@@ -491,7 +500,19 @@ private struct SidebarDrawerPanGesture: UIGestureRecognizerRepresentable {
                 let initialX = pan.location(in: view).x - translation.x
                 return initialX <= edgeActivationWidth && velocity.x > 0
             }
-            if progress >= 0.999 { return velocity.x < 0 }
+            if progress >= 0.999 {
+                guard velocity.x < 0 else { return false }
+                let translation = pan.translation(in: view)
+                let initialInView = CGPoint(
+                    x: pan.location(in: view).x - translation.x,
+                    y: pan.location(in: view).y - translation.y
+                )
+                let initialInWindow = view.window.map { view.convert(initialInView, to: $0) } ?? initialInView
+                if DrawerGestureGate.shared.botListSwipeRect.contains(initialInWindow) {
+                    return false
+                }
+                return true
+            }
             return true
         }
 

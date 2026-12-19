@@ -57,6 +57,10 @@ public final class BotLoftStore {
     public var harkDirectStatusError: String?
     public var harkDirectHistoryLoadingBotId: String?
 
+    // MARK: - Locally Hidden Bots (Desktop-synced & Hark Native Direct only)
+    public static let hiddenBotIdsDefaultsKey = "botloft.hiddenBotIds"
+    public private(set) var hiddenBotIds: Set<String> = []
+
     private let bridge = DesktopBridgeClient()
     private let cacheWriter = DiskCacheWriter()
     private var reconnectTask: Task<Void, Never>?
@@ -80,6 +84,8 @@ public final class BotLoftStore {
         self.pairedDesktop = KeychainStore.loadPairedDesktop()
         self.harkDirectCredentials = KeychainStore.loadHarkDirectCredentials()
         self.preferDirectHark = UserDefaults.standard.bool(forKey: HarkDirectAuth.preferDirectDefaultsKey)
+        let savedHidden = UserDefaults.standard.stringArray(forKey: Self.hiddenBotIdsDefaultsKey) ?? []
+        self.hiddenBotIds = Set(savedHidden)
         loadCacheFromDisk()
         if let desktop = pairedDesktop {
             connectionState = .offline(hostName: desktop.hostName)
@@ -88,6 +94,47 @@ public final class BotLoftStore {
     }
 
     // MARK: - Derived Helpers
+
+    /// Bots visible in the sidebar list and agent switcher (excludes locally hidden non-standalone bots).
+    public var visibleBots: [SyncedBot] {
+        snapshot.bots.filter { $0.isStandaloneWeb || !hiddenBotIds.contains($0.id) }
+    }
+
+    /// Non-standalone bots currently hidden on this device (restorable in Settings).
+    public var hiddenBots: [SyncedBot] {
+        snapshot.bots.filter { !$0.isStandaloneWeb && hiddenBotIds.contains($0.id) }
+    }
+
+    /// Locally hides a desktop-synced or native Hark direct bot on this device only.
+    /// Does not modify desktop or server state. Standalone web bots use deletion instead.
+    public func hideBot(botId: String) {
+        if let bot = snapshot.bots.first(where: { $0.id == botId }), bot.isStandaloneWeb {
+            return
+        }
+        guard hiddenBotIds.insert(botId).inserted else { return }
+        persistHiddenBotIds()
+    }
+
+    /// Restores a previously hidden bot back into the sidebar list.
+    public func unhideBot(botId: String) {
+        guard hiddenBotIds.remove(botId) != nil else { return }
+        persistHiddenBotIds()
+    }
+
+    /// Restores all locally hidden bots back into the sidebar list.
+    public func unhideAllBots() {
+        guard !hiddenBotIds.isEmpty else { return }
+        hiddenBotIds.removeAll()
+        persistHiddenBotIds()
+    }
+
+    private func persistHiddenBotIds() {
+        if hiddenBotIds.isEmpty {
+            UserDefaults.standard.removeObject(forKey: Self.hiddenBotIdsDefaultsKey)
+        } else {
+            UserDefaults.standard.set(Array(hiddenBotIds).sorted(), forKey: Self.hiddenBotIdsDefaultsKey)
+        }
+    }
 
     public var pendingApprovals: [PendingApprovalItem] {
         var list: [PendingApprovalItem] = []
@@ -268,12 +315,93 @@ public final class BotLoftStore {
         snapshot = .empty
         typingByBotId = [:]
         desktopCapabilities = []
+        hiddenBotIds.removeAll()
+        UserDefaults.standard.removeObject(forKey: Self.hiddenBotIdsDefaultsKey)
         let url = Self.cacheUrl
         let writer = cacheWriter
         Task.detached(priority: .utility) {
             await writer.remove(at: url)
         }
     }
+
+    #if DEBUG
+    /// Populates a realistic offline workspace snapshot for iOS Simulator UI verification / screenshots.
+    public func loadSimulatorDemoFixture(activeHarkProjectId: String? = nil) {
+        let now = Date().timeIntervalSince1970 * 1000
+        let grp = SyncedGroup(id: "grp_demo", name: "Workspace")
+        var harkBot = SyncedBot(
+            id: "demo_hark_1",
+            platformId: .hark,
+            name: "Hark",
+            groupId: grp.id,
+            pinned: true,
+            activeAccountId: "acc_demo_hark",
+            activeSessionId: activeHarkProjectId ?? "proj_main",
+            lastActivityAt: now - 60_000
+        )
+        harkBot.harkProjects = [
+            SyncedHarkProject(id: "proj_main", title: "Main Chat", main: true, archived: false),
+            SyncedHarkProject(id: "proj_launch", title: "BotLoft 发布计划", main: false, archived: false),
+            SyncedHarkProject(id: "proj_research", title: "iOS 液态玻璃调研", main: false, archived: false),
+            SyncedHarkProject(id: "proj_old", title: "2026 Q3 复盘", main: false, archived: true)
+        ]
+
+        let webBot = SyncedBot(
+            id: "demo_web_1",
+            platformId: .grok,
+            name: "Grok Web",
+            groupId: grp.id,
+            activeAccountId: "acc_demo_web",
+            standaloneUrl: "https://grok.com",
+            lastActivityAt: now - 300_000
+        )
+
+        let desktopBot = SyncedBot(
+            id: "demo_desktop_1",
+            platformId: .metaMuse,
+            name: "Muse",
+            groupId: grp.id,
+            activeAccountId: "acc_demo_muse",
+            lastActivityAt: now - 900_000
+        )
+
+        let dotBot = SyncedBot(
+            id: "demo_dot_1",
+            platformId: .dot,
+            name: "Dot",
+            groupId: grp.id,
+            activeAccountId: "acc_demo_dot",
+            lastActivityAt: now - 1_800_000
+        )
+
+        var snap = WorkspaceSnapshot.empty
+        snap.groups = [grp]
+        snap.bots = [harkBot, webBot, desktopBot, dotBot]
+        snap.accounts = [
+            "acc_demo_hark": SyncedAccount(id: "acc_demo_hark", platformId: .hark, displayName: "Hark", handle: "@hark", status: .online),
+            "acc_demo_web": SyncedAccount(id: "acc_demo_web", platformId: .grok, displayName: "Grok Web", handle: "grok.com", status: .online),
+            "acc_demo_muse": SyncedAccount(id: "acc_demo_muse", platformId: .metaMuse, displayName: "Muse", handle: "@muse", status: .online),
+            "acc_demo_dot": SyncedAccount(id: "acc_demo_dot", platformId: .dot, displayName: "Dot", handle: "@dot", status: .online)
+        ]
+        snap.messages = [
+            "demo_hark_1": [
+                SyncedMessage(id: "m1", botId: "demo_hark_1", accountId: "acc_demo_hark", role: "user", text: "帮我整理一下今天 iOS 新版的发布清单。", createdAt: now - 180_000, delivery: "sent"),
+                SyncedMessage(id: "m2", botId: "demo_hark_1", accountId: "acc_demo_hark", role: "bot", text: "已经整理好三项重点：\n1. 左侧列表支持左滑删除网页会话与本地隐藏助手\n2. 顶部栏升级为「聊天 / 项目」分段胶囊切换器\n3. 设置页支持随时恢复已隐藏的助手", createdAt: now - 120_000, delivery: "sent"),
+                SyncedMessage(id: "m3", botId: "demo_hark_1", accountId: "acc_demo_hark", role: "user", text: "切到项目里也能保留上下文对吧？", createdAt: now - 80_000, delivery: "sent"),
+                SyncedMessage(id: "m4", botId: "demo_hark_1", accountId: "acc_demo_hark", role: "bot", text: "是的，点击顶部「项目」可以直接在项目列表里切换或新建项目，切回「聊天」即回到主会话。", createdAt: now - 60_000, delivery: "sent")
+            ],
+            "demo_desktop_1": [
+                SyncedMessage(id: "m5", botId: "demo_desktop_1", accountId: "acc_demo_muse", role: "bot", text: "桌面端已同步最新工作区消息。", createdAt: now - 900_000, delivery: "sent")
+            ],
+            "demo_dot_1": [
+                SyncedMessage(id: "m6", botId: "demo_dot_1", accountId: "acc_demo_dot", role: "bot", text: "已为你准备好今日待办摘要。", createdAt: now - 1_800_000, delivery: "sent")
+            ]
+        ]
+
+        self.snapshot = snap
+        self.connectionState = .connected(hostName: "MacBook Pro", activeHost: "127.0.0.1")
+    }
+    #endif
 
     // MARK: - Encrypted AirDrop Offline Bundle Import (.botloft-sync)
 

@@ -277,3 +277,19 @@
 "Hark.Direct.SignInBannerSubtitle" = "在本机登录 Hark 后，电脑离线时也能在原生聊天页继续对话。";
 "Hark.Direct.ExpiredBannerTitle" = "Hark 直连登录已过期";
 "Hark.Direct.ExpiredBannerSubtitle" = "请重新登录以继续在手机上直连对话。";
+
+/* Bot List Swipe & Hidden Agents */
+"BotList.Swipe.Delete" = "删除";
+"BotList.Swipe.Hide" = "隐藏";
+"BotList.AllHidden.Title" = "已隐藏全部助手";
+"BotList.AllHidden.Subtitle" = "可随时在设置中恢复已隐藏的助手。";
+"Settings.HiddenAgents.Section" = "已隐藏的助手";
+"Settings.HiddenAgents.Restore" = "恢复";
+"Settings.HiddenAgents.RestoreAll" = "全部恢复";
+"Settings.HiddenAgents.Hint" = "仅在本机隐藏，不会删除电脑端或服务端数据。";
+
+/* Hark Header Segmented Switcher */
+"Hark.Segment.Chat" = "聊天";
+"Hark.Segment.Projects" = "项目";
+"Hark.Projects.Empty" = "还没有项目";
+"Hark.Projects.EmptyHint" = "新建项目，把不同任务和上下文分开管理。";

@@ -374,4 +374,61 @@ final class HarkDirectTests: XCTestCase {
         XCTAssertEqual(merged.map(\.id), ["c_main", "c_new", "c_proj1", "c_arch"])
         XCTAssertEqual(HarkProjectsMerge.prune(rows: merged, pending: pending, now: 1_010).count, 0)
     }
+
+    // MARK: - Hidden Bots Local Persistence Tests
+
+    @MainActor
+    func testHiddenBotsPersistenceAndStandaloneExclusion() {
+        UserDefaults.standard.removeObject(forKey: BotLoftStore.hiddenBotIdsDefaultsKey)
+        defer { UserDefaults.standard.removeObject(forKey: BotLoftStore.hiddenBotIdsDefaultsKey) }
+
+        let store = BotLoftStore()
+        let webBot = SyncedBot(
+            id: "bot_web_test",
+            platformId: .grok,
+            name: "Grok Web",
+            groupId: "grp_1",
+            activeAccountId: "acc_web",
+            standaloneUrl: "https://grok.com"
+        )
+        let desktopBot = SyncedBot(
+            id: "bot_desktop_test",
+            platformId: .metaMuse,
+            name: "Muse",
+            groupId: "grp_1",
+            activeAccountId: "acc_desktop"
+        )
+        let harkDirectBot = SyncedBot(
+            id: BotLoftStore.localDirectHarkBotId,
+            platformId: .hark,
+            name: "Hark",
+            groupId: "grp_1",
+            activeAccountId: "acc_hark"
+        )
+        store.snapshot.bots = [webBot, desktopBot, harkDirectBot]
+
+        // Standalone web bots cannot be hidden (they use swipe-to-delete).
+        store.hideBot(botId: webBot.id)
+        XCTAssertFalse(store.hiddenBotIds.contains(webBot.id))
+        XCTAssertEqual(store.visibleBots.map(\.id), [webBot.id, desktopBot.id, harkDirectBot.id])
+
+        // Desktop-synced and Hark direct bots hide locally and persist in UserDefaults.
+        store.hideBot(botId: desktopBot.id)
+        store.hideBot(botId: harkDirectBot.id)
+        XCTAssertEqual(store.visibleBots.map(\.id), [webBot.id])
+        XCTAssertEqual(Set(store.hiddenBots.map(\.id)), [desktopBot.id, harkDirectBot.id])
+
+        let saved = UserDefaults.standard.stringArray(forKey: BotLoftStore.hiddenBotIdsDefaultsKey) ?? []
+        XCTAssertEqual(Set(saved), [desktopBot.id, harkDirectBot.id])
+
+        // Restoring a single bot makes it visible again without affecting the other.
+        store.unhideBot(botId: desktopBot.id)
+        XCTAssertEqual(store.visibleBots.map(\.id), [webBot.id, desktopBot.id])
+        XCTAssertEqual(store.hiddenBots.map(\.id), [harkDirectBot.id])
+
+        // Restoring all clears UserDefaults cleanly.
+        store.unhideAllBots()
+        XCTAssertTrue(store.hiddenBots.isEmpty)
+        XCTAssertNil(UserDefaults.standard.stringArray(forKey: BotLoftStore.hiddenBotIdsDefaultsKey))
+    }
 }

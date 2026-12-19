@@ -32,6 +32,7 @@ struct ChatView: View {
     @State private var previewImageItem: PreviewableImageItem?
     @State private var previewVideoItem: PreviewableVideoItem?
     @State private var showHarkDirectLogin = false
+    @State private var showHarkProjectsSheet = false
     /// Global y of the header's bottom edge / composer's top edge, for the edge scrims.
     @State private var chromeHeaderBottomY: CGFloat = 0
     @State private var chromeComposerTopY: CGFloat = 0
@@ -152,74 +153,17 @@ struct ChatView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 // Floating Liquid Glass header bar over scrolling messages
-                LiquidGlassContainer(spacing: 10) {
-                    HStack(spacing: 10) {
-                        Button(action: onBack) {
-                            Image(systemName: backIcon)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.primary)
-                                .frame(width: 38, height: 38)
-                                .liquidGlassCircle(interactive: true)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(backIcon == "chevron.left" ? String(localized: "Back") : String(localized: "Drawer.Open", defaultValue: "Open List"))
+                chatHeaderBar(for: bot, canSend: canSend, isDirectHark: isDirectHark)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
 
-                        agentSwitcher(current: bot) {
-                            HStack(spacing: 8) {
-                                AgentMarkTile(platform: bot.platformId, size: 28)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(bot.name)
-                                        .font(ArkFont.semibold(14.5))
-                                        .lineLimit(1)
-                                    HStack(spacing: 4) {
-                                        LivingPulseDot(
-                                            color: store.status(for: bot).dotColor,
-                                            size: 5.5,
-                                            animated: store.status(for: bot).isLive
-                                        )
-                                        Text(shortTransportLabel(for: bot))
-                                            .font(ArkFont.medium(10.5))
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
-                                    }
-                                }
-                                if onSwitchBot != nil, store.snapshot.bots.count > 1 {
-                                    Image(systemName: "chevron.up.chevron.down")
-                                        .font(.system(size: 9.5, weight: .semibold))
-                                        .foregroundStyle(.tertiary)
-                                }
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 5)
-                            .liquidGlassCapsule(interactive: false)
-                        }
-
-                        Spacer(minLength: 4)
-
-                        if bot.platformId.supportsQuickNewSession {
-                            Button {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                store.startNewSession(for: bot)
-                            } label: {
-                                Image(systemName: "square.and.pencil")
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundStyle(canSend ? .primary : .tertiary)
-                                    .frame(width: 38, height: 38)
-                                    .liquidGlassCircle(interactive: true)
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(!canSend)
-                            .accessibilityLabel(String(localized: "New Chat"))
-                        }
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-
-                if bot.platformId == .hark {
-                    HarkProjectBar(store: store, bot: bot)
-                        .padding(.horizontal, 14)
-                        .padding(.top, -2)
+                if bot.platformId == .hark, let projErr = store.harkProjectError, !projErr.isEmpty {
+                    Text(projErr)
+                        .font(ArkFont.medium(11))
+                        .foregroundStyle(ArkTheme.rose)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 18)
                         .padding(.bottom, 6)
                 }
 
@@ -275,6 +219,16 @@ struct ChatView: View {
                     await store.refreshHarkDirectHistory(for: bot)
                 }
             }
+            .task(id: "\(bot.id)-\(isDirectHark)-\(store.isHarkDirectSignedIn)-\(store.canManageHarkProjects(for: bot))") {
+                if bot.platformId == .hark && store.canManageHarkProjects(for: bot) {
+                    store.refreshHarkProjects(for: bot)
+                }
+            }
+        }
+        .sheet(isPresented: $showHarkProjectsSheet) {
+            HarkProjectsSheet(store: store, botId: bot.id)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
@@ -412,11 +366,138 @@ struct ChatView: View {
         .background { ArkBackdrop() }
     }
 
+    @ViewBuilder
+    private func chatHeaderBar(for bot: SyncedBot, canSend: Bool, isDirectHark: Bool) -> some View {
+        let canManageProjects = store.canManageHarkProjects(for: bot)
+        let showHarkSegments = bot.platformId == .hark && (bot.harkProjects != nil || canManageProjects)
+
+        if showHarkSegments {
+            let projects = bot.harkProjects ?? []
+            let mainProject = projects.first(where: \.isMain)
+            let activeProject = projects.first(where: { $0.id == bot.activeSessionId })
+            let isProjectSelected = activeProject != nil && activeProject?.isMain == false
+            let busy = store.harkProjectBusyBotId == bot.id || store.harkDirectHistoryLoadingBotId == bot.id
+
+            let segmented = HarkHeaderSegmentControl(
+                isProjectSelected: isProjectSelected,
+                projectTitle: isProjectSelected ? activeProject?.title : nil,
+                isBusy: busy,
+                canManage: canManageProjects,
+                onSelectChat: {
+                    if let main = mainProject, bot.activeSessionId != main.id {
+                        store.switchHarkProject(for: bot, projectId: main.id)
+                    } else if canManageProjects && bot.harkProjects == nil {
+                        store.refreshHarkProjects(for: bot)
+                    }
+                },
+                onTapProjects: {
+                    if canManageProjects && bot.harkProjects == nil {
+                        store.refreshHarkProjects(for: bot)
+                    }
+                    showHarkProjectsSheet = true
+                }
+            )
+
+            LiquidGlassContainer(spacing: 8) {
+                ViewThatFits(in: .horizontal) {
+                    // Preferred: ☰, Hark name capsule, and segmented pill on one line.
+                    HStack(spacing: 8) {
+                        headerBackButton
+                        headerAgentCapsule(for: bot, compact: true)
+                            .fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 4)
+                        segmented
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+
+                    // Fallback on narrow screens / large Dynamic Type: segmented pill centered right underneath.
+                    VStack(spacing: 6) {
+                        HStack(spacing: 10) {
+                            headerBackButton
+                            headerAgentCapsule(for: bot, compact: false)
+                            Spacer(minLength: 4)
+                        }
+                        segmented
+                            .fixedSize(horizontal: true, vertical: false)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    }
+                }
+            }
+        } else {
+            LiquidGlassContainer(spacing: 10) {
+                HStack(spacing: 10) {
+                    headerBackButton
+                    headerAgentCapsule(for: bot, compact: false)
+                    Spacer(minLength: 4)
+                    if bot.platformId.supportsQuickNewSession {
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            store.startNewSession(for: bot)
+                        } label: {
+                            Image(systemName: "square.and.pencil")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(canSend ? .primary : .tertiary)
+                                .frame(width: 38, height: 38)
+                                .liquidGlassCircle(interactive: true)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!canSend)
+                        .accessibilityLabel(String(localized: "New Chat"))
+                    }
+                }
+            }
+        }
+    }
+
+    private var headerBackButton: some View {
+        Button(action: onBack) {
+            Image(systemName: backIcon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 38, height: 38)
+                .liquidGlassCircle(interactive: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(backIcon == "chevron.left" ? String(localized: "Back") : String(localized: "Drawer.Open", defaultValue: "Open List"))
+    }
+
+    private func headerAgentCapsule(for bot: SyncedBot, compact: Bool) -> some View {
+        agentSwitcher(current: bot) {
+            HStack(spacing: compact ? 6 : 8) {
+                AgentMarkTile(platform: bot.platformId, size: compact ? 26 : 28)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(bot.name)
+                        .font(ArkFont.semibold(compact ? 14 : 14.5))
+                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        LivingPulseDot(
+                            color: store.status(for: bot).dotColor,
+                            size: 5.5,
+                            animated: store.status(for: bot).isLive
+                        )
+                        Text(shortTransportLabel(for: bot))
+                            .font(ArkFont.medium(10.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                if onSwitchBot != nil, store.visibleBots.count > 1 {
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .padding(.horizontal, compact ? 10 : 12)
+            .padding(.vertical, 5)
+            .liquidGlassCapsule(interactive: false)
+        }
+    }
+
     /// Wraps the agent title capsule in a menu listing the other agents, so the user can hop
     /// between conversations without returning to the list.
     @ViewBuilder
     private func agentSwitcher<Label: View>(current bot: SyncedBot, @ViewBuilder label: () -> Label) -> some View {
-        let others = store.snapshot.bots.filter { $0.id != bot.id }
+        let others = store.visibleBots.filter { $0.id != bot.id }
         if let onSwitchBot, !others.isEmpty {
             Menu {
                 Section(String(localized: "Switch Agent")) {
@@ -670,152 +751,385 @@ struct InlineApprovalCard: View {
 }
 
 
-// MARK: - Hark project picker
+// MARK: - Hark Segmented Header Switcher & Projects Sheet
 
-/// Hark keeps separate projects (conversations); the desktop picks one per bot. This bar shows the
-/// active project and switches / creates projects through the desktop bridge, which reloads that
-/// project's history and routes later messages to it. The choice lives on the desktop (it
-/// persists the bot's active project), so it is remembered across launches and devices.
-private struct HarkProjectBar: View {
-    @Bindable var store: BotLoftStore
-    let bot: SyncedBot
+/// Hark-style dark translucent segmented capsule placed inside the chat top bar:
+/// two segments — 「聊天」 (Main Chat) and 「项目」 (or the active project's truncated title).
+/// The selected segment slides smoothly with a spring animation on a crisp white pill with dark text;
+/// unselected text stays muted gray while keeping strong legibility in both dark and light themes.
+private struct HarkHeaderSegmentControl: View {
+    let isProjectSelected: Bool
+    let projectTitle: String?
+    let isBusy: Bool
+    let canManage: Bool
+    let onSelectChat: () -> Void
+    let onTapProjects: () -> Void
 
-    @State private var showNewProject = false
-    @State private var newProjectTitle = ""
+    @Environment(\.colorScheme) private var colorScheme
+    @Namespace private var thumbNamespace
+    private let theme = ThemeStore.shared
 
-    private var projects: [SyncedHarkProject]? { bot.harkProjects }
-    private var canManage: Bool { store.canManageHarkProjects(for: bot) }
-    private var isDirectActive: Bool { store.isHarkDirectActive(for: bot) }
-    private var busy: Bool {
-        store.harkProjectBusyBotId == bot.id || store.harkDirectHistoryLoadingBotId == bot.id
+    private var trackFill: Color {
+        if colorScheme == .dark {
+            return Color.black.opacity(0.48)
+        }
+        return Color(red: 0.12, green: 0.14, blue: 0.20).opacity(0.18)
     }
 
-    private func title(_ project: SyncedHarkProject) -> String {
-        project.isMain ? String(localized: "Hark.Projects.Main", defaultValue: "Main Chat") : project.title
+    private var trackThemeTint: Color {
+        ArkTheme.accent.opacity(colorScheme == .dark ? 0.12 : 0.10)
     }
 
-    private var currentTitle: String {
-        if let current = projects?.first(where: { $0.id == bot.activeSessionId }) { return title(current) }
-        return String(localized: "Hark.Projects.Label", defaultValue: "Project")
+    private var trackBorder: Color {
+        colorScheme == .dark
+            ? Color.white.opacity(0.14)
+            : Color(red: 0.10, green: 0.12, blue: 0.18).opacity(0.14)
+    }
+
+    private var activeTextColor: Color {
+        Color(red: 0.08, green: 0.09, blue: 0.12)
+    }
+
+    private var inactiveTextColor: Color {
+        colorScheme == .dark
+            ? Color.white.opacity(0.66)
+            : Color(red: 0.20, green: 0.22, blue: 0.28).opacity(0.90)
+    }
+
+    private var projectLabel: String {
+        if isProjectSelected, let title = projectTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
+            return title
+        }
+        return String(localized: "Hark.Segment.Projects", defaultValue: "Projects")
     }
 
     var body: some View {
-        if projects != nil || canManage {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 0) {
-                    menu
-                    Spacer(minLength: 0)
+        let _ = theme.paletteId // ensure re-render when palette changes
+        HStack(spacing: 2) {
+            segmentButton(
+                active: !isProjectSelected,
+                title: String(localized: "Hark.Segment.Chat", defaultValue: "Chat"),
+                showChevron: false,
+                showSpinner: false,
+                maxTextWidth: nil,
+                action: onSelectChat
+            )
+            segmentButton(
+                active: isProjectSelected,
+                title: projectLabel,
+                showChevron: true,
+                showSpinner: isBusy,
+                maxTextWidth: 92,
+                action: onTapProjects
+            )
+        }
+        .padding(3)
+        .background {
+            Capsule()
+                .fill(.ultraThinMaterial)
+                .overlay(Capsule().fill(trackFill))
+                .overlay(Capsule().fill(trackThemeTint))
+        }
+        .overlay(
+            Capsule()
+                .strokeBorder(trackBorder, lineWidth: 0.75)
+        )
+        .animation(.spring(response: 0.34, dampingFraction: 0.78), value: isProjectSelected)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(String(localized: "Hark.Projects.Switch", defaultValue: "Switch Hark Project"))
+    }
+
+    private func segmentButton(
+        active: Bool,
+        title: String,
+        showChevron: Bool,
+        showSpinner: Bool,
+        maxTextWidth: CGFloat?,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            HStack(spacing: 4) {
+                if showSpinner {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(active ? activeTextColor : inactiveTextColor)
+                        .scaleEffect(0.78)
                 }
-                if let error = store.harkProjectError, !error.isEmpty {
-                    Text(error)
-                        .font(ArkFont.medium(11))
-                        .foregroundStyle(ArkTheme.rose)
-                        .lineLimit(2)
-                        .padding(.horizontal, 4)
+                Text(title)
+                    .font(active ? ArkFont.semibold(12.5) : ArkFont.medium(12.5))
+                    .foregroundStyle(active ? activeTextColor : inactiveTextColor)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: maxTextWidth)
+                if showChevron && !showSpinner {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .foregroundStyle(active ? activeTextColor.opacity(0.65) : inactiveTextColor.opacity(0.78))
                 }
             }
-            .task(id: "\(bot.id)-\(isDirectActive)-\(store.isHarkDirectSignedIn)-\(canManage)") {
-                if canManage { store.refreshHarkProjects(for: bot) }
-            }
-            .alert(String(localized: "Hark.Projects.New", defaultValue: "New Project"), isPresented: $showNewProject) {
-                TextField(String(localized: "Hark.Projects.NamePlaceholder", defaultValue: "Name (optional)"), text: $newProjectTitle)
-                Button(String(localized: "Cancel"), role: .cancel) { newProjectTitle = "" }
-                Button(String(localized: "Hark.Projects.Create", defaultValue: "Create")) {
-                    store.createHarkProject(for: bot, title: newProjectTitle)
-                    newProjectTitle = ""
+            .padding(.horizontal, 11)
+            .frame(height: 32)
+            .background {
+                if active {
+                    Capsule()
+                        .fill(Color.white)
+                        .shadow(
+                            color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.14),
+                            radius: 4,
+                            y: 1.5
+                        )
+                        .matchedGeometryEffect(id: "hark-segment-thumb", in: thumbNamespace)
                 }
-            } message: {
-                Text(String(localized: "Hark.Projects.NewHint", defaultValue: "Leave the name empty to let Hark name it from your first message."))
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
+/// Bottom sheet listing Hark projects (active + collapsible archived), New Project creation,
+/// and list refresh. Works identically in Desktop Bridge mode and Mobile Direct mode.
+private struct HarkProjectsSheet: View {
+    @Bindable var store: BotLoftStore
+    let botId: String
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var showNewProject = false
+    @State private var newProjectTitle = ""
+    @State private var showArchived = false
+
+    private var bot: SyncedBot? {
+        store.snapshot.bots.first { $0.id == botId }
+    }
+
+    var body: some View {
+        ZStack {
+            ArkBackdrop()
+
+            if let bot {
+                let projects = bot.harkProjects
+                let canManage = store.canManageHarkProjects(for: bot)
+                let isDirectActive = store.isHarkDirectActive(for: bot)
+                let busy = store.harkProjectBusyBotId == bot.id || store.harkDirectHistoryLoadingBotId == bot.id
+                let list = projects ?? []
+                let activeProjects = list.filter { !$0.isMain && !$0.isArchived }
+                let archivedProjects = list.filter { !$0.isMain && $0.isArchived }
+
+                VStack(spacing: 0) {
+                    // Sheet header
+                    HStack(spacing: 10) {
+                        Text(String(localized: "Hark.Projects.Section", defaultValue: "Hark Projects"))
+                            .font(ArkFont.bold(18))
+                            .tracking(-0.3)
+
+                        Spacer(minLength: 6)
+
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            store.refreshHarkProjects(for: bot)
+                            if isDirectActive && store.isHarkDirectSignedIn {
+                                Task { await store.refreshHarkDirectHistory(for: bot, force: true) }
+                            }
+                        } label: {
+                            Group {
+                                if busy {
+                                    ProgressView().controlSize(.mini)
+                                } else {
+                                    Image(systemName: "arrow.clockwise")
+                                        .font(.system(size: 13, weight: .semibold))
+                                }
+                            }
+                            .foregroundStyle(canManage ? .primary : .tertiary)
+                            .frame(width: 34, height: 34)
+                            .liquidGlassCircle(interactive: true)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!canManage)
+                        .accessibilityLabel(String(localized: "Hark.Projects.Refresh", defaultValue: "Refresh List"))
+
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            showNewProject = true
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 12, weight: .bold))
+                                Text(String(localized: "Hark.Projects.New", defaultValue: "New Project"))
+                                    .font(ArkFont.semibold(12.5))
+                            }
+                            .foregroundStyle(ArkTheme.onInk)
+                            .padding(.horizontal, 13)
+                            .frame(height: 34)
+                            .background(ArkTheme.ink, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!canManage)
+                        .opacity(canManage ? 1 : 0.45)
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 16)
+                    .padding(.bottom, 12)
+
+                    if let error = store.harkProjectError, !error.isEmpty {
+                        Text(error)
+                            .font(ArkFont.medium(12))
+                            .foregroundStyle(ArkTheme.rose)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 18)
+                            .padding(.bottom, 8)
+                    }
+
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 14) {
+                            if projects == nil {
+                                HStack(spacing: 10) {
+                                    ProgressView()
+                                    Text(
+                                        isDirectActive
+                                            ? String(localized: "Hark.Projects.LoadingDirect", defaultValue: "Loading Hark projects…")
+                                            : String(localized: "Hark.Projects.Loading", defaultValue: "Loading projects from your computer…")
+                                    )
+                                    .font(ArkFont.regular(13))
+                                    .foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 28)
+                                .liquidGlassCard(cornerRadius: 18)
+                            } else if activeProjects.isEmpty && archivedProjects.isEmpty {
+                                VStack(spacing: 8) {
+                                    Image(systemName: "folder.badge.plus")
+                                        .font(.system(size: 26, weight: .medium))
+                                        .foregroundStyle(ArkTheme.accent)
+                                    Text(String(localized: "Hark.Projects.Empty", defaultValue: "No projects yet"))
+                                        .font(ArkFont.semibold(14.5))
+                                    Text(String(localized: "Hark.Projects.EmptyHint", defaultValue: "Create a project to keep separate tasks and context organized."))
+                                        .font(ArkFont.regular(12.5))
+                                        .foregroundStyle(.secondary)
+                                        .multilineTextAlignment(.center)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.horizontal, 20)
+                                .padding(.vertical, 26)
+                                .liquidGlassCard(cornerRadius: 18)
+                            } else {
+                                if !activeProjects.isEmpty {
+                                    VStack(spacing: 0) {
+                                        ForEach(Array(activeProjects.enumerated()), id: \.element.id) { idx, project in
+                                            if idx > 0 {
+                                                Divider().padding(.leading, 44)
+                                            }
+                                            projectRow(project, bot: bot, canManage: canManage)
+                                        }
+                                    }
+                                    .liquidGlassCard(cornerRadius: 18)
+                                }
+
+                                if !archivedProjects.isEmpty {
+                                    VStack(spacing: 0) {
+                                        Button {
+                                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                                showArchived.toggle()
+                                            }
+                                        } label: {
+                                            HStack(spacing: 10) {
+                                                Image(systemName: "archivebox")
+                                                    .font(.system(size: 13.5, weight: .semibold))
+                                                    .foregroundStyle(.secondary)
+                                                    .frame(width: 24)
+                                                Text(
+                                                    String.localizedStringWithFormat(
+                                                        String(localized: "Hark.Projects.Archived", defaultValue: "Archived (%lld)"),
+                                                        archivedProjects.count
+                                                    )
+                                                )
+                                                .font(ArkFont.semibold(13.5))
+                                                .foregroundStyle(.secondary)
+                                                Spacer()
+                                                Image(systemName: "chevron.right")
+                                                    .font(.system(size: 11, weight: .semibold))
+                                                    .foregroundStyle(.tertiary)
+                                                    .rotationEffect(.degrees(showArchived ? 90 : 0))
+                                            }
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 12)
+                                            .contentShape(Rectangle())
+                                        }
+                                        .buttonStyle(.plain)
+
+                                        if showArchived {
+                                            ForEach(archivedProjects) { project in
+                                                Divider().padding(.leading, 44)
+                                                projectRow(project, bot: bot, canManage: canManage)
+                                            }
+                                        }
+                                    }
+                                    .liquidGlassCard(cornerRadius: 18)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.bottom, 24)
+                    }
+                }
+                .onAppear {
+                    if archivedProjects.contains(where: { $0.id == bot.activeSessionId }) {
+                        showArchived = true
+                    }
+                    if canManage {
+                        store.refreshHarkProjects(for: bot)
+                    }
+                }
+                .alert(String(localized: "Hark.Projects.New", defaultValue: "New Project"), isPresented: $showNewProject) {
+                    TextField(String(localized: "Hark.Projects.NamePlaceholder", defaultValue: "Name (optional)"), text: $newProjectTitle)
+                    Button(String(localized: "Cancel"), role: .cancel) { newProjectTitle = "" }
+                    Button(String(localized: "Hark.Projects.Create", defaultValue: "Create")) {
+                        let titleDraft = newProjectTitle
+                        newProjectTitle = ""
+                        store.createHarkProject(for: bot, title: titleDraft)
+                        dismiss()
+                    }
+                } message: {
+                    Text(String(localized: "Hark.Projects.NewHint", defaultValue: "Leave the name empty to let Hark name it from your first message."))
+                }
             }
         }
     }
 
-    private var menu: some View {
-        let list = projects ?? []
-        let visible = list.filter { !$0.isArchived || $0.id == bot.activeSessionId }
-        let archived = list.filter { $0.isArchived && $0.id != bot.activeSessionId }
-
-        return Menu {
-            if projects == nil {
-                Text(
-                    isDirectActive
-                        ? String(localized: "Hark.Projects.LoadingDirect", defaultValue: "Loading Hark projects…")
-                        : String(localized: "Hark.Projects.Loading", defaultValue: "Loading projects from your computer…")
-                )
-            } else {
-                Section(String(localized: "Hark.Projects.Section", defaultValue: "Hark Projects")) {
-                    ForEach(visible) { project in
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            store.switchHarkProject(for: bot, projectId: project.id)
-                        } label: {
-                            if project.id == bot.activeSessionId {
-                                Label(title(project), systemImage: "checkmark")
-                            } else {
-                                Text(title(project))
-                            }
-                        }
-                        .disabled(!canManage)
-                    }
-                }
-                if !archived.isEmpty {
-                    Menu {
-                        ForEach(archived) { project in
-                            Button(title(project)) {
-                                store.switchHarkProject(for: bot, projectId: project.id)
-                            }
-                            .disabled(!canManage)
-                        }
-                    } label: {
-                        Label(
-                            String.localizedStringWithFormat(String(localized: "Hark.Projects.Archived", defaultValue: "Archived (%lld)"), archived.count),
-                            systemImage: "archivebox"
-                        )
-                    }
-                }
-            }
-            Divider()
-            Button {
-                showNewProject = true
-            } label: {
-                Label(String(localized: "Hark.Projects.New", defaultValue: "New Project"), systemImage: "plus")
-            }
-            .disabled(!canManage)
-            Button {
-                store.refreshHarkProjects(for: bot)
-                if isDirectActive && store.isHarkDirectSignedIn {
-                    Task { await store.refreshHarkDirectHistory(for: bot, force: true) }
-                }
-            } label: {
-                Label(String(localized: "Hark.Projects.Refresh", defaultValue: "Refresh List"), systemImage: "arrow.clockwise")
-            }
-            .disabled(!canManage)
+    private func projectRow(_ project: SyncedHarkProject, bot: SyncedBot, canManage: Bool) -> some View {
+        let isSelected = project.id == bot.activeSessionId
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            store.switchHarkProject(for: bot, projectId: project.id)
+            dismiss()
         } label: {
-            HStack(spacing: 6) {
-                if busy {
-                    ProgressView()
-                        .controlSize(.mini)
-                } else {
-                    Image(systemName: "square.stack.3d.up")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(ArkTheme.accent)
-                }
-                Text(currentTitle)
-                    .font(ArkFont.medium(12.5))
+            HStack(spacing: 10) {
+                Image(systemName: project.isArchived ? "archivebox" : "folder")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(isSelected ? ArkTheme.accent : .secondary)
+                    .frame(width: 24)
+                Text(project.title)
+                    .font(isSelected ? ArkFont.semibold(14) : ArkFont.regular(14))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.secondary)
+                    .truncationMode(.tail)
+                Spacer(minLength: 8)
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(ArkTheme.accent)
+                }
             }
-            .padding(.horizontal, 11)
-            .frame(height: 30)
-            .frame(maxWidth: 260, alignment: .leading)
-            .liquidGlassCapsule(interactive: true)
-            .contentShape(Capsule())
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(isSelected ? ArkTheme.accent.opacity(0.10) : Color.clear)
+            .contentShape(Rectangle())
         }
-        .accessibilityLabel(String(localized: "Hark.Projects.Switch", defaultValue: "Switch Hark Project"))
-        .accessibilityValue(currentTitle)
+        .buttonStyle(.plain)
+        .disabled(!canManage)
     }
 }
 

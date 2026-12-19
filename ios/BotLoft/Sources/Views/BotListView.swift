@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct BotListView: View {
     @Bindable var store: BotLoftStore
@@ -12,6 +13,8 @@ struct BotListView: View {
     var selectedBotId: String? = nil
 
     @State private var glowBreath = false
+    @State private var openSwipeBotId: String? = nil
+    @State private var pendingDeleteBot: SyncedBot? = nil
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -22,6 +25,8 @@ struct BotListView: View {
             Group {
                 if store.snapshot.bots.isEmpty {
                     signatureOnboarding
+                } else if store.visibleBots.isEmpty {
+                    allBotsHiddenState
                 } else {
                     workspaceFeed
                 }
@@ -32,6 +37,51 @@ struct BotListView: View {
                     topBar
                 }
             }
+        }
+        .onChange(of: selectedBotId) { _, _ in
+            if openSwipeBotId != nil {
+                withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
+                    openSwipeBotId = nil
+                }
+            }
+        }
+        .onDisappear {
+            openSwipeBotId = nil
+            DrawerGestureGate.shared.botListSwipeRect = .zero
+        }
+        #if DEBUG
+        .task {
+            if let swipeBot = ProcessInfo.processInfo.environment["BOTLOFT_TEST_SWIPE_BOT"],
+               !swipeBot.isEmpty {
+                try? await Task.sleep(nanoseconds: 450_000_000)
+                if store.visibleBots.contains(where: { $0.id == swipeBot }) {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                        openSwipeBotId = swipeBot
+                    }
+                }
+            }
+        }
+        #endif
+        .confirmationDialog(
+            String(localized: "Remove Standalone Bot?"),
+            isPresented: Binding(
+                get: { pendingDeleteBot != nil },
+                set: { if !$0 { pendingDeleteBot = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button(String(localized: "Remove and Clear Local Sign-In"), role: .destructive) {
+                guard let target = pendingDeleteBot else { return }
+                pendingDeleteBot = nil
+                Task {
+                    await WebBotSessionPool.shared.deleteStandaloneBot(botId: target.id, from: store)
+                }
+            }
+            Button(String(localized: "Cancel"), role: .cancel) {
+                pendingDeleteBot = nil
+            }
+        } message: {
+            Text(String(localized: "Removes this standalone bot and its cookies from this device only. The desktop app is unaffected."))
         }
     }
 
@@ -237,7 +287,7 @@ struct BotListView: View {
     }
 
     private var sections: [BotSection] {
-        let bots = store.snapshot.bots
+        let bots = store.visibleBots
         var result: [BotSection] = []
         let pinned = bots.filter { $0.pinned == true }
         let rest = bots.filter { $0.pinned != true }
@@ -264,6 +314,43 @@ struct BotListView: View {
         return result
     }
 
+    private var allBotsHiddenState: some View {
+        VStack(spacing: 12) {
+            Spacer(minLength: 40)
+            Image(systemName: "eye.slash")
+                .font(.system(size: 28, weight: .medium))
+                .foregroundStyle(.secondary)
+            Text(String(localized: "BotList.AllHidden.Title", defaultValue: "All Agents Hidden"))
+                .font(ArkFont.semibold(15))
+                .foregroundStyle(.primary)
+            Text(String(localized: "BotList.AllHidden.Subtitle", defaultValue: "Restore hidden agents anytime in Settings."))
+                .font(ArkFont.regular(12.5))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 20)
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                    store.unhideAllBots()
+                }
+            } label: {
+                Text(String(localized: "Settings.HiddenAgents.RestoreAll", defaultValue: "Restore All"))
+                    .font(ArkFont.semibold(13))
+                    .foregroundStyle(ArkTheme.onInk)
+                    .padding(.horizontal, 18)
+                    .frame(height: 36)
+                    .background(ArkTheme.ink, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 4)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            DrawerGestureGate.shared.botListSwipeRect = .zero
+        }
+    }
+
     private var workspaceFeed: some View {
         let sections = self.sections
         // A lone section needs no title (e.g. a single "Workspace" group).
@@ -278,12 +365,36 @@ struct BotListView: View {
                             .padding(.bottom, 4)
                     }
                     ForEach(section.bots) { bot in
-                        Button {
-                            onSelectBot(bot.id)
-                        } label: {
+                        let isWeb = bot.isStandaloneWeb
+                        SwipeableBotRow(
+                            botId: bot.id,
+                            openBotId: $openSwipeBotId,
+                            actionTitle: isWeb
+                                ? String(localized: "BotList.Swipe.Delete", defaultValue: "Delete")
+                                : String(localized: "BotList.Swipe.Hide", defaultValue: "Hide"),
+                            actionIcon: isWeb ? "trash.fill" : "eye.slash.fill",
+                            actionColor: isWeb
+                                ? Color(uiColor: .systemRed)
+                                : Color(uiColor: UIColor { trait in
+                                    trait.userInterfaceStyle == .dark
+                                        ? UIColor(red: 0.30, green: 0.33, blue: 0.40, alpha: 1)
+                                        : UIColor(red: 0.42, green: 0.45, blue: 0.52, alpha: 1)
+                                }),
+                            onTap: {
+                                onSelectBot(bot.id)
+                            },
+                            onAction: {
+                                if isWeb {
+                                    pendingDeleteBot = bot
+                                } else {
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                        store.hideBot(botId: bot.id)
+                                    }
+                                }
+                            }
+                        ) {
                             flatBotRow(bot)
                         }
-                        .buttonStyle(.plain)
                         .padding(.vertical, 1)
                     }
                 }
@@ -291,6 +402,11 @@ struct BotListView: View {
             .padding(.horizontal, 8)
             .padding(.top, 2)
             .padding(.bottom, 28)
+        }
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .global)
+        } action: { rect in
+            DrawerGestureGate.shared.botListSwipeRect = rect
         }
         .refreshable {
             await store.reconnectDesktop()
@@ -425,5 +541,239 @@ enum BotDisplayName {
         return [platform.shortLabel, platform.displayName]
             .map { $0.lowercased() }
             .contains { !$0.isEmpty && lower.contains($0) }
+    }
+}
+
+// MARK: - Custom Flat Row Swipe-to-Delete / Hide (Gesture-Safe Inside SidebarDrawer)
+
+private struct SwipeableBotRow<Content: View>: View {
+    let botId: String
+    @Binding var openBotId: String?
+    let actionTitle: String
+    let actionIcon: String
+    let actionColor: Color
+    let onTap: () -> Void
+    let onAction: () -> Void
+    @ViewBuilder let content: () -> Content
+
+    @State private var dragTranslation: CGFloat = 0
+    @State private var isDragging = false
+
+    private let actionWidth: CGFloat = 78
+
+    private var isRevealed: Bool { openBotId == botId }
+
+    private var effectiveOffset: CGFloat {
+        let base: CGFloat = isRevealed ? -actionWidth : 0
+        let raw = base + dragTranslation
+        if raw > 0 {
+            return raw * 0.14
+        }
+        if raw < -actionWidth {
+            let extra = -actionWidth - raw
+            return -actionWidth - extra * 0.25
+        }
+        return raw
+    }
+
+    var body: some View {
+        let offset = effectiveOffset
+        let revealedWidth = max(0, -offset - 6)
+
+        ZStack(alignment: .trailing) {
+            Button {
+                if openBotId != nil {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                        openBotId = nil
+                    }
+                } else {
+                    onTap()
+                }
+            } label: {
+                content()
+            }
+            .buttonStyle(.plain)
+            .offset(x: offset)
+            .modifier(
+                RowSwipePanModifier(
+                    isRevealed: isRevealed,
+                    onBegan: handlePanBegan,
+                    onChanged: handlePanChanged,
+                    onEnded: handlePanEnded
+                )
+            )
+
+            if revealedWidth > 1 {
+                Button {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                        openBotId = nil
+                    }
+                    onAction()
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: actionIcon)
+                            .font(.system(size: 14, weight: .semibold))
+                        Text(actionTitle)
+                            .font(ArkFont.semibold(11.5))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(.white)
+                    .frame(width: actionWidth - 6)
+                    .frame(maxHeight: .infinity)
+                    .background(actionColor, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .frame(width: revealedWidth, alignment: .trailing)
+                .clipped()
+                .padding(.vertical, 2)
+                .accessibilityLabel(actionTitle)
+            }
+        }
+        .clipped()
+        .onChange(of: openBotId) { _, newId in
+            if newId != botId && !isDragging && dragTranslation != 0 {
+                dragTranslation = 0
+            }
+        }
+    }
+
+    private func handlePanBegan() {
+        if let open = openBotId, open != botId {
+            withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
+                openBotId = nil
+            }
+        }
+        isDragging = true
+        dragTranslation = 0
+    }
+
+    private func handlePanChanged(_ translationX: CGFloat) {
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            dragTranslation = translationX
+        }
+    }
+
+    private func handlePanEnded(_ translationX: CGFloat, _ velocityX: CGFloat, _ cancelled: Bool) {
+        let base: CGFloat = isRevealed ? -actionWidth : 0
+        let projected = base + translationX + velocityX * 0.14
+        let shouldOpen = !cancelled && projected <= -actionWidth * 0.45
+        let didToggle = shouldOpen != isRevealed
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+            dragTranslation = 0
+            isDragging = false
+            if shouldOpen {
+                openBotId = botId
+            } else if openBotId == botId {
+                openBotId = nil
+            }
+        }
+        if didToggle {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+    }
+}
+
+private struct RowSwipePanModifier: ViewModifier {
+    let isRevealed: Bool
+    let onBegan: () -> Void
+    let onChanged: (CGFloat) -> Void
+    let onEnded: (CGFloat, CGFloat, Bool) -> Void
+
+    @State private var fallbackActive = false
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.gesture(
+                RowHorizontalPanGesture(
+                    isRevealed: isRevealed,
+                    onBegan: onBegan,
+                    onChanged: onChanged,
+                    onEnded: onEnded
+                )
+            )
+        } else {
+            content.simultaneousGesture(
+                DragGesture(minimumDistance: 10, coordinateSpace: .local)
+                    .onChanged { value in
+                        let dx = value.translation.width
+                        let dy = value.translation.height
+                        if !fallbackActive {
+                            guard abs(dx) > abs(dy) * 1.15 else { return }
+                            guard isRevealed || dx < 0 else { return }
+                            fallbackActive = true
+                            onBegan()
+                        }
+                        onChanged(dx)
+                    }
+                    .onEnded { value in
+                        guard fallbackActive else { return }
+                        fallbackActive = false
+                        let velocityX = (value.predictedEndTranslation.width - value.translation.width) / 0.2
+                        onEnded(value.translation.width, velocityX, false)
+                    }
+            )
+        }
+    }
+}
+
+/// UIKit horizontal pan recognizer for flat rows so vertical ScrollView scrolling never stutters
+/// and horizontal left-swipes cleanly claim touches without fighting SidebarDrawer.
+@available(iOS 18.0, *)
+private struct RowHorizontalPanGesture: UIGestureRecognizerRepresentable {
+    let isRevealed: Bool
+    let onBegan: () -> Void
+    let onChanged: (CGFloat) -> Void
+    let onEnded: (CGFloat, CGFloat, Bool) -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let recognizer = UIPanGestureRecognizer()
+        recognizer.cancelsTouchesInView = true
+        recognizer.maximumNumberOfTouches = 1
+        recognizer.delegate = context.coordinator
+        return recognizer
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        context.coordinator.isRevealed = isRevealed
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        let translationX = recognizer.translation(in: recognizer.view).x
+        let velocityX = recognizer.velocity(in: recognizer.view).x
+        switch recognizer.state {
+        case .began: onBegan()
+        case .changed: onChanged(translationX)
+        case .ended: onEnded(translationX, velocityX, false)
+        case .cancelled: onEnded(translationX, velocityX, true)
+        default: break
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var isRevealed = false
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer, let view = pan.view else { return false }
+            let velocity = pan.velocity(in: view)
+            guard abs(velocity.x) > abs(velocity.y) * 1.15 else { return false }
+            if !isRevealed {
+                return velocity.x < 0
+            }
+            return true
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+        ) -> Bool {
+            false
+        }
     }
 }
