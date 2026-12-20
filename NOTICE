@@ -66,9 +66,11 @@ Adapted components in BotLoft iOS:
   - ios/BotLoft/Sources/Services/DotDirectAuth.swift
   - ios/BotLoft/Sources/Services/DotDirectProtocol.swift
   - ios/BotLoft/Sources/Services/DotDirectClient.swift
-- Hark attachment upload flow (presigned upload, direct PUT, finalize) from
+- Hark attachment upload flow (presigned upload, direct PUT, finalize) and
+  reply media (artifacts / attachments, `images/presign`) from
   `protocol_hark.rs`:
   - ios/BotLoft/Sources/Services/HarkDirectClient.swift
+  - ios/BotLoft/Sources/Services/HarkSyncEngine.swift
 - Gemini Web cookie rotation (`RotateCookies`, `__Secure-1PSIDTS`, pause
   after HTTP 429 or a rejected sign-in) and `/u/<n>` account paths from
   `protocol_gemini.rs`:

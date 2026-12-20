@@ -964,7 +964,8 @@ public final class BotLoftStore {
             return
         }
 
-        // Hark's history does not carry attachments yet, so keep the media already shown locally.
+        // History only lists what a message carries, so keep the media already shown locally:
+        // photos the user sent and reply images downloaded earlier.
         var localMediaById: [String: [SyncedMediaPart]] = [:]
         for message in snapshot.messages[botId] ?? [] {
             if let media = message.media, !media.isEmpty {
@@ -988,6 +989,41 @@ public final class BotLoftStore {
             snapshot.messages[botId] = merged
             harkDirectStatusError = nil
             scheduleCacheSave()
+            resolveHarkReplyMedia(botId: botId, history: history, credentials: credentials)
+        }
+    }
+
+    /// How many of the newest image replies are filled in per history refresh.
+    private static let harkReplyMediaBatch = 6
+
+    /// Downloads the images of recent Hark replies that are still shown without them.
+    private func resolveHarkReplyMedia(
+        botId: String,
+        history: [HarkChatMessage],
+        credentials: HarkDirectCredentials
+    ) {
+        let shown = snapshot.messages[botId] ?? []
+        let pending = history
+            .filter { item in
+                item.isAssistantRole
+                    && item.mediaItems.contains(where: { $0.kind == "image" })
+                    && (shown.first(where: { $0.id == item.id })?.media ?? []).isEmpty
+            }
+            .suffix(Self.harkReplyMediaBatch)
+        guard !pending.isEmpty else { return }
+        Task { [weak self] in
+            for item in pending {
+                let media = await HarkDirectClient.shared.resolveMediaItems(
+                    credentials: credentials,
+                    items: item.mediaItems
+                )
+                guard let self, !media.isEmpty else { continue }
+                // The chat may show another project by now; then the message is simply not there.
+                guard let index = self.snapshot.messages[botId]?.firstIndex(where: { $0.id == item.id }),
+                      (self.snapshot.messages[botId]?[index].media ?? []).isEmpty else { continue }
+                self.snapshot.messages[botId]?[index].media = media
+                self.scheduleCacheSave()
+            }
         }
     }
 
