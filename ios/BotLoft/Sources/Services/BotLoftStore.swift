@@ -1135,7 +1135,20 @@ public final class BotLoftStore {
             return
         }
 
-        let synced = history.map { $0.toSyncedMessage(botId: botId, accountId: accountId) }
+        // Hark's history does not carry attachments yet, so keep the media already shown locally.
+        var localMediaById: [String: [SyncedMediaPart]] = [:]
+        for message in snapshot.messages[botId] ?? [] {
+            if let media = message.media, !media.isEmpty {
+                localMediaById[message.id] = media
+            }
+        }
+        let synced = history.map { item -> SyncedMessage in
+            var message = item.toSyncedMessage(botId: botId, accountId: accountId)
+            if (message.media ?? []).isEmpty, let media = localMediaById[message.id] {
+                message.media = media
+            }
+            return message
+        }
         // Preserve any local user message still in `"sending"` state if the server hasn't indexed it yet.
         let sendingLocal = (snapshot.messages[botId] ?? []).filter { msg in
             msg.isUser && msg.delivery == "sending" && !synced.contains(where: { $0.id == msg.id })
@@ -1174,16 +1187,6 @@ public final class BotLoftStore {
     ) async {
         appendOrUpdateMessage(botId: bot.id, message: optimisticUserMsg)
 
-        if !attachments.isEmpty {
-            markMessageDelivery(
-                botId: bot.id,
-                messageId: optimisticUserMsg.id,
-                delivery: "failed",
-                error: String(localized: "Hark.Direct.AttachmentsDesktopOnly", defaultValue: "Direct mode currently supports text only. Connect to the desktop app to send photos or videos.")
-            )
-            return
-        }
-
         guard let credentials = harkDirectCredentials, isHarkDirectSignedIn else {
             let err = harkDirectAuthExpired ? HarkDirectError.sessionExpired : HarkDirectError.notSignedIn
             markMessageDelivery(
@@ -1207,7 +1210,8 @@ public final class BotLoftStore {
             let ack = try await HarkDirectClient.shared.sendMessage(
                 credentials: credentials,
                 conversationId: conversationId,
-                text: text
+                text: text,
+                attachments: attachments
             )
             // If user switched/created a project, stopped, signed out, or started a newer send
             // while sendMessage was awaiting its acknowledgment, discard cleanly so we never
@@ -1230,7 +1234,8 @@ public final class BotLoftStore {
                         role: "user",
                         text: text,
                         createdAt: optimisticUserMsg.createdAt,
-                        delivery: "sent"
+                        delivery: "sent",
+                        media: optimisticUserMsg.media
                     )
                     snapshot.messages[bot.id] = list
                 }

@@ -66,3 +66,6 @@ Adapted components in BotLoft iOS:
   - ios/BotLoft/Sources/Services/DotDirectAuth.swift
   - ios/BotLoft/Sources/Services/DotDirectProtocol.swift
   - ios/BotLoft/Sources/Services/DotDirectClient.swift
+- Hark attachment upload flow (presigned upload, direct PUT, finalize) from
+  `protocol_hark.rs`:
+  - ios/BotLoft/Sources/Services/HarkDirectClient.swift
