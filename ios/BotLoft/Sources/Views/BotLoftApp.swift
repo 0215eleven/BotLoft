@@ -33,6 +33,13 @@ struct BotLoftApp: App {
                         .ignoresSafeArea()
                 }
             }
+                .task {
+                    #if DEBUG
+                    // Screenshot runs use fixture data; keep the system prompt out of them.
+                    if ProcessInfo.processInfo.environment["BOTLOFT_TEST_DEMO"] == "1" { return }
+                    #endif
+                    await store.requestNotificationPermissionAtLaunch()
+                }
                 .onChange(of: scenePhase) { _, newPhase in
                     if newPhase == .background {
                         store.flushCacheToDisk()
