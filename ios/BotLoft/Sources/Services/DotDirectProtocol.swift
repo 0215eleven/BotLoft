@@ -1261,6 +1261,18 @@ public enum DotDirectProtocol {
         return out
     }
 
+    /// Text Dot wrote after the last user message of a thread/read response; several messages
+    /// are joined by a blank line. Empty when the thread has no such reply.
+    public static func latestNativeReplyText(from raw: Any) -> String {
+        let messages = parseNativeThreadMessages(from: raw, botId: "", accountId: "")
+        let start = messages.lastIndex(where: { $0.isUser }).map { $0 + 1 } ?? 0
+        return messages[start...]
+            .filter { !$0.isUser }
+            .map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n\n")
+    }
+
     // MARK: - Primitive Helpers
 
     public static func cleanMessageId(_ id: String) -> String {
@@ -1344,10 +1356,28 @@ public final class DotNativeStreamAccumulator {
     private var toolsOrder: [String] = []
     private var toolsById: [String: SyncedToolCall] = [:]
     public private(set) var isCompleted = false
+    /// Status the server reported when the turn ended ("completed", "interrupted", ...).
+    public private(set) var completionStatus: String?
+    private var pinnedTurnId: String?
 
     public init(threadId: String, initialMessageId: String = "dot_native_\(UUID().uuidString.prefix(12))") {
         self.threadId = threadId
         self.messageId = initialMessageId
+    }
+
+    /// Ties the accumulator to the turn that turn/start created. Anything collected so far for
+    /// another turn of the same thread is dropped, and that turn's later events are ignored.
+    public func pinTurn(_ turnId: String) {
+        guard !turnId.isEmpty, pinnedTurnId != turnId else { return }
+        pinnedTurnId = turnId
+        guard remoteTurnId != turnId else { return }
+        remoteTurnId = turnId
+        text = ""
+        thought = ""
+        toolsOrder = []
+        toolsById = [:]
+        isCompleted = false
+        completionStatus = nil
     }
 
     public enum EventOutcome {
@@ -1444,11 +1474,16 @@ public final class DotNativeStreamAccumulator {
 
         if method == "turn/completed" {
             let status = (turnObj?["status"] as? String) ?? (params["status"] as? String) ?? ""
+            let errObj = (turnObj?["error"] as? [String: Any]) ?? (params["error"] as? [String: Any])
+            let errorMessage = (errObj?["message"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if status == "failed" {
-                let errObj = (turnObj?["error"] as? [String: Any]) ?? (params["error"] as? [String: Any])
-                let msg = (errObj?["message"] as? String) ?? "Dot turn failed"
-                return .failed(msg)
+                return .failed(errorMessage.isEmpty ? "Dot turn failed" : errorMessage)
             }
+            // A turn can end without text and still carry the reason; show that reason.
+            if !errorMessage.isEmpty, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return .failed(errorMessage)
+            }
+            completionStatus = status
             if !thought.isEmpty {
                 upsertThinkingTool(status: "completed")
             }
