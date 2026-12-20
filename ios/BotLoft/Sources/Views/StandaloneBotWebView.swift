@@ -151,7 +151,7 @@ struct StandaloneBotWebView: View {
     // MARK: - Native Top Chrome Bar
 
     private func webHeaderBar(session: WebBotSession, backgroundColor: Color) -> some View {
-        let displayTitle = BotDisplayName.dedupe(bot?.name ?? platform.displayName)
+        let displayTitle = BotDisplayName.dedupe(bot.map { store.displayName(for: $0) } ?? platform.displayName)
         return VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Button {

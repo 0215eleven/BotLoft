@@ -132,6 +132,9 @@ public final class BotLoftStore {
     public static let hiddenBotIdsDefaultsKey = "botloft.hiddenBotIds"
     public private(set) var hiddenBotIds: Set<String> = []
 
+    // MARK: - Local Bot Renames (display-only, this device)
+    public private(set) var customBotNames: [String: String] = BotNameOverrides.load()
+
     private let bridge = DesktopBridgeClient()
     private let cacheWriter = DiskCacheWriter()
     private var reconnectTask: Task<Void, Never>?
@@ -245,6 +248,22 @@ public final class BotLoftStore {
         guard !hiddenBotIds.isEmpty else { return }
         hiddenBotIds.removeAll()
         persistHiddenBotIds()
+    }
+
+    /// Name shown in the UI for a bot: the user's local rename, or the bot's own name.
+    public func displayName(for bot: SyncedBot) -> String {
+        customBotNames[bot.id] ?? bot.name
+    }
+
+    /// Locally renames a bot on this device. An empty name restores the default.
+    /// Display-only: credentials, sessions and desktop state are untouched.
+    public func renameBot(botId: String, to rawName: String) {
+        if let name = BotNameOverrides.normalized(rawName) {
+            customBotNames[botId] = name
+        } else {
+            customBotNames.removeValue(forKey: botId)
+        }
+        BotNameOverrides.save(customBotNames)
     }
 
     private func persistHiddenBotIds() {
@@ -4165,5 +4184,36 @@ public final class BotLoftStore {
         content.sound = .default
         let req = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(req)
+    }
+}
+
+
+/// Persistence for local bot renames (UserDefaults, keyed by bot id).
+public enum BotNameOverrides {
+    public static let defaultsKey = "botloft.customBotNames"
+    public static let maxLength = 40
+
+    public static func load(_ defaults: UserDefaults = .standard) -> [String: String] {
+        (defaults.dictionary(forKey: defaultsKey) as? [String: String]) ?? [:]
+    }
+
+    public static func save(_ names: [String: String], _ defaults: UserDefaults = .standard) {
+        if names.isEmpty {
+            defaults.removeObject(forKey: defaultsKey)
+        } else {
+            defaults.set(names, forKey: defaultsKey)
+        }
+    }
+
+    /// Trims whitespace and caps the length; returns nil for an empty name (meaning "use default").
+    public static func normalized(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return String(trimmed.prefix(maxLength))
+    }
+
+    /// Display name for contexts without store access (UIKit cells, accessibility labels).
+    public static func displayName(for bot: SyncedBot) -> String {
+        load()[bot.id] ?? bot.name
     }
 }

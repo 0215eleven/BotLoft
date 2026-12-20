@@ -442,7 +442,7 @@ struct BotAvatarView: View {
     // monochrome brand mark so the list reads as one consistent set.
     var body: some View {
         AgentMarkTile(platform: bot.platformId, size: size, status: status)
-            .accessibilityLabel(bot.name)
+            .accessibilityLabel(BotNameOverrides.displayName(for: bot))
     }
 
     static func decodeBase64Image(_ raw: String) -> UIImage? {

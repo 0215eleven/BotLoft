@@ -343,8 +343,8 @@
 "Dot.Direct.SignInBannerSubtitle" = "在本机登录 ChatGPT 后，电脑离线时也能在原生聊天页直连 Dot。";
 "Dot.Direct.ExpiredBannerTitle" = "ChatGPT Dot 直连登录已过期";
 "Dot.Direct.ExpiredBannerSubtitle" = "请重新登录以继续在手机上直连对话。";
-"Dot.Direct.ModeRoom" = "Dot 房间";
-"Dot.Direct.ModeRoomDefault" = "Dot 房间（默认）";
+"Dot.Direct.ModeRoom" = "自动";
+"Dot.Direct.ModeRoomDefault" = "自动（默认）";
 "Dot.Direct.ProfilesSection" = "Dot 会话 / 实例";
 "Dot.OAuth.Cancelled" = "已取消授权登录。";
 "Dot.OAuth.StateMismatch" = "OAuth 状态校验不匹配，请重新发起登录。";
@@ -483,3 +483,10 @@
 "Room.WebBridge.ComposerNotFound" = "未找到 %@ 的输入框，请先在聊天列表打开它等待加载完成。";
 "Room.WebBridge.SubmitFailed" = "向 %@ 发送消息失败（%@）。";
 "Room.WebBridge.TimedOut" = "%@ 回复超时，未在规定时间内完成输出。";
+
+"BotList.Context.Rename" = "重命名";
+"BotList.Rename.Title" = "重命名";
+"BotList.Rename.Placeholder" = "名称";
+"BotList.Rename.Save" = "保存";
+"BotList.Rename.Message" = "只改本机显示的名字，留空恢复默认名。";
+"Chat.Header.Conversations" = "会话";

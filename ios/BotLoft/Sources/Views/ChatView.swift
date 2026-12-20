@@ -856,6 +856,12 @@ struct ChatView: View {
                 } label: {
                     Label(String(localized: "GeminiWeb.Direct.RefreshModels", defaultValue: "Refresh Models"), systemImage: "arrow.clockwise")
                 }
+                Divider()
+                Button {
+                    store.startNewGeminiOAuthConversation(for: bot)
+                } label: {
+                    Label(String(localized: "New Chat"), systemImage: "square.and.pencil")
+                }
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "sparkles")
@@ -875,22 +881,6 @@ struct ChatView: View {
             }
             .buttonStyle(.plain)
 
-            Button {
-                store.startNewGeminiOAuthConversation(for: bot)
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "square.and.pencil")
-                        .font(.system(size: 11, weight: .semibold))
-                    Text(String(localized: "New Chat"))
-                        .font(ArkFont.semibold(11.5))
-                }
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 6)
-                .liquidGlassCapsule(interactive: true)
-            }
-            .buttonStyle(.plain)
-
             Spacer(minLength: 4)
 
             if store.geminiOAuthModelsLoading {
@@ -904,8 +894,6 @@ struct ChatView: View {
     private func geminiWebDirectControlsBar(for bot: SyncedBot) -> some View {
         let selectedModel = store.selectedGeminiWebModel
         let modelLabel = selectedModel?.displayName ?? String(localized: "GeminiWeb.Direct.ModelAuto", defaultValue: "Auto")
-        let activeConv = store.geminiWebConversations.first { $0.conversationId == bot.activeSessionId }
-        let convLabel = activeConv?.title ?? String(localized: "GeminiWeb.Direct.History", defaultValue: "History")
         let busy = store.geminiWebDirectHistoryLoadingBotId == bot.id || store.geminiWebModelsLoading
 
         return HStack(spacing: 8) {
@@ -942,6 +930,42 @@ struct ChatView: View {
                 } label: {
                     Label(String(localized: "GeminiWeb.Direct.RefreshModels", defaultValue: "Refresh Models"), systemImage: "arrow.clockwise")
                 }
+                Divider()
+                Menu {
+                    Button {
+                        store.startNewGeminiWebConversation(for: bot)
+                    } label: {
+                        Label(String(localized: "New Chat"), systemImage: "square.and.pencil")
+                    }
+
+                    if !store.geminiWebConversations.isEmpty {
+                        Section(String(localized: "GeminiWeb.Direct.ConversationsSection", defaultValue: "Recent Conversations")) {
+                            ForEach(store.geminiWebConversations.prefix(20)) { conv in
+                                Button {
+                                    store.switchGeminiWebConversation(for: bot, conversationId: conv.conversationId)
+                                } label: {
+                                    if conv.conversationId == bot.activeSessionId {
+                                        Label(conv.title, systemImage: "checkmark")
+                                    } else {
+                                        Text(conv.title)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Divider()
+                    Button {
+                        Task {
+                            await store.refreshGeminiWebConversations()
+                            await store.refreshGeminiWebDirectHistory(for: bot, force: true)
+                        }
+                    } label: {
+                        Label(String(localized: "Hark.Projects.Refresh", defaultValue: "Refresh List"), systemImage: "arrow.clockwise")
+                    }
+                } label: {
+                    Label(String(localized: "Chat.Header.Conversations", defaultValue: "Conversations"), systemImage: "clock.arrow.circlepath")
+                }
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "sparkles")
@@ -957,58 +981,6 @@ struct ChatView: View {
                 }
                 .padding(.horizontal, 11)
                 .padding(.vertical, 6)
-                .liquidGlassCapsule(interactive: true)
-            }
-            .buttonStyle(.plain)
-
-            Menu {
-                Button {
-                    store.startNewGeminiWebConversation(for: bot)
-                } label: {
-                    Label(String(localized: "New Chat"), systemImage: "square.and.pencil")
-                }
-
-                if !store.geminiWebConversations.isEmpty {
-                    Section(String(localized: "GeminiWeb.Direct.ConversationsSection", defaultValue: "Recent Conversations")) {
-                        ForEach(store.geminiWebConversations.prefix(20)) { conv in
-                            Button {
-                                store.switchGeminiWebConversation(for: bot, conversationId: conv.conversationId)
-                            } label: {
-                                if conv.conversationId == bot.activeSessionId {
-                                    Label(conv.title, systemImage: "checkmark")
-                                } else {
-                                    Text(conv.title)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Divider()
-                Button {
-                    Task {
-                        await store.refreshGeminiWebConversations()
-                        await store.refreshGeminiWebDirectHistory(for: bot, force: true)
-                    }
-                } label: {
-                    Label(String(localized: "Hark.Projects.Refresh", defaultValue: "Refresh List"), systemImage: "arrow.clockwise")
-                }
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "clock.arrow.circlepath")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    Text(convLabel)
-                        .font(ArkFont.medium(11.5))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 6)
-                .frame(maxWidth: 180, alignment: .leading)
                 .liquidGlassCapsule(interactive: true)
             }
             .buttonStyle(.plain)
@@ -1030,8 +1002,6 @@ struct ChatView: View {
             if !store.selectedDotModelId.isEmpty { return store.selectedDotModelId }
             return String(localized: "Dot.Direct.ModeRoom", defaultValue: "Dot Room")
         }()
-        let activeProfile = store.dotProfiles.first { $0.messagingRoomId == bot.activeSessionId }
-        let profileLabel = activeProfile?.displayName ?? String(localized: "GeminiWeb.Direct.History", defaultValue: "History")
         let busy = store.dotDirectHistoryLoadingBotId == bot.id || store.dotModelsLoading || store.dotProfilesLoading
 
         return HStack(spacing: 8) {
@@ -1080,6 +1050,42 @@ struct ChatView: View {
                 } label: {
                     Label(String(localized: "GeminiWeb.Direct.RefreshModels", defaultValue: "Refresh Models"), systemImage: "arrow.clockwise")
                 }
+                Divider()
+                Menu {
+                    Button {
+                        Task { await store.startNewDotConversation(for: bot) }
+                    } label: {
+                        Label(String(localized: "New Chat"), systemImage: "square.and.pencil")
+                    }
+
+                    if !store.dotProfiles.isEmpty {
+                        Section(String(localized: "Dot.Direct.ProfilesSection", defaultValue: "Dot Profiles")) {
+                            ForEach(store.dotProfiles) { profile in
+                                Button {
+                                    store.switchDotProfile(for: bot, profile: profile)
+                                } label: {
+                                    if profile.messagingRoomId == bot.activeSessionId {
+                                        Label(profile.displayName, systemImage: "checkmark")
+                                    } else {
+                                        Text(profile.displayName)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Divider()
+                    Button {
+                        Task {
+                            await store.refreshDotProfiles()
+                            await store.refreshDotDirectHistory(for: bot, force: true)
+                        }
+                    } label: {
+                        Label(String(localized: "Hark.Projects.Refresh", defaultValue: "Refresh List"), systemImage: "arrow.clockwise")
+                    }
+                } label: {
+                    Label(String(localized: "Chat.Header.Conversations", defaultValue: "Conversations"), systemImage: "clock.arrow.circlepath")
+                }
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "cpu")
@@ -1095,58 +1101,6 @@ struct ChatView: View {
                 }
                 .padding(.horizontal, 11)
                 .padding(.vertical, 6)
-                .liquidGlassCapsule(interactive: true)
-            }
-            .buttonStyle(.plain)
-
-            Menu {
-                Button {
-                    Task { await store.startNewDotConversation(for: bot) }
-                } label: {
-                    Label(String(localized: "New Chat"), systemImage: "square.and.pencil")
-                }
-
-                if !store.dotProfiles.isEmpty {
-                    Section(String(localized: "Dot.Direct.ProfilesSection", defaultValue: "Dot Profiles")) {
-                        ForEach(store.dotProfiles) { profile in
-                            Button {
-                                store.switchDotProfile(for: bot, profile: profile)
-                            } label: {
-                                if profile.messagingRoomId == bot.activeSessionId {
-                                    Label(profile.displayName, systemImage: "checkmark")
-                                } else {
-                                    Text(profile.displayName)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Divider()
-                Button {
-                    Task {
-                        await store.refreshDotProfiles()
-                        await store.refreshDotDirectHistory(for: bot, force: true)
-                    }
-                } label: {
-                    Label(String(localized: "Hark.Projects.Refresh", defaultValue: "Refresh List"), systemImage: "arrow.clockwise")
-                }
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "bubble.left.and.bubble.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    Text(profileLabel)
-                        .font(ArkFont.medium(11.5))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 6)
-                .frame(maxWidth: 180, alignment: .leading)
                 .liquidGlassCapsule(interactive: true)
             }
             .buttonStyle(.plain)

@@ -17,6 +17,8 @@ struct BotListView: View {
     @State private var glowBreath = false
     @State private var openSwipeBotId: String? = nil
     @State private var pendingDeleteBot: SyncedBot? = nil
+    @State private var pendingRenameBot: SyncedBot? = nil
+    @State private var renameText: String = ""
     @State private var pendingDirectLoginPlatform: PlatformId? = nil
     @State private var scrollViewportRect: CGRect = .zero
     @State private var rowsStackRect: CGRect = .zero
@@ -72,6 +74,29 @@ struct BotListView: View {
             }
         }
         #endif
+        .alert(
+            String(localized: "BotList.Rename.Title", defaultValue: "Rename"),
+            isPresented: Binding(
+                get: { pendingRenameBot != nil },
+                set: { if !$0 { pendingRenameBot = nil } }
+            )
+        ) {
+            TextField(
+                String(localized: "BotList.Rename.Placeholder", defaultValue: "Name"),
+                text: $renameText
+            )
+            Button(String(localized: "Cancel"), role: .cancel) {
+                pendingRenameBot = nil
+            }
+            Button(String(localized: "BotList.Rename.Save", defaultValue: "Save")) {
+                if let target = pendingRenameBot {
+                    store.renameBot(botId: target.id, to: renameText)
+                }
+                pendingRenameBot = nil
+            }
+        } message: {
+            Text(String(localized: "BotList.Rename.Message", defaultValue: "Only changes the name on this device. Leave empty to restore the default name."))
+        }
         .confirmationDialog(
             String(localized: "Remove Standalone Bot?"),
             isPresented: Binding(
@@ -428,6 +453,15 @@ struct BotListView: View {
                         ) {
                             flatBotRow(bot)
                                 .contextMenu {
+                                    Button {
+                                        renameText = store.displayName(for: bot)
+                                        pendingRenameBot = bot
+                                    } label: {
+                                        Label(
+                                            String(localized: "BotList.Context.Rename", defaultValue: "Rename"),
+                                            systemImage: "pencil"
+                                        )
+                                    }
                                     if isWeb && bot.platformId.supportsNativeMobileDirect {
                                         Button {
                                             if let result = store.convertWebBotToNativeDirect(botId: bot.id) {
@@ -529,7 +563,7 @@ struct BotListView: View {
         let isTyping = store.typingByBotId[bot.id] == true
         let pendingCount = (store.snapshot.approvals[bot.activeAccountId] ?? []).filter { $0.status == "pending" }.count
         let isSelected = bot.id == selectedBotId
-        let title = BotDisplayName.dedupe(bot.name)
+        let title = BotDisplayName.dedupe(store.displayName(for: bot))
         let showBadge = !BotDisplayName.mentionsPlatform(title, platform: bot.platformId)
 
         return HStack(spacing: 11) {
