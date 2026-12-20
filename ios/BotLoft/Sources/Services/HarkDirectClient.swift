@@ -65,6 +65,7 @@ public actor HarkDirectClient {
 
     private let session: URLSession
     private let streamSession: URLSession
+    private let downloadSession: URLSession
     private var replyMediaCache: [String: SyncedMediaPart] = [:]
 
     public init() {
@@ -85,6 +86,16 @@ public actor HarkDirectClient {
         sseConfig.timeoutIntervalForRequest = 60
         sseConfig.timeoutIntervalForResource = 360
         self.streamSession = URLSession(configuration: sseConfig)
+
+        // Reply files can be large, so a download gets far longer than an API call.
+        let downloadConfig = URLSessionConfiguration.ephemeral
+        downloadConfig.httpShouldSetCookies = false
+        downloadConfig.httpCookieStorage = nil
+        downloadConfig.urlCache = nil
+        downloadConfig.requestCachePolicy = .reloadIgnoringLocalCacheData
+        downloadConfig.timeoutIntervalForRequest = 60
+        downloadConfig.timeoutIntervalForResource = 900
+        self.downloadSession = URLSession(configuration: downloadConfig)
     }
 
     // MARK: - Public API
@@ -317,13 +328,14 @@ public actor HarkDirectClient {
 
     /// Downloads the images a Hark reply carries so the chat can show them. Best effort: an
     /// image that cannot be fetched is left out, and nothing here ever fails the reply itself.
-    /// Videos and other files are not downloaded.
+    /// Videos and other files come back as file cards, downloaded only when opened.
     public func resolveMediaItems(
         credentials: HarkDirectCredentials,
         items: [HarkMediaItem]
     ) async -> [SyncedMediaPart] {
         let images = items.filter { $0.kind == "image" }
-        guard !images.isEmpty else { return [] }
+        let files = HarkMediaItem.fileParts(from: items, limit: Self.maxReplyMediaItems)
+        guard !images.isEmpty else { return files }
 
         let keysToSign = Set(images.filter { $0.url == nil }.compactMap(\.storageKey))
         let presigned = await presignImageKeys(Array(keysToSign), credentials: credentials)
@@ -361,7 +373,85 @@ public actor HarkDirectClient {
             replyMediaCache[key] = part
             parts.append(part)
         }
-        return parts
+        return parts + files
+    }
+
+    // MARK: - Reply Files
+
+    private static let replyFilesFolder = FileManager.default.temporaryDirectory
+        .appendingPathComponent("HarkReplyFiles", isDirectory: true)
+
+    /// Downloads a file a Hark reply carries into a temporary folder and returns where it is.
+    /// The previous download is removed first, so one file at most is kept on the device.
+    public func downloadReplyFile(
+        credentials: HarkDirectCredentials,
+        reference: HarkFileReference,
+        fileName: String?
+    ) async throws -> URL {
+        let item = reference.mediaItem
+        var presigned: [String: String] = [:]
+        if item.url == nil, let storageKey = item.storageKey {
+            presigned = await presignImageKeys([storageKey], credentials: credentials)
+        }
+        guard let link = item.downloadLink(presigned: presigned),
+              let url = URL(string: link), url.scheme?.lowercased() == "https" else {
+            throw HarkDirectError.httpError(status: 0, message: Self.fileDownloadFailedMessage)
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.httpShouldHandleCookies = false
+        request.setValue("*/*", forHTTPHeaderField: "Accept")
+        // Hark's own links need the session. Presigned storage links carry their own
+        // authorization, so the Hark cookies are never sent to another host.
+        let isHarkLink = Self.isHarkHost(url.host)
+        if isHarkLink {
+            let cookieHeader = credentials.cookieHeaderValue()
+            if !cookieHeader.isEmpty {
+                request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
+            }
+            request.setValue("\(HarkDirectAuth.origin)/", forHTTPHeaderField: "Referer")
+        }
+
+        let (downloadedURL, response) = try await downloadSession.download(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            try? FileManager.default.removeItem(at: downloadedURL)
+            throw HarkDirectError.invalidResponse
+        }
+        let cleanedName = HarkFileReference.sanitizedFileName(fileName ?? "")
+        let saveName = cleanedName.isEmpty ? item.fileName : cleanedName
+        guard Self.isUsableFileResponse(
+            statusCode: http.statusCode,
+            contentType: http.value(forHTTPHeaderField: "Content-Type"),
+            fileName: saveName
+        ) else {
+            try? FileManager.default.removeItem(at: downloadedURL)
+            if isHarkLink, http.statusCode == 401 || http.statusCode == 403 {
+                throw HarkDirectError.sessionExpired
+            }
+            throw HarkDirectError.httpError(status: http.statusCode, message: Self.fileDownloadFailedMessage)
+        }
+
+        let folder = Self.replyFilesFolder
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let destination = folder.appendingPathComponent(saveName)
+        try FileManager.default.moveItem(at: downloadedURL, to: destination)
+        return destination
+    }
+
+    /// False for an error status, and for a web page answered in place of a file that is not
+    /// itself a web page (what a signed-out session gets).
+    static func isUsableFileResponse(statusCode: Int, contentType: String?, fileName: String) -> Bool {
+        guard (200...299).contains(statusCode) else { return false }
+        let type = contentType?.lowercased() ?? ""
+        guard type.hasPrefix("text/html") else { return true }
+        let lowerName = fileName.lowercased()
+        return lowerName.hasSuffix(".html") || lowerName.hasSuffix(".htm")
+    }
+
+    private static var fileDownloadFailedMessage: String {
+        String(localized: "Hark.Direct.FileDownloadFailed", defaultValue: "Could not download this file. Please try again later.")
     }
 
     /// Exchanges storage keys for short-lived download links (POST /api/images/presign).

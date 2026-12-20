@@ -11,10 +11,12 @@ struct UIKitChatCollectionView: UIViewRepresentable {
     let isTyping: Bool
     let onOpenImage: (UIImage) -> Void
     let onOpenVideo: (SyncedMediaPart) -> Void
+    /// A file card in a reply was tapped; the file is not on the device yet.
+    var onOpenFile: (SyncedMediaPart) -> Void = { _ in }
     var onRefresh: (() async -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onOpenImage: onOpenImage, onOpenVideo: onOpenVideo, onRefresh: onRefresh)
+        Coordinator(onOpenImage: onOpenImage, onOpenVideo: onOpenVideo, onOpenFile: onOpenFile, onRefresh: onRefresh)
     }
 
     func makeUIView(context: Context) -> ChatCollectionContainerView {
@@ -28,6 +30,7 @@ struct UIKitChatCollectionView: UIViewRepresentable {
     func updateUIView(_ uiView: ChatCollectionContainerView, context: Context) {
         context.coordinator.onOpenImage = onOpenImage
         context.coordinator.onOpenVideo = onOpenVideo
+        context.coordinator.onOpenFile = onOpenFile
         context.coordinator.updateRefreshHandler(onRefresh)
         context.coordinator.apply(bot: bot, botStatus: botStatus, messages: messages, isTyping: isTyping)
     }
@@ -46,6 +49,7 @@ struct UIKitChatCollectionView: UIViewRepresentable {
     final class Coordinator: NSObject, UICollectionViewDelegate {
         var onOpenImage: (UIImage) -> Void
         var onOpenVideo: (SyncedMediaPart) -> Void
+        var onOpenFile: (SyncedMediaPart) -> Void
         var onRefresh: (() async -> Void)?
 
         private weak var container: ChatCollectionContainerView?
@@ -63,10 +67,12 @@ struct UIKitChatCollectionView: UIViewRepresentable {
         init(
             onOpenImage: @escaping (UIImage) -> Void,
             onOpenVideo: @escaping (SyncedMediaPart) -> Void,
+            onOpenFile: @escaping (SyncedMediaPart) -> Void,
             onRefresh: (() async -> Void)?
         ) {
             self.onOpenImage = onOpenImage
             self.onOpenVideo = onOpenVideo
+            self.onOpenFile = onOpenFile
             self.onRefresh = onRefresh
             super.init()
             refreshControl.addTarget(self, action: #selector(handlePullToRefresh), for: .valueChanged)
@@ -116,7 +122,8 @@ struct UIKitChatCollectionView: UIViewRepresentable {
                 cell.configure(
                     message: message,
                     onOpenImage: self.onOpenImage,
-                    onOpenVideo: self.onOpenVideo
+                    onOpenVideo: self.onOpenVideo,
+                    onOpenFile: self.onOpenFile
                 )
             }
 
@@ -211,7 +218,8 @@ struct UIKitChatCollectionView: UIViewRepresentable {
                         cell.configure(
                             message: updatedMessage,
                             onOpenImage: onOpenImage,
-                            onOpenVideo: onOpenVideo
+                            onOpenVideo: onOpenVideo,
+                            onOpenFile: onOpenFile
                         )
                         collectionView.collectionViewLayout.invalidateLayout()
                         collectionView.layoutIfNeeded()
@@ -657,7 +665,8 @@ private final class ChatMessageCell: UICollectionViewCell {
     func configure(
         message: SyncedMessage,
         onOpenImage: @escaping (UIImage) -> Void,
-        onOpenVideo: @escaping (SyncedMediaPart) -> Void
+        onOpenVideo: @escaping (SyncedMediaPart) -> Void,
+        onOpenFile: @escaping (SyncedMediaPart) -> Void
     ) {
         let sameMessage = (currentMessageId == message.id)
         currentMessageId = message.id
@@ -685,7 +694,8 @@ private final class ChatMessageCell: UICollectionViewCell {
                 messageId: message.id,
                 botId: message.botId,
                 onOpenImage: onOpenImage,
-                onOpenVideo: onOpenVideo
+                onOpenVideo: onOpenVideo,
+                onOpenFile: onOpenFile
             )
         }
 
@@ -788,7 +798,8 @@ private final class ChatMessageCell: UICollectionViewCell {
         messageId: String,
         botId: String,
         onOpenImage: @escaping (UIImage) -> Void,
-        onOpenVideo: @escaping (SyncedMediaPart) -> Void
+        onOpenVideo: @escaping (SyncedMediaPart) -> Void,
+        onOpenFile: @escaping (SyncedMediaPart) -> Void
     ) {
         cancelImageTasks()
         for sub in mediaStack.arrangedSubviews {
@@ -802,6 +813,20 @@ private final class ChatMessageCell: UICollectionViewCell {
         mediaStack.isHidden = false
 
         for part in media {
+            // A file a reply carries: a card that downloads the file when tapped.
+            if HarkFileReference.isReference(part.path) {
+                mediaStack.addArrangedSubview(
+                    ChatMediaPillView(
+                        title: part.name ?? String(localized: "File Attachment"),
+                        subtitle: String(localized: "Chat.File.TapToDownload", defaultValue: "Tap to download"),
+                        iconName: "arrow.down.doc.fill",
+                        isSyncing: false,
+                        isVideo: false,
+                        onTap: { onOpenFile(part) }
+                    )
+                )
+                continue
+            }
             let lowerPath = part.path.lowercased()
             let isVideoPart = part.kind == "video"
                 || (part.mimeType?.hasPrefix("video/") == true)

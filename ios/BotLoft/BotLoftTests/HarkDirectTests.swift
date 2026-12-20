@@ -423,6 +423,64 @@ final class HarkDirectTests: XCTestCase {
         XCTAssertEqual(HarkMediaItem.parseList([["note": "nothing to download"]]), [])
     }
 
+    func testReplyFilesBecomeCardsThatAreDownloadedWhenOpened() {
+        let items = [
+            HarkMediaItem(storageKey: "gen/picture.png"),
+            HarkMediaItem(url: "/api/files/download/notes.pdf?token=a&v=2", name: "/home/agent/.config/CindyGlobal/remote-agent/workspaces/a7b490f67f7b3233/7eb5a455-23fa-43b0-a974-9b4e0232bb7a/fs/tmp/work/notes.pdf"),
+            HarkMediaItem(storageKey: "builds/BotLoft-0.22.0-unsigned.ipa"),
+            HarkMediaItem(url: "/api/files/download/notes.pdf?token=a&v=2", name: "notes.pdf"),
+            HarkMediaItem(previewUrl: "https://cdn.example.com/preview-only.bin", name: "preview-only.bin")
+        ]
+        XCTAssertEqual(items.map(\.kind), ["image", "file", "file", "file", "file"])
+
+        let cards = HarkMediaItem.fileParts(from: items)
+        XCTAssertEqual(cards.map(\.kind), ["file", "file"])
+        XCTAssertEqual(cards.map(\.name), ["notes.pdf", "BotLoft-0.22.0-unsigned.ipa"])
+        XCTAssertTrue(cards.allSatisfy { HarkFileReference.isReference($0.path) })
+        XCTAssertEqual(HarkMediaItem.fileParts(from: items, limit: 1).count, 1)
+
+        let linked = HarkFileReference(path: cards[0].path)
+        XCTAssertEqual(linked?.url, "/api/files/download/notes.pdf?token=a&v=2")
+        XCTAssertNil(linked?.storageKey)
+        XCTAssertEqual(
+            linked?.mediaItem.downloadLink(presigned: [:]),
+            "https://app.hark.com/api/files/download/notes.pdf?token=a&v=2"
+        )
+
+        let stored = HarkFileReference(path: cards[1].path)
+        XCTAssertNil(stored?.url)
+        XCTAssertEqual(stored?.storageKey, "builds/BotLoft-0.22.0-unsigned.ipa")
+        XCTAssertNil(stored?.mediaItem.downloadLink(presigned: [:]))
+
+        XCTAssertNil(HarkFileReference(path: "data:image/png;base64,AAAA"))
+        XCTAssertNil(HarkFileReference(path: "hark-file://reply"))
+        XCTAssertNil(HarkFileReference(url: nil, storageKey: nil))
+    }
+
+    func testReplyFileNamesAndDownloadResponses() {
+        XCTAssertEqual(HarkMediaItem(storageKey: "docs/2026/report.pdf").fileName, "report.pdf")
+        XCTAssertEqual(HarkMediaItem(url: "/api/files/download/a%20b.csv?x=1").fileName, "a b.csv")
+        XCTAssertEqual(HarkMediaItem(url: "https://cdn.example.com/").fileName, "file")
+        XCTAssertEqual(HarkFileReference.sanitizedFileName("..\\secret:plan?.txt"), "_secret_plan_.txt")
+        let long = HarkFileReference.sanitizedFileName(String(repeating: "a", count: 300) + ".zip")
+        XCTAssertEqual(long.count, 120)
+        XCTAssertTrue(long.hasSuffix(".zip"))
+
+        XCTAssertTrue(HarkDirectClient.isUsableFileResponse(
+            statusCode: 200, contentType: "application/octet-stream", fileName: "app.ipa"
+        ))
+        XCTAssertTrue(HarkDirectClient.isUsableFileResponse(statusCode: 200, contentType: nil, fileName: "app.ipa"))
+        XCTAssertTrue(HarkDirectClient.isUsableFileResponse(
+            statusCode: 200, contentType: "text/html; charset=utf-8", fileName: "page.html"
+        ))
+        XCTAssertFalse(HarkDirectClient.isUsableFileResponse(
+            statusCode: 200, contentType: "text/html; charset=utf-8", fileName: "app.ipa"
+        ))
+        XCTAssertFalse(HarkDirectClient.isUsableFileResponse(
+            statusCode: 404, contentType: "application/json", fileName: "app.ipa"
+        ))
+    }
+
     func testImageOnlyReplyCountsAsFinished() {
         let imageOnly = HarkChatMessage(
             id: "a2",
