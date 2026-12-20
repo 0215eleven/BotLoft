@@ -9,7 +9,6 @@ A native SwiftUI app (iOS 17+) that keeps your personal AI agents in one place o
   - **Web session**: the agent's own website inside a native shell, with its own isolated cookies.
   - **Direct**: a native chat that talks to the agent's service from the phone after you sign in once (Hark, Gemini Web, ChatGPT Dot, Meta Muse).
 - **Rooms**: put several agents in one conversation. Auto mode lets them hand off to each other with `@mentions`; Manual mode asks the mentioned agents (or everyone, with `@all`) at the same time.
-- **Roundtable**: ask every direct agent the same question, have one of them summarise, and let the others review the summary.
 
 Direct modes rely on each service's private web protocols. They can stop working when a service changes, and the web session is always available as a fallback.
 
@@ -40,9 +39,9 @@ GitHub Actions:
 ## Data and privacy
 
 - Sign-in credentials for direct agents are stored in the iOS Keychain (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`).
-- Chats, rooms and roundtables are stored on the device only.
+- Chats and rooms are stored on the device only.
 - Each web session has its own website data store; deleting the session removes it.
-- **Settings → Clear All Data** removes chats, rooms, roundtables, credentials, custom names and all web-session data.
+- **Settings → Clear All Data** removes chats, rooms, credentials, custom names and all web-session data, and any records left by the retired Roundtable feature.
 
 ## Localization
 
