@@ -251,11 +251,50 @@ public struct HarkMediaItem: Equatable, Sendable {
         if storageKey != nil, lowerMime == nil {
             let documentExtensions = [
                 ".pdf", ".txt", ".md", ".csv", ".json", ".zip", ".doc", ".docx", ".xls", ".xlsx",
-                ".mp3", ".wav", ".ogg"
+                ".mp3", ".wav", ".ogg", ".m4a", ".aac", ".flac",
+                ".ppt", ".pptx", ".rtf", ".epub", ".html", ".htm", ".xml", ".yaml", ".yml", ".log",
+                ".ipa", ".apk", ".dmg", ".exe", ".tar", ".gz", ".tgz", ".7z", ".rar",
+                ".swift", ".py", ".js", ".ts", ".sh", ".svg"
             ]
             if !documentExtensions.contains(where: { hint.hasSuffix($0) }) { return "image" }
         }
         return "file"
+    }
+
+    /// A name the file can be saved under: the last path component of the given name, the
+    /// storage key or the link, without characters a file name cannot hold.
+    public var fileName: String {
+        let candidates: [String?] = [name, storageKey, url.flatMap { URL(string: $0)?.path }]
+        for candidate in candidates {
+            guard let candidate else { continue }
+            let last = candidate
+                .replacingOccurrences(of: "\\", with: "/")
+                .split(separator: "/")
+                .last
+                .map(String.init) ?? ""
+            let cleaned = HarkFileReference.sanitizedFileName(last)
+            if !cleaned.isEmpty { return cleaned }
+        }
+        return "file"
+    }
+
+    /// File cards for everything in a reply that is not an image. Building them needs no
+    /// network: the file itself is downloaded when its card is opened.
+    public static func fileParts(from items: [HarkMediaItem], limit: Int = 12) -> [SyncedMediaPart] {
+        var parts: [SyncedMediaPart] = []
+        var seen = Set<String>()
+        for item in items where item.kind != "image" {
+            if parts.count >= limit { break }
+            guard let reference = HarkFileReference(item: item),
+                  seen.insert(reference.path).inserted else { continue }
+            parts.append(SyncedMediaPart(
+                kind: "file",
+                path: reference.path,
+                name: item.fileName,
+                mimeType: item.mimeType
+            ))
+        }
+        return parts
     }
 
     /// Identifies the file so one listed twice is shown once.
@@ -281,6 +320,70 @@ public struct HarkMediaItem: Equatable, Sendable {
         }
         if isAbsolute(raw) { return raw }
         return HarkDirectAuth.origin + (raw.hasPrefix("/") ? raw : "/" + raw)
+    }
+}
+
+/// Where a file from a Hark reply can be downloaded from. It is kept as the path of a file
+/// part, so the file is fetched only when the user opens its card.
+public struct HarkFileReference: Equatable, Sendable {
+    public static let scheme = "hark-file"
+
+    public let url: String?
+    public let storageKey: String?
+
+    public init?(url: String?, storageKey: String?) {
+        guard url != nil || storageKey != nil else { return nil }
+        self.url = url
+        self.storageKey = storageKey
+    }
+
+    public init?(item: HarkMediaItem) {
+        self.init(url: item.url, storageKey: item.storageKey)
+    }
+
+    /// Reads a reference back from the path of a file part.
+    public init?(path: String) {
+        guard Self.isReference(path), let components = URLComponents(string: path) else { return nil }
+        let queryItems = components.queryItems ?? []
+        func value(_ name: String) -> String? {
+            guard let found = queryItems.first(where: { $0.name == name })?.value, !found.isEmpty else {
+                return nil
+            }
+            return found
+        }
+        self.init(url: value("url"), storageKey: value("key"))
+    }
+
+    public var path: String {
+        var components = URLComponents()
+        components.scheme = Self.scheme
+        components.host = "reply"
+        var queryItems: [URLQueryItem] = []
+        if let url { queryItems.append(URLQueryItem(name: "url", value: url)) }
+        if let storageKey { queryItems.append(URLQueryItem(name: "key", value: storageKey)) }
+        components.queryItems = queryItems
+        return components.string ?? "\(Self.scheme)://reply"
+    }
+
+    public static func isReference(_ path: String) -> Bool {
+        path.hasPrefix(scheme + "://")
+    }
+
+    /// The listing to resolve a download link from.
+    public var mediaItem: HarkMediaItem {
+        HarkMediaItem(url: url, storageKey: storageKey)
+    }
+
+    /// Drops what a file name cannot hold and keeps it to a sensible length.
+    public static func sanitizedFileName(_ raw: String) -> String {
+        let invalid = CharacterSet(charactersIn: "/\\:?%*|\"<>").union(.controlCharacters).union(.newlines)
+        var cleaned = raw.components(separatedBy: invalid).joined(separator: "_")
+            .trimmingCharacters(in: .whitespaces)
+        while cleaned.hasPrefix(".") { cleaned.removeFirst() }
+        guard cleaned.count > 120 else { return cleaned }
+        let fileExtension = (cleaned as NSString).pathExtension
+        guard !fileExtension.isEmpty, fileExtension.count < 20 else { return String(cleaned.prefix(120)) }
+        return String(cleaned.prefix(120 - fileExtension.count - 1)) + "." + fileExtension
     }
 }
 

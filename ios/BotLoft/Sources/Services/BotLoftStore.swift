@@ -979,7 +979,8 @@ public final class BotLoftStore {
         }
 
         // History only lists what a message carries, so keep the media already shown locally:
-        // photos the user sent and reply images downloaded earlier.
+        // photos the user sent and reply images downloaded earlier. Files in a reply become
+        // cards straight away; they are downloaded only when opened.
         var localMediaById: [String: [SyncedMediaPart]] = [:]
         for message in snapshot.messages[botId] ?? [] {
             if let media = message.media, !media.isEmpty {
@@ -988,8 +989,14 @@ public final class BotLoftStore {
         }
         let synced = history.map { item -> SyncedMessage in
             var message = item.toSyncedMessage(botId: botId, accountId: accountId)
-            if (message.media ?? []).isEmpty, let media = localMediaById[message.id] {
+            if let media = localMediaById[message.id],
+               media.contains(where: { !HarkFileReference.isReference($0.path) }) {
                 message.media = media
+            } else if item.isAssistantRole {
+                let fileCards = HarkMediaItem.fileParts(from: item.mediaItems)
+                if !fileCards.isEmpty {
+                    message.media = fileCards
+                }
             }
             return message
         }
@@ -1021,7 +1028,7 @@ public final class BotLoftStore {
             .filter { item in
                 item.isAssistantRole
                     && item.mediaItems.contains(where: { $0.kind == "image" })
-                    && (shown.first(where: { $0.id == item.id })?.media ?? []).isEmpty
+                    && !(shown.first(where: { $0.id == item.id })?.media ?? []).contains(where: { $0.kind == "image" })
             }
             .suffix(Self.harkReplyMediaBatch)
         guard !pending.isEmpty else { return }
@@ -1031,14 +1038,30 @@ public final class BotLoftStore {
                     credentials: credentials,
                     items: item.mediaItems
                 )
-                guard let self, !media.isEmpty else { continue }
+                guard let self, media.contains(where: { $0.kind == "image" }) else { continue }
                 // The chat may show another project by now; then the message is simply not there.
                 guard let index = self.snapshot.messages[botId]?.firstIndex(where: { $0.id == item.id }),
-                      (self.snapshot.messages[botId]?[index].media ?? []).isEmpty else { continue }
+                      !(self.snapshot.messages[botId]?[index].media ?? []).contains(where: { $0.kind == "image" })
+                else { continue }
                 self.snapshot.messages[botId]?[index].media = media
                 self.scheduleCacheSave()
             }
         }
+    }
+
+    /// Downloads a file a Hark reply carries and returns where it was saved on this device.
+    public func downloadHarkReplyFile(_ part: SyncedMediaPart) async throws -> URL {
+        guard let credentials = harkDirectCredentials, isHarkDirectSignedIn else {
+            throw harkDirectAuthExpired ? HarkDirectError.sessionExpired : HarkDirectError.notSignedIn
+        }
+        guard let reference = HarkFileReference(path: part.path) else {
+            throw HarkDirectError.invalidResponse
+        }
+        return try await HarkDirectClient.shared.downloadReplyFile(
+            credentials: credentials,
+            reference: reference,
+            fileName: part.name
+        )
     }
 
     private func resolveDirectHarkConversationId(

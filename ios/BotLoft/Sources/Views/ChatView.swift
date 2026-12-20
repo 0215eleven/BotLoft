@@ -16,6 +16,22 @@ private struct PreviewableVideoItem: Identifiable {
     let url: URL
 }
 
+private struct SharedFileItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+/// The system share sheet: save to Files, AirDrop, or hand the file to another app.
+private struct ActivityShareSheet: UIViewControllerRepresentable {
+    let fileURL: URL
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
+
 struct ChatView: View {
     @Bindable var store: BotLoftStore
     let botId: String
@@ -31,6 +47,9 @@ struct ChatView: View {
     @State private var attachError: String?
     @State private var previewImageItem: PreviewableImageItem?
     @State private var previewVideoItem: PreviewableVideoItem?
+    @State private var sharedFileItem: SharedFileItem?
+    /// Name of the reply file being downloaded, if any; one download runs at a time.
+    @State private var downloadingFileName: String?
     @State private var showHarkDirectLogin = false
     @State private var showHarkProjectsSheet = false
     @State private var showGeminiWebDirectLogin = false
@@ -117,6 +136,10 @@ struct ChatView: View {
                     }
             }
         }
+        .sheet(item: $sharedFileItem) { item in
+            ActivityShareSheet(fileURL: item.url)
+                .presentationDetents([.medium, .large])
+        }
         .sheet(isPresented: $showHarkDirectLogin) {
             HarkDirectLoginSheet(store: store) {
                 showHarkDirectLogin = false
@@ -193,6 +216,9 @@ struct ChatView: View {
                 } else {
                     attachError = String(localized: "The video is still syncing. Try again in a moment.")
                 }
+            },
+            onOpenFile: { part in
+                openReplyFile(part)
             },
             onRefresh: refreshHandler
         )
@@ -358,6 +384,24 @@ struct ChatView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
+                if let downloadingFileName {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text(String.localizedStringWithFormat(
+                            String(localized: "Chat.File.Downloading", defaultValue: "Downloading %@…"),
+                            downloadingFileName
+                        ))
+                        .font(ArkFont.medium(11.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 2)
+                }
+
                 if let attachError, !attachError.isEmpty {
                     HStack {
                         Text(attachError)
@@ -775,6 +819,23 @@ struct ChatView: View {
         format.scale = 1.0
         return UIGraphicsImageRenderer(size: targetSize, format: format).image { _ in
             image.draw(in: CGRect(origin: .zero, size: targetSize))
+        }
+    }
+
+    /// Downloads a file a Hark reply carries, then offers to save or share it.
+    private func openReplyFile(_ part: SyncedMediaPart) {
+        guard downloadingFileName == nil else { return }
+        downloadingFileName = part.name ?? String(localized: "File Attachment")
+        attachError = nil
+        Task { @MainActor in
+            do {
+                let fileURL = try await store.downloadHarkReplyFile(part)
+                downloadingFileName = nil
+                sharedFileItem = SharedFileItem(url: fileURL)
+            } catch {
+                downloadingFileName = nil
+                attachError = error.localizedDescription
+            }
         }
     }
 
