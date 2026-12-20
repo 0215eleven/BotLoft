@@ -1,3 +1,7 @@
+// Portions derived from ldjx7/multi-agent-account-manager (Copyright 2026 ldjx7),
+// licensed under the Apache License, Version 2.0.
+// Source: https://github.com/ldjx7/multi-agent-account-manager (src-tauri/src/protocol_dot.rs)
+
 import Foundation
 
 public enum DotDirectError: LocalizedError, Sendable {
@@ -38,9 +42,17 @@ public enum DotDirectError: LocalizedError, Sendable {
 public actor DotDirectClient {
     public static let shared = DotDirectClient()
 
+    private struct ActiveNativeTurn {
+        let ws: URLSessionWebSocketTask
+        let threadId: String
+        var turnId: String?
+    }
+
     private let session: URLSession
     private var modelsCache: (accountKey: String, models: [DotDirectModelOption], fetchedAt: Date)?
     private var mediaDataURLCache: [String: SyncedMediaPart] = [:]
+    private var refreshedCredentialsHandler: (@Sendable (DotDirectCredentials) async -> Void)?
+    private var activeNativeTurns: [String: ActiveNativeTurn] = [:]
     private let modelsTTL: TimeInterval = 10 * 60
     private let maxMediaBytes = 15 * 1024 * 1024
 
@@ -55,9 +67,94 @@ public actor DotDirectClient {
         self.session = URLSession(configuration: config)
     }
 
+    public func setRefreshedCredentialsHandler(_ handler: (@Sendable (DotDirectCredentials) async -> Void)?) {
+        refreshedCredentialsHandler = handler
+    }
+
     public func clearCaches() {
         modelsCache = nil
         mediaDataURLCache.removeAll()
+        activeNativeTurns.removeAll()
+    }
+
+    /// Ensures the OAuth access token is valid, automatically refreshing via `refresh_token`
+    /// and persisting updated tokens via `refreshedCredentialsHandler` when needed.
+    public func ensureFreshCredentials(
+        _ credentials: DotDirectCredentials,
+        forceRefresh: Bool = false
+    ) async throws -> DotDirectCredentials {
+        if !forceRefresh && !credentials.isAccessTokenExpired(skewSeconds: 120) {
+            return credentials
+        }
+        guard credentials.canRefreshOAuth, let refreshToken = credentials.refreshToken else {
+            if credentials.isAccessTokenExpired(skewSeconds: 0) {
+                throw DotDirectError.unauthorized(
+                    String(localized: "Dot.Direct.SessionExpired", defaultValue: "Your ChatGPT Dot sign-in expired. Please sign in again.")
+                )
+            }
+            return credentials
+        }
+        do {
+            let refreshed = try await DotOAuthSession.refreshOAuthToken(
+                refreshToken: refreshToken,
+                existing: credentials,
+                session: session
+            )
+            if let handler = refreshedCredentialsHandler {
+                await handler(refreshed)
+            }
+            return refreshed
+        } catch let oauthErr as DotOAuthError {
+            throw DotDirectError.unauthorized(oauthErr.localizedDescription)
+        } catch {
+            throw DotDirectError.unauthorized(error.localizedDescription)
+        }
+    }
+
+    // MARK: - Quota Sync (`GET /backend-api/wham/usage`)
+
+    public func fetchQuota(credentials: DotDirectCredentials) async throws -> DotQuotaSnapshot {
+        let activeCreds = try await ensureFreshCredentials(credentials)
+        let (data, status) = try await fetchWhamUsageRaw(credentials: activeCreds)
+        if status == 401 && activeCreds.canRefreshOAuth {
+            let refreshed = try await ensureFreshCredentials(activeCreds, forceRefresh: true)
+            let (retryData, retryStatus) = try await fetchWhamUsageRaw(credentials: refreshed)
+            return try parseQuotaResponse(data: retryData, status: retryStatus, planType: refreshed.planType)
+        }
+        return try parseQuotaResponse(data: data, status: status, planType: activeCreds.planType)
+    }
+
+    private func fetchWhamUsageRaw(credentials: DotDirectCredentials) async throws -> (Data, Int) {
+        var req = makeAPIRequest(url: DotDirectProtocol.whamUsageURL, method: "GET", credentials: credentials)
+        req.setValue("codex", forHTTPHeaderField: "oai-app-brand")
+        req.setValue("1", forHTTPHeaderField: "x-openai-codex-pricing-chooser")
+        let (data, resp) = try await performData(req)
+        guard let http = resp as? HTTPURLResponse else {
+            throw DotDirectError.network("Invalid HTTP response from ChatGPT quota endpoint")
+        }
+        return (data, http.statusCode)
+    }
+
+    private func parseQuotaResponse(data: Data, status: Int, planType: String?) throws -> DotQuotaSnapshot {
+        if status == 401 {
+            throw DotDirectError.unauthorized(
+                String(localized: "Dot.Direct.SessionExpired", defaultValue: "Your ChatGPT Dot sign-in expired. Please sign in again.")
+            )
+        }
+        if status == 429 {
+            throw DotDirectError.rateLimited
+        }
+        if (200...299).contains(status),
+           let json = try? JSONSerialization.jsonObject(with: data, options: []),
+           let parsed = DotDirectProtocol.parseWhamUsage(from: json, fallbackPlanType: planType) {
+            return parsed
+        }
+        let pretty = DotDirectProtocol.formatPlanPretty(planType)
+        return DotQuotaSnapshot(
+            planType: planType,
+            planPretty: pretty,
+            summary: pretty
+        )
     }
 
     // MARK: - Session Bootstrap from WKWebView Cookies
@@ -177,13 +274,21 @@ public actor DotDirectClient {
         return DotDirectProtocol.parseRoomHistory(from: raw, roomId: roomId).messages
     }
 
-    public func cancelRoomTurn(credentials: DotDirectCredentials, dotId: String) async {
-        guard !dotId.isEmpty else { return }
-        let encodedDot = encodePathSegment(dotId)
-        let emptyObj: [String: Any] = [:]
-        _ = try? await callAPI(credentials: credentials, method: "POST", path: "/tbo/\(encodedDot)/runtime/pause", jsonBody: emptyObj)
-        try? await Task.sleep(nanoseconds: 600_000_000)
-        _ = try? await callAPI(credentials: credentials, method: "POST", path: "/tbo/\(encodedDot)/runtime/resume", jsonBody: emptyObj)
+    /// Interrupts only the currently active turn without pausing or restarting the Dot Orbit runtime.
+    /// Never calls `/tbo/{id}/runtime/pause` or `/runtime/resume`, preserving official ChatGPT App state.
+    public func interruptActiveTurn(forKey key: String) async {
+        guard let active = activeNativeTurns.removeValue(forKey: key) else {
+            return
+        }
+        if let turnId = active.turnId, !turnId.isEmpty {
+            let params = DotDirectProtocol.buildTurnInterruptParams(
+                threadId: active.threadId,
+                turnId: turnId
+            )
+            try? await sendRPC(ws: active.ws, id: 999, method: "turn/interrupt", params: params)
+            try? await Task.sleep(nanoseconds: 120_000_000)
+        }
+        active.ws.cancel(with: .normalClosure, reason: nil)
     }
 
     // MARK: - Room Attachments Upload
@@ -287,13 +392,14 @@ public actor DotDirectClient {
         onReply: @escaping @Sendable ([DotDirectRoomMessage]) async -> Void,
         onActivity: @escaping @Sendable (String?) async -> Void
     ) async throws -> [DotDirectRoomMessage] {
-        let before = (try? await listRoomMessages(credentials: credentials, roomId: roomId, limit: 32)) ?? []
+        let activeCreds = try await ensureFreshCredentials(credentials)
+        let before = (try? await listRoomMessages(credentials: activeCreds, roomId: roomId, limit: 32)) ?? []
         var beforeIds = Set(before.map(\.id))
 
         var uploaded: [[String: Any]] = []
         for att in attachments {
             try Task.checkCancellation()
-            let item = try await uploadRoomAttachment(credentials: credentials, roomId: roomId, attachment: att)
+            let item = try await uploadRoomAttachment(credentials: activeCreds, roomId: roomId, attachment: att)
             uploaded.append(item)
         }
 
@@ -309,7 +415,7 @@ public actor DotDirectClient {
         ]
         let encodedRoom = encodePathSegment(roomId)
         let rawSent = try await callAPI(
-            credentials: credentials,
+            credentials: activeCreds,
             method: "POST",
             path: "/messaging/rooms/\(encodedRoom)/messages",
             jsonBody: body
@@ -326,7 +432,7 @@ public actor DotDirectClient {
         // Kick off room live SSE stream in parallel to nudge backend push and capture live events.
         let sseSession = self.session
         let sseURL = URL(string: "\(DotDirectProtocol.apiBase)/messaging/rooms/\(encodedRoom)/live")!
-        var sseReq = makeAPIRequest(url: sseURL, method: "POST", credentials: credentials)
+        var sseReq = makeAPIRequest(url: sseURL, method: "POST", credentials: activeCreds)
         sseReq.setValue("text/event-stream", forHTTPHeaderField: "Accept")
 
         let sseBox = DotSSEEventBox()
@@ -391,7 +497,7 @@ public actor DotDirectClient {
 
             // Poll room history to guarantee no missed replies.
             if let listed = try? await listRoomMessages(
-                credentials: credentials,
+                credentials: activeCreds,
                 roomId: roomId,
                 limit: 32,
                 after: sentMsg.id.isEmpty ? nil : sentMsg.id
@@ -459,16 +565,14 @@ public actor DotDirectClient {
         credentials: DotDirectCredentials,
         part: SyncedMediaPart
     ) async -> SyncedMediaPart? {
+        let activeCreds = (try? await ensureFreshCredentials(credentials)) ?? credentials
         var targetURLString = part.path
-        if targetURLString.hasPrefix("dotfile://") {
-            let fileId = String(targetURLString.dropFirst("dotfile://".count))
-            guard !fileId.isEmpty else { return nil }
-            let encoded = encodePathSegment(fileId)
-            if let raw = try? await callAPI(credentials: credentials, method: "GET", path: "/files/download/\(encoded)"),
-               let obj = raw as? [String: Any],
-               let dl = obj["download_url"] as? String, !dl.isEmpty {
-                targetURLString = dl
-            } else {
+        if let fileId = DotDirectProtocol.extractFileId(from: targetURLString) {
+            if let resolved = await resolveAssetPointerDownloadURL(credentials: activeCreds, fileId: fileId) {
+                targetURLString = resolved
+            } else if targetURLString.hasPrefix("dotfile://")
+                        || targetURLString.hasPrefix("file-service://")
+                        || targetURLString.hasPrefix("sediment://") {
                 return nil
             }
         }
@@ -480,12 +584,19 @@ public actor DotDirectClient {
 
         var req = URLRequest(url: url)
         req.httpMethod = "GET"
-        req.setValue(DotDirectAuth.safariUserAgent, forHTTPHeaderField: "User-Agent")
-        if url.host?.lowercased() == "chatgpt.com" {
-            req.setValue("Bearer \(credentials.accessToken)", forHTTPHeaderField: "Authorization")
-            if let accId = credentials.chatgptAccountId, !accId.isEmpty {
-                req.setValue(accId, forHTTPHeaderField: "chatgpt-account-id")
+        let host = (url.host ?? "").lowercased()
+        let isOpenAIHost = host == "chatgpt.com"
+            || host.hasSuffix(".chatgpt.com")
+            || host == "openai.com"
+            || host.hasSuffix(".openai.com")
+        if isOpenAIHost {
+            for (k, v) in DotDirectProtocol.buildBackendAPIHeaders(credentials: activeCreds) {
+                if k.lowercased() == "accept" { continue }
+                req.setValue(v, forHTTPHeaderField: k)
             }
+            req.setValue("image/*,*/*;q=0.8", forHTTPHeaderField: "Accept")
+        } else {
+            req.setValue(DotDirectAuth.desktopUserAgent, forHTTPHeaderField: "User-Agent")
         }
 
         do {
@@ -508,6 +619,25 @@ public actor DotDirectClient {
         } catch {
             return nil
         }
+    }
+
+    private func resolveAssetPointerDownloadURL(
+        credentials: DotDirectCredentials,
+        fileId: String
+    ) async -> String? {
+        let encoded = encodePathSegment(fileId)
+        let candidatePaths: [(String, [String: String]?)] = [
+            ("/files/download/\(encoded)", ["inline": "false"]),
+            ("/files/download/\(encoded)", nil),
+            ("/files/\(encoded)/download", nil)
+        ]
+        for (path, query) in candidatePaths {
+            if let raw = try? await callAPI(credentials: credentials, method: "GET", path: path, query: query),
+               let dl = DotDirectProtocol.extractDownloadURL(from: raw) {
+                return dl
+            }
+        }
+        return nil
     }
 
     // MARK: - Codex App-Server WebSocket (`model/list`, `turn/start`, `thread/read`)
@@ -561,10 +691,16 @@ public actor DotDirectClient {
         threadId requestedThreadId: String?,
         model: String,
         effort: String = "medium",
+        turnKey: String? = nil,
         onUpdate: @escaping @Sendable (DotNativeTurnUpdate) async -> Void
     ) async throws -> DotNativeTurnUpdate {
-        let ws = openAppServerWebSocket(credentials: credentials)
-        defer { ws.cancel(with: .normalClosure, reason: nil) }
+        let activeCreds = try await ensureFreshCredentials(credentials)
+        let ws = openAppServerWebSocket(credentials: activeCreds)
+        let trackingKey = turnKey ?? UUID().uuidString
+        defer {
+            activeNativeTurns.removeValue(forKey: trackingKey)
+            ws.cancel(with: .normalClosure, reason: nil)
+        }
 
         var nextId = 1
         let initId = nextId
@@ -579,12 +715,8 @@ public actor DotDirectClient {
         if let requested = requestedThreadId?.trimmingCharacters(in: .whitespacesAndNewlines), !requested.isEmpty {
             let resumeId = nextId
             nextId += 1
-            try await sendRPC(ws: ws, id: resumeId, method: "thread/resume", params: [
-                "threadId": requested,
-                "model": model,
-                "serviceTier": "fast",
-                "approvalPolicy": "never"
-            ])
+            let resumeParams = DotDirectProtocol.buildThreadResumeParams(threadId: requested, model: model)
+            try await sendRPC(ws: ws, id: resumeId, method: "thread/resume", params: resumeParams)
             if let res = try? await waitForRPCResponse(ws: ws, expectedId: resumeId),
                let dict = res as? [String: Any],
                let thread = dict["thread"] as? [String: Any],
@@ -597,11 +729,8 @@ public actor DotDirectClient {
         if activeThreadId.isEmpty {
             let startId = nextId
             nextId += 1
-            try await sendRPC(ws: ws, id: startId, method: "thread/start", params: [
-                "model": model,
-                "serviceTier": "fast",
-                "approvalPolicy": "never"
-            ])
+            let startParams = DotDirectProtocol.buildThreadStartParams(model: model)
+            try await sendRPC(ws: ws, id: startId, method: "thread/start", params: startParams)
             let res = try await waitForRPCResponse(ws: ws, expectedId: startId)
             if let dict = res as? [String: Any],
                let thread = dict["thread"] as? [String: Any],
@@ -611,6 +740,8 @@ public actor DotDirectClient {
                 activeThreadId = UUID().uuidString.lowercased()
             }
         }
+
+        activeNativeTurns[trackingKey] = ActiveNativeTurn(ws: ws, threadId: activeThreadId, turnId: nil)
 
         let turnStartId = nextId
         nextId += 1
@@ -625,14 +756,29 @@ public actor DotDirectClient {
         let accumulator = DotNativeStreamAccumulator(threadId: activeThreadId)
         let startedAt = Date()
 
+        func sendUncancelledInterruptIfPossible() async {
+            guard let remoteTurn = accumulator.remoteTurnId, !remoteTurn.isEmpty else { return }
+            let params = DotDirectProtocol.buildTurnInterruptParams(threadId: activeThreadId, turnId: remoteTurn)
+            let payload: [String: Any] = [
+                "jsonrpc": "2.0",
+                "id": 999,
+                "method": "turn/interrupt",
+                "params": params
+            ]
+            guard let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
+                  let jsonText = String(data: data, encoding: .utf8) else {
+                return
+            }
+            let sendTask = Task.detached {
+                try? await ws.send(.string(jsonText))
+                try? await Task.sleep(nanoseconds: 120_000_000)
+            }
+            _ = await sendTask.value
+        }
+
         while Date().timeIntervalSince(startedAt) < 180 {
             if Task.isCancelled {
-                if let remoteTurn = accumulator.remoteTurnId {
-                    try? await sendRPC(ws: ws, id: 999, method: "turn/interrupt", params: [
-                        "threadId": activeThreadId,
-                        "turnId": remoteTurn
-                    ])
-                }
+                await sendUncancelledInterruptIfPossible()
                 throw DotDirectError.cancelled
             }
 
@@ -640,14 +786,12 @@ public actor DotDirectClient {
             do {
                 frame = try await receiveJSONFrame(ws: ws)
             } catch is CancellationError {
-                if let remoteTurn = accumulator.remoteTurnId {
-                    try? await sendRPC(ws: ws, id: 999, method: "turn/interrupt", params: [
-                        "threadId": activeThreadId,
-                        "turnId": remoteTurn
-                    ])
-                }
+                await sendUncancelledInterruptIfPossible()
                 throw DotDirectError.cancelled
             } catch let err as DotDirectError {
+                if case .cancelled = err {
+                    await sendUncancelledInterruptIfPossible()
+                }
                 throw err
             } catch {
                 if !accumulator.text.isEmpty {
@@ -661,12 +805,21 @@ public actor DotDirectClient {
                     let msg = (errObj["message"] as? String) ?? "Dot turn/start failed"
                     throw DotDirectError.httpError(400, msg)
                 }
+                if let resObj = frame["result"] as? [String: Any],
+                   let turnObj = resObj["turn"] as? [String: Any],
+                   let tid = turnObj["id"] as? String, !tid.isEmpty {
+                    activeNativeTurns[trackingKey]?.turnId = tid
+                }
                 continue
             }
 
             guard let method = frame["method"] as? String else { continue }
             let params = frame["params"] as? [String: Any] ?? [:]
-            switch accumulator.push(method: method, params: params) {
+            let outcome = accumulator.push(method: method, params: params)
+            if let remoteTurn = accumulator.remoteTurnId, !remoteTurn.isEmpty {
+                activeNativeTurns[trackingKey]?.turnId = remoteTurn
+            }
+            switch outcome {
             case .ignored:
                 continue
             case .failed(let msg):
@@ -687,7 +840,8 @@ public actor DotDirectClient {
         method: String,
         params: [String: Any]
     ) async throws -> Any? {
-        let ws = openAppServerWebSocket(credentials: credentials)
+        let activeCreds = try await ensureFreshCredentials(credentials)
+        let ws = openAppServerWebSocket(credentials: activeCreds)
         defer { ws.cancel(with: .normalClosure, reason: nil) }
 
         let clientInfo: [String: Any] = ["name": "chatgpt-web", "title": "ChatGPT Dot", "version": "1.0.0"]
@@ -783,14 +937,16 @@ public actor DotDirectClient {
         method: String,
         path: String,
         query: [String: String]? = nil,
-        jsonBody: [String: Any]? = nil
+        jsonBody: [String: Any]? = nil,
+        allowRefreshRetry: Bool = true
     ) async throws -> Any {
+        let activeCreds = try await ensureFreshCredentials(credentials)
         let relPath = path.hasPrefix("/") ? path : "/\(path)"
         var comps = URLComponents(string: "\(DotDirectProtocol.apiBase)\(relPath)")!
         if let query, !query.isEmpty {
             comps.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
         }
-        var req = makeAPIRequest(url: comps.url!, method: method, credentials: credentials)
+        var req = makeAPIRequest(url: comps.url!, method: method, credentials: activeCreds)
         if let jsonBody {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try? JSONSerialization.data(withJSONObject: jsonBody, options: [])
@@ -800,6 +956,17 @@ public actor DotDirectClient {
             throw DotDirectError.network("Invalid HTTP response from ChatGPT Dot API")
         }
         if http.statusCode == 401 {
+            if allowRefreshRetry && activeCreds.canRefreshOAuth {
+                let refreshed = try await ensureFreshCredentials(activeCreds, forceRefresh: true)
+                return try await callAPI(
+                    credentials: refreshed,
+                    method: method,
+                    path: path,
+                    query: query,
+                    jsonBody: jsonBody,
+                    allowRefreshRetry: false
+                )
+            }
             throw DotDirectError.unauthorized(
                 String(localized: "Dot.Direct.SessionExpired", defaultValue: "Your ChatGPT Dot sign-in expired. Please sign in again.")
             )
@@ -827,19 +994,8 @@ public actor DotDirectClient {
     private func makeAPIRequest(url: URL, method: String, credentials: DotDirectCredentials) -> URLRequest {
         var req = URLRequest(url: url)
         req.httpMethod = method
-        req.setValue("Bearer \(credentials.accessToken)", forHTTPHeaderField: "Authorization")
-        req.setValue("application/json", forHTTPHeaderField: "Accept")
-        req.setValue(DotDirectAuth.origin, forHTTPHeaderField: "Origin")
-        req.setValue("\(DotDirectAuth.origin)/dots", forHTTPHeaderField: "Referer")
-        req.setValue(DotDirectAuth.safariUserAgent, forHTTPHeaderField: "User-Agent")
-        req.setValue(credentials.deviceId, forHTTPHeaderField: "OAI-Device-Id")
-        req.setValue("en-US", forHTTPHeaderField: "OAI-Language")
-        if let accId = credentials.chatgptAccountId, !accId.isEmpty {
-            req.setValue(accId, forHTTPHeaderField: "chatgpt-account-id")
-        }
-        let cookieHeader = credentials.cookieHeaderValue(forHost: "chatgpt.com")
-        if !cookieHeader.isEmpty {
-            req.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
+        for (header, value) in DotDirectProtocol.buildBackendAPIHeaders(credentials: credentials) {
+            req.setValue(value, forHTTPHeaderField: header)
         }
         return req
     }

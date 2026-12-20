@@ -289,7 +289,7 @@ public enum LocalRoomOrchestrator {
             return LocalRoomMemberReply(text: text, media: media, updatedSessionId: nextSid)
 
         case .dot:
-            guard let creds = context.dotCredentials, creds.hasAccessToken, !creds.isAccessTokenExpired() else {
+            guard let creds = context.dotCredentials, creds.isUsableOrRefreshable() else {
                 throw LocalRoomError.notSignedIn(member.name)
             }
             if !context.dotModelId.isEmpty {
@@ -319,7 +319,7 @@ public enum LocalRoomOrchestrator {
                 profile = existing
             } else {
                 let list = try await DotDirectClient.shared.listProfiles(credentials: creds)
-                guard let primary = list.first(where: \.isPrimary) ?? list.first else {
+                guard let primary = DotDirectProtocol.selectDotProfile(from: list) else {
                     throw LocalRoomError.notSignedIn(member.name)
                 }
                 profile = primary
