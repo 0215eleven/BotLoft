@@ -413,7 +413,22 @@ public final class RoundtableStore {
     // MARK: Execution
 
     private func run(tableId: String, entryId: String, bot: SyncedBot, prompt: String, store: BotLoftStore) async {
-        let context = store.makeLocalRoomDirectContext()
+        let base = store.makeLocalRoomDirectContext()
+        // Dot "Room" mode needs an extra Dot profile, which many accounts can't create
+        // ("Additional dots are not enabled"). Roundtables always use a native Dot thread instead.
+        let context = LocalRoomDirectContext(
+            geminiCredentials: base.geminiCredentials,
+            geminiModel: base.geminiModel,
+            geminiOAuthCredentials: base.geminiOAuthCredentials,
+            geminiOAuthModelId: base.geminiOAuthModelId,
+            dotCredentials: base.dotCredentials,
+            dotModelId: base.dotModelId.isEmpty ? DotDirectProtocol.defaultNativeModel : base.dotModelId,
+            dotProfile: nil,
+            excludedDotRoomIds: base.excludedDotRoomIds,
+            excludedDotThreadIds: base.excludedDotThreadIds,
+            museCredentials: base.museCredentials,
+            harkCredentials: base.harkCredentials
+        )
         var sessionId = tables.first(where: { $0.id == tableId })?.sessions[bot.id]
 
         // Hark: give every roundtable its own Hark project so it never writes into the main chat.
@@ -434,8 +449,16 @@ public final class RoundtableStore {
         updateEntry(tableId: tableId, entryId: entryId) { $0.state = .streaming }
         let existing = sessionId
         do {
-            let reply = try await Self.withTimeout(Self.replyTimeout) {
-                try await LocalRoomOrchestrator.invokeDirectMember(
+            let isHark = bot.platformId == .hark
+            let reply = try await Self.withTimeout(Self.replyTimeout) { () async throws -> LocalRoomMemberReply in
+                if isHark, let creds = context.harkCredentials, let cid = existing, !cid.isEmpty {
+                    return try await Self.invokeHark(
+                        credentials: creds, conversationId: cid, prompt: prompt, name: member.name
+                    ) { [weak self] partial in
+                        await self?.applyPartial(tableId: tableId, entryId: entryId, text: partial)
+                    }
+                }
+                return try await LocalRoomOrchestrator.invokeDirectMember(
                     member: member,
                     prompt: prompt,
                     existingSessionId: existing,
@@ -459,6 +482,58 @@ public final class RoundtableStore {
             }
         }
         persist()
+    }
+
+    /// Hark in its own roundtable project. If the live watch ends without text (common on a
+    /// brand-new project), keep polling the project's history for the new assistant message.
+    private nonisolated static func invokeHark(
+        credentials: HarkDirectCredentials,
+        conversationId: String,
+        prompt: String,
+        name: String,
+        onPartial: @escaping @Sendable (String) async -> Void
+    ) async throws -> LocalRoomMemberReply {
+        let client = HarkDirectClient.shared
+        let before = (try? await client.fetchHistory(credentials: credentials, conversationId: conversationId)) ?? []
+        let beforeIds = Set(before.map(\.id))
+        let ack = try await client.sendMessage(credentials: credentials, conversationId: conversationId, text: prompt)
+        let result = try await client.watchReply(
+            credentials: credentials,
+            conversationId: conversationId,
+            sendAck: ack,
+            afterMessageIds: beforeIds
+        ) { partialMsg, _ in
+            if !partialMsg.content.isEmpty {
+                await onPartial(partialMsg.content)
+            }
+        }
+        var text = (result.reply?.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty {
+            for _ in 0..<40 {
+                if Task.isCancelled { break }
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                let history = (try? await client.fetchHistory(credentials: credentials, conversationId: conversationId)) ?? []
+                if let found = history.last(where: { msg in
+                    !beforeIds.contains(msg.id)
+                        && msg.id != ack.idempotencyKey
+                        && msg.id != ack.userMessageId
+                        && msg.role != "user"
+                        && msg.isStreaming != true
+                        && !msg.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                }) {
+                    text = found.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                    await onPartial(text)
+                    break
+                }
+            }
+        }
+        guard !text.isEmpty else {
+            if let err = result.errorMessage, !err.isEmpty {
+                throw NSError(domain: "Roundtable", code: 1, userInfo: [NSLocalizedDescriptionKey: "\(name): \(err)"])
+            }
+            throw LocalRoomError.emptyReply(name)
+        }
+        return LocalRoomMemberReply(text: text, media: [], updatedSessionId: conversationId)
     }
 
     private func applyPartial(tableId: String, entryId: String, text: String) {
