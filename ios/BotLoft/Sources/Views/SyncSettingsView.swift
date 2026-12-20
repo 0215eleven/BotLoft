@@ -45,7 +45,6 @@ struct SyncSettingsView: View {
                 museDirectCard
                 harkDirectCard
                 roomsExperimentCard
-                desktopBridgeDisclosureCard
                 footerActions
             }
             .padding(.horizontal, 18)

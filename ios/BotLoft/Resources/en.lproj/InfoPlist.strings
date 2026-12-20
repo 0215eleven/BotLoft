@@ -1,2 +1,1 @@
-"NSCameraUsageDescription" = "Scan a QR code from BotLoft on your computer to pair this device.";
-"NSLocalNetworkUsageDescription" = "BotLoft uses your local network to connect to your paired computer.";
+"NSCameraUsageDescription" = "Take photos to send to your agents in web sessions.";

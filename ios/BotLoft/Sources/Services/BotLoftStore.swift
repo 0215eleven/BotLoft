@@ -172,7 +172,9 @@ public final class BotLoftStore {
 
     public init() {
         self.roundtables = RoundtableStore()
-        self.pairedDesktop = KeychainStore.loadPairedDesktop()
+        // Desktop pairing is retired: the app works on its own and never reconnects to a computer.
+        KeychainStore.clearPairedDesktop()
+        self.pairedDesktop = nil
         self.harkDirectCredentials = KeychainStore.loadHarkDirectCredentials()
         self.preferDirectHark = UserDefaults.standard.bool(forKey: HarkDirectAuth.preferDirectDefaultsKey)
         self.geminiWebDirectCredentials = KeychainStore.loadGeminiWebDirectCredentials()
@@ -201,10 +203,6 @@ public final class BotLoftStore {
                     KeychainStore.saveDotDirectCredentials(refreshed)
                 }
             }
-        }
-        if let desktop = pairedDesktop {
-            connectionState = .offline(hostName: desktop.hostName)
-            Task { await reconnectDesktop() }
         }
     }
 
