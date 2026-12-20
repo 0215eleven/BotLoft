@@ -402,6 +402,20 @@ struct RoomChatView: View {
                         showInspector = false
                         store.deleteLocalRoom(roomId: room.id)
                         onBack()
+                    } : nil,
+                    addableBots: store.addableRoomBots(roomId: room.id),
+                    onAddMember: room.isLocalRoom ? { bot in
+                        store.addLocalRoomMember(roomId: room.id, botId: bot.id)
+                    } : nil,
+                    onRemoveMember: room.isLocalRoom ? { member in
+                        store.removeLocalRoomMember(roomId: room.id, botId: member.botId)
+                    } : nil,
+                    onRetryMember: room.isLocalRoom ? { member in
+                        showInspector = false
+                        store.retryRoomMember(roomId: room.id, botId: member.botId)
+                    } : nil,
+                    onStopMember: room.isLocalRoom ? { member in
+                        store.stopRoomMember(roomId: room.id, botId: member.botId)
                     } : nil
                 )
             }
@@ -879,6 +893,11 @@ private struct RoomInspectorSheet: View {
     let onMention: (SyncedRoomMember) -> Void
     var onClearMessages: (() -> Void)? = nil
     var onDeleteRoom: (() -> Void)? = nil
+    var addableBots: [SyncedBot] = []
+    var onAddMember: ((SyncedBot) -> Void)? = nil
+    var onRemoveMember: ((SyncedRoomMember) -> Void)? = nil
+    var onRetryMember: ((SyncedRoomMember) -> Void)? = nil
+    var onStopMember: ((SyncedRoomMember) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -904,10 +923,52 @@ private struct RoomInspectorSheet: View {
                                     .lineLimit(1)
                             }
                             Spacer()
-                            Button(String(localized: "Mention")) {
-                                onMention(member)
+                            if member.state == "working", let onStopMember {
+                                Button(String(localized: "Room.Member.Stop", defaultValue: "Stop")) {
+                                    onStopMember(member)
+                                }
+                                .font(ArkFont.semibold(12))
+                                .foregroundStyle(ArkTheme.rose)
+                                .buttonStyle(.borderless)
+                            } else if member.state == "failed", !room.running, let onRetryMember {
+                                Button(String(localized: "Room.Member.Retry", defaultValue: "Retry")) {
+                                    onRetryMember(member)
+                                }
+                                .font(ArkFont.semibold(12))
+                                .buttonStyle(.borderless)
+                            } else {
+                                Button(String(localized: "Mention")) {
+                                    onMention(member)
+                                }
+                                .font(ArkFont.semibold(12))
+                                .buttonStyle(.borderless)
                             }
-                            .font(ArkFont.semibold(12))
+                        }
+                        .swipeActions(edge: .trailing) {
+                            if let onRemoveMember, !room.running, room.members.count > CreateRoomRequest.minMembers {
+                                Button(role: .destructive) {
+                                    onRemoveMember(member)
+                                } label: {
+                                    Label(
+                                        String(localized: "Room.Member.Remove", defaultValue: "Remove"),
+                                        systemImage: "person.badge.minus"
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if let onAddMember, !addableBots.isEmpty {
+                        Menu {
+                            ForEach(addableBots) { bot in
+                                Button(BotDisplayName.dedupe(bot.name)) {
+                                    onAddMember(bot)
+                                }
+                            }
+                        } label: {
+                            Label(
+                                String(localized: "Room.Member.Add", defaultValue: "Add Member"),
+                                systemImage: "person.badge.plus"
+                            )
                         }
                     }
                 }

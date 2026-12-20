@@ -459,6 +459,10 @@
 "Room.Local.HeaderMode" = "%@ · %lld 位成员";
 "Roundtable.Error.Stopped" = "已停止";
 "Roundtable.Stop" = "停止";
+"Room.Member.Stop" = "停止";
+"Room.Member.Retry" = "重试";
+"Room.Member.Remove" = "移出";
+"Room.Member.Add" = "添加成员";
 "Room.Local.ClearMessages" = "清空聊天记录";
 "Room.Local.UnsupportedPlatform" = "%@ 暂不支持手机端原生直连群聊。";
 "Room.Local.NotSignedIn" = "请先在设置中登录 %@ 才能在群聊中调用。";
