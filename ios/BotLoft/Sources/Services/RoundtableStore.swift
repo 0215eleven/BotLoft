@@ -201,11 +201,36 @@ public enum RoundtablePrompts {
 
 // MARK: - Roundtable Store
 
+/// Applies roundtable disk writes in revision order so a slow older write never replaces newer data.
+private actor RoundtableDiskWriter {
+    private var lastAppliedRevision: UInt64 = 0
+
+    func write(_ tables: [Roundtable], to url: URL, revision: UInt64) {
+        guard revision > lastAppliedRevision else { return }
+        lastAppliedRevision = revision
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        if let data = try? JSONEncoder().encode(tables) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    func remove(at url: URL, revision: UInt64) {
+        guard revision > lastAppliedRevision else { return }
+        lastAppliedRevision = revision
+        try? FileManager.default.removeItem(at: url)
+    }
+}
+
 @Observable
 @MainActor
 public final class RoundtableStore {
     public private(set) var tables: [Roundtable] = []
     public var currentId: String?
+
+    private let diskWriter = RoundtableDiskWriter()
+    @ObservationIgnored private var persistRevision: UInt64 = 0
 
     private nonisolated static let maxTables = 20
     private nonisolated static let replyTimeout: Double = 300
@@ -452,7 +477,7 @@ public final class RoundtableStore {
             let isHark = bot.platformId == .hark
             let reply = try await Self.withTimeout(Self.replyTimeout) { () async throws -> LocalRoomMemberReply in
                 if isHark, let creds = context.harkCredentials, let cid = existing, !cid.isEmpty {
-                    return try await Self.invokeHark(
+                    return try await LocalRoomOrchestrator.invokeHarkMember(
                         credentials: creds, conversationId: cid, prompt: prompt, name: member.name
                     ) { [weak self] partial in
                         await self?.applyPartial(tableId: tableId, entryId: entryId, text: partial)
@@ -482,58 +507,6 @@ public final class RoundtableStore {
             }
         }
         persist()
-    }
-
-    /// Hark in its own roundtable project. If the live watch ends without text (common on a
-    /// brand-new project), keep polling the project's history for the new assistant message.
-    private nonisolated static func invokeHark(
-        credentials: HarkDirectCredentials,
-        conversationId: String,
-        prompt: String,
-        name: String,
-        onPartial: @escaping @Sendable (String) async -> Void
-    ) async throws -> LocalRoomMemberReply {
-        let client = HarkDirectClient.shared
-        let before = (try? await client.fetchHistory(credentials: credentials, conversationId: conversationId)) ?? []
-        let beforeIds = Set(before.map(\.id))
-        let ack = try await client.sendMessage(credentials: credentials, conversationId: conversationId, text: prompt)
-        let result = try await client.watchReply(
-            credentials: credentials,
-            conversationId: conversationId,
-            sendAck: ack,
-            afterMessageIds: beforeIds
-        ) { partialMsg, _ in
-            if !partialMsg.content.isEmpty {
-                await onPartial(partialMsg.content)
-            }
-        }
-        var text = (result.reply?.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.isEmpty {
-            for _ in 0..<40 {
-                if Task.isCancelled { break }
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
-                let history = (try? await client.fetchHistory(credentials: credentials, conversationId: conversationId)) ?? []
-                if let found = history.last(where: { msg in
-                    !beforeIds.contains(msg.id)
-                        && msg.id != ack.idempotencyKey
-                        && msg.id != ack.userMessageId
-                        && msg.role != "user"
-                        && msg.isStreaming != true
-                        && !msg.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                }) {
-                    text = found.content.trimmingCharacters(in: .whitespacesAndNewlines)
-                    await onPartial(text)
-                    break
-                }
-            }
-        }
-        guard !text.isEmpty else {
-            if let err = result.errorMessage, !err.isEmpty {
-                throw NSError(domain: "Roundtable", code: 1, userInfo: [NSLocalizedDescriptionKey: "\(name): \(err)"])
-            }
-            throw LocalRoomError.emptyReply(name)
-        }
-        return LocalRoomMemberReply(text: text, media: [], updatedSessionId: conversationId)
     }
 
     private func applyPartial(tableId: String, entryId: String, text: String) {
@@ -616,14 +589,25 @@ public final class RoundtableStore {
 
     private func persist() {
         guard let url = Self.fileURL else { return }
+        persistRevision &+= 1
+        let revision = persistRevision
         let snapshot = tables
+        let writer = diskWriter
         Task.detached(priority: .utility) {
-            try? FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(), withIntermediateDirectories: true
-            )
-            if let data = try? JSONEncoder().encode(snapshot) {
-                try? data.write(to: url, options: .atomic)
-            }
+            await writer.write(snapshot, to: url, revision: revision)
+        }
+    }
+
+    /// Drops every roundtable and its on-disk file (used by "Clear All Data").
+    public func wipeAll() {
+        tables = []
+        currentId = nil
+        guard let url = Self.fileURL else { return }
+        persistRevision &+= 1
+        let revision = persistRevision
+        let writer = diskWriter
+        Task.detached(priority: .utility) {
+            await writer.remove(at: url, revision: revision)
         }
     }
 }

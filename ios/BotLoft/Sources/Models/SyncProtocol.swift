@@ -580,6 +580,10 @@ public struct WorkspaceSnapshot: Codable, Equatable, Sendable {
     public var approvals: [String: [SyncedApproval]]
     public var rooms: [SyncedRoom]?
 
+    enum CodingKeys: String, CodingKey {
+        case version, updatedAtMs, hostName, selectedBotId, groups, bots, accounts, messages, approvals, rooms
+    }
+
     public static let empty = WorkspaceSnapshot(
         version: 1,
         updatedAtMs: 0,
@@ -626,6 +630,77 @@ public struct WorkspaceSnapshot: Codable, Equatable, Sendable {
             return copy
         }
         return result
+    }
+}
+
+extension WorkspaceSnapshot {
+    /// Tolerant decoding: an entry this build cannot read (unknown platform, changed field)
+    /// is skipped on its own instead of discarding the whole workspace cache.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        version = (try? container.decode(Int.self, forKey: .version)) ?? 1
+        updatedAtMs = (try? container.decode(Double.self, forKey: .updatedAtMs)) ?? 0
+        hostName = (try? container.decode(String.self, forKey: .hostName)) ?? ""
+        selectedBotId = try? container.decodeIfPresent(String.self, forKey: .selectedBotId)
+        groups = (try? container.decode(LossyArray<SyncedGroup>.self, forKey: .groups))?.elements ?? []
+        bots = (try? container.decode(LossyArray<SyncedBot>.self, forKey: .bots))?.elements ?? []
+        accounts = (try? container.decode(LossyDictionary<SyncedAccount>.self, forKey: .accounts))?.values ?? [:]
+        messages = (try? container.decode(LossyDictionary<LossyArray<SyncedMessage>>.self, forKey: .messages))?
+            .values.mapValues(\.elements) ?? [:]
+        approvals = (try? container.decode(LossyDictionary<LossyArray<SyncedApproval>>.self, forKey: .approvals))?
+            .values.mapValues(\.elements) ?? [:]
+        rooms = (try? container.decodeIfPresent(LossyArray<SyncedRoom>.self, forKey: .rooms))?.elements
+    }
+}
+
+struct LossyArray<Element: Decodable>: Decodable {
+    let elements: [Element]
+
+    init(from decoder: Decoder) throws {
+        var container = try decoder.unkeyedContainer()
+        var decoded: [Element] = []
+        while !container.isAtEnd {
+            let index = container.currentIndex
+            if let element = try? container.decode(Element.self) {
+                decoded.append(element)
+            } else {
+                _ = try? container.decode(SkippedElement.self)
+            }
+            if container.currentIndex == index { break }
+        }
+        elements = decoded
+    }
+
+    private struct SkippedElement: Decodable {
+        init(from decoder: Decoder) throws {}
+    }
+}
+
+struct LossyDictionary<Value: Decodable>: Decodable {
+    let values: [String: Value]
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: DynamicKey.self)
+        var decoded: [String: Value] = [:]
+        for key in container.allKeys {
+            if let value = try? container.decode(Value.self, forKey: key) {
+                decoded[key.stringValue] = value
+            }
+        }
+        values = decoded
+    }
+
+    private struct DynamicKey: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
+
+        init?(stringValue: String) {
+            self.stringValue = stringValue
+        }
+
+        init?(intValue: Int) {
+            return nil
+        }
     }
 }
 

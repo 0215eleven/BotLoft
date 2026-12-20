@@ -555,6 +555,36 @@ final class SyncProtocolTests: XCTestCase {
         XCTAssertFalse(RoundtablePrompts.isAgreement(""))
     }
 
+    func testSnapshotDecodingSkipsOnlyUnreadableEntries() throws {
+        let json = """
+        {
+          "version": 1,
+          "updatedAtMs": 5,
+          "hostName": "iPhone",
+          "selectedBotId": null,
+          "groups": [],
+          "bots": [
+            {"id": "bot_ok", "platformId": "hark", "name": "Hark", "groupId": "g", "activeAccountId": "a", "lastActivityAt": 1},
+            {"id": "bot_gone", "platformId": "retired-platform", "name": "Old", "groupId": "g", "activeAccountId": "b", "lastActivityAt": 1},
+            "not-a-bot"
+          ],
+          "accounts": {},
+          "messages": {
+            "bot_ok": [
+              {"id": "m1", "botId": "bot_ok", "accountId": "a", "role": "user", "text": "hi", "createdAt": 1},
+              {"id": "m2"}
+            ]
+          },
+          "approvals": {}
+        }
+        """
+        let decoded = try JSONDecoder().decode(WorkspaceSnapshot.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.bots.map(\.id), ["bot_ok"])
+        XCTAssertEqual(decoded.messages["bot_ok"]?.map(\.id), ["m1"])
+        XCTAssertEqual(decoded.hostName, "iPhone")
+        XCTAssertNil(decoded.rooms)
+    }
+
     func testRoundtableClipsLongQuotes() {
         let long = String(repeating: "字", count: RoundtablePrompts.quoteLimit + 50)
         let prompt = RoundtablePrompts.feedbackPrompt(question: "Q", summary: long, answers: [])

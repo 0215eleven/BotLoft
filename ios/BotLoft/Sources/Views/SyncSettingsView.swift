@@ -45,6 +45,7 @@ struct SyncSettingsView: View {
                 dotDirectCard
                 museDirectCard
                 harkDirectCard
+                roomsExperimentCard
                 desktopBridgeDisclosureCard
                 footerActions
             }
@@ -361,6 +362,26 @@ struct SyncSettingsView: View {
             .padding(16)
         }
         .liquidGlassCard(cornerRadius: 22)
+    }
+
+    private var roomsExperimentCard: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            sectionLabel(String(localized: "Settings.Rooms.Section", defaultValue: "Rooms"))
+            Toggle(isOn: $store.webRoomMembersEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(String(localized: "Settings.Rooms.WebMembers.Title", defaultValue: "Web Sessions in Rooms (Experimental)"))
+                        .font(ArkFont.medium(13))
+                        .foregroundStyle(.primary)
+                    Text(String(localized: "Settings.Rooms.WebMembers.Subtitle", defaultValue: "Off by default, so rooms use direct agents only. Turn on to also add web sessions, which are driven through the page and are less reliable."))
+                        .font(ArkFont.regular(11))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .tint(ArkTheme.accent)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .liquidGlassCard(cornerRadius: 20)
+        }
     }
 
     private var hiddenBotsCard: some View {
