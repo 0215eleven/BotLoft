@@ -476,6 +476,206 @@ final class DotDirectTests: XCTestCase {
         XCTAssertEqual(quota?.isRateLimited, true)
     }
 
+    // MARK: - Dot Room Member Role Classification, Generation Status & Rooms Isolation
+
+    func testParseRoomInfoCollectsDotMembersAndBaselineIds() {
+        let rawRoom: [String: Any] = [
+            "id": "room_1",
+            "members": [
+                ["account_user_id": "au_human", "display_name": "Me"] as [String: Any],
+                ["account_user_id": "au_dot_1", "aeon_id": "tbo_abc", "display_name": "Dot"] as [String: Any],
+                ["account_user_id": "au_dot_2", "aeon_id": "tbo_def"] as [String: Any]
+            ] as [Any],
+            "latest_messages": [
+                ["id": "msg_old_1"] as [String: Any],
+                ["id": "msg_old_2"] as [String: Any]
+            ] as [Any]
+        ]
+        let info = DotDirectProtocol.parseRoomInfo(from: rawRoom)
+        XCTAssertEqual(info.dotMemberUserIds, Set(["au_dot_1", "au_dot_2"]))
+        XCTAssertEqual(info.baselineMessageIds, Set(["msg_old_1", "msg_old_2"]))
+    }
+
+    func testRoomMessageAuthorClassificationWithReferenceSamples() {
+        let dotMemberIds = Set(["au_dot"])
+        let emptyDotIds = Set<String>()
+
+        // Sample 1: Dot reply with NO role, account_user_id + generation (even when dotMemberIds is empty or mismatched)
+        let dotReplyNoRole: [String: Any] = [
+            "id": "msg_dot_1",
+            "room_id": "room_1",
+            "account_user_id": "au_other_dot",
+            "generation": ["status": "completed"],
+            "content": ["text": "Dot 已完成检查"]
+        ]
+        XCTAssertFalse(DotDirectProtocol.isDotRoomUser(dotReplyNoRole, dotMemberUserIds: emptyDotIds))
+        XCTAssertFalse(DotDirectProtocol.isDotRoomUser(dotReplyNoRole, dotMemberUserIds: dotMemberIds))
+        let parsedDotNoRole = DotDirectProtocol.parseRoomMessage(dotReplyNoRole, fallbackRoomId: "room_1", dotMemberUserIds: emptyDotIds)
+        XCTAssertEqual(parsedDotNoRole.role, "bot")
+        XCTAssertEqual(parsedDotNoRole.text, "Dot 已完成检查")
+        XCTAssertTrue(parsedDotNoRole.isGenerationCompleted)
+        XCTAssertFalse(parsedDotNoRole.isGenerationInProgress)
+
+        // Sample 2: Dot reply with sender_aeon_id and no role/generation
+        let dotReplyAeonSender: [String: Any] = [
+            "id": "msg_dot_aeon",
+            "room_id": "room_1",
+            "sender_aeon_id": "aeon_profile_1",
+            "account_user_id": "au_unknown",
+            "content": ["text": "来自 sender_aeon_id 的回复"]
+        ]
+        XCTAssertFalse(DotDirectProtocol.isDotRoomUser(dotReplyAeonSender, dotMemberUserIds: emptyDotIds))
+        let parsedAeon = DotDirectProtocol.parseRoomMessage(dotReplyAeonSender, fallbackRoomId: "room_1", dotMemberUserIds: emptyDotIds)
+        XCTAssertEqual(parsedAeon.role, "bot")
+
+        // Sample 3: Human message with empty role, no generation, account_user_id outside Dot set
+        let userEmptyRole: [String: Any] = [
+            "id": "msg_user_1",
+            "room_id": "room_1",
+            "role": "",
+            "account_user_id": "au_human",
+            "content": ["text": "你好 Dot"]
+        ]
+        // When dotMemberIds is known -> user; when empty/uncertain -> NOT classified as user
+        XCTAssertTrue(DotDirectProtocol.isDotRoomUser(userEmptyRole, dotMemberUserIds: dotMemberIds))
+        XCTAssertFalse(DotDirectProtocol.isDotRoomUser(userEmptyRole, dotMemberUserIds: emptyDotIds))
+        let parsedUser = DotDirectProtocol.parseRoomMessage(userEmptyRole, fallbackRoomId: "room_1", dotMemberUserIds: dotMemberIds)
+        XCTAssertEqual(parsedUser.role, "user")
+
+        // Explicit role == "user" is always user when not a Dot author
+        let explicitUser: [String: Any] = [
+            "id": "msg_user_2",
+            "room_id": "room_1",
+            "role": "user",
+            "account_user_id": "au_human",
+            "content": ["text": "你是谁"]
+        ]
+        XCTAssertTrue(DotDirectProtocol.isDotRoomUser(explicitUser, dotMemberUserIds: emptyDotIds))
+    }
+
+    func testRoomHistoryReclassifiesRawMessagesDeletedAndDescendingGeneration() {
+        let dotUids = Set(["au_dot"])
+        let rawHistory: [String: Any] = [
+            "items": [
+                [
+                    "id": "msg_dot_2",
+                    "room_id": "room_1",
+                    "created_at": "2026-12-10T07:01:03Z",
+                    "account_user_id": "au_dot",
+                    "generation": ["status": "running"],
+                    "content": ["text": "第二条总结消息"]
+                ] as [String: Any],
+                [
+                    "id": "msg_dot_deleted",
+                    "room_id": "room_1",
+                    "deleted_at": "2026-12-10T07:01:02Z",
+                    "role": "assistant",
+                    "content": ["text": "已删除"]
+                ] as [String: Any],
+                [
+                    "id": "msg_dot_1",
+                    "room_id": "room_1",
+                    "created_at": "2026-12-10T07:01:02Z",
+                    "generation": ["status": "completed"],
+                    "raw_messages": [
+                        [
+                            "author": ["role": "assistant"],
+                            "channel": "analysis",
+                            "content": ["content_type": "text", "parts": ["内部思考"]]
+                        ] as [String: Any],
+                        [
+                            "author": ["role": "assistant"],
+                            "metadata": ["is_hidden": true],
+                            "content": ["content_type": "text", "parts": ["隐藏内容"]]
+                        ] as [String: Any],
+                        [
+                            "author": ["role": "assistant"],
+                            "content": ["content_type": "text", "parts": ["你好，我是 dot！"]]
+                        ] as [String: Any]
+                    ] as [Any]
+                ] as [String: Any],
+                [
+                    "id": "msg_user",
+                    "room_id": "room_1",
+                    "created_at": "2026-12-10T07:01:01Z",
+                    "role": "user",
+                    "account_user_id": "au_human",
+                    "request_id": "req_desc",
+                    "content": ["text": "请分段回复"]
+                ] as [String: Any]
+            ] as [Any]
+        ]
+
+        let history = DotDirectProtocol.parseRoomHistory(from: rawHistory, roomId: "room_1", dotMemberUserIds: dotUids)
+        XCTAssertEqual(history.messages.map(\.id), ["msg_user", "msg_dot_1", "msg_dot_2"])
+        XCTAssertEqual(history.messages[0].role, "user")
+        XCTAssertEqual(history.messages[1].role, "bot")
+        XCTAssertEqual(history.messages[1].text, "你好，我是 dot！")
+        XCTAssertTrue(history.messages[1].isGenerationCompleted)
+        XCTAssertEqual(history.messages[2].role, "bot")
+        XCTAssertTrue(history.messages[2].isGenerationInProgress)
+
+        // SyncedMessage mapping ensures Dot messages get left-side "bot" role and "dot_" prefix
+        let synced = DotDirectProtocol.toSyncedMessages(roomMessages: history.messages, botId: "b1", accountId: "a1")
+        XCTAssertEqual(synced.map(\.id), ["dot_u_msg_user", "dot_msg_dot_1", "dot_msg_dot_2"])
+        XCTAssertEqual(synced.map(\.role), ["user", "bot", "bot"])
+
+        // Baseline matching extracts new Dot replies even without sentId in page or with skewed timestamps
+        let matchedBySent = DotDirectProtocol.matchNewRoomReplies(
+            messages: history.messages,
+            beforeIds: Set(["msg_old"]),
+            sentId: "msg_user",
+            sentRequestId: "req_desc"
+        )
+        XCTAssertEqual(matchedBySent.map(\.id), ["msg_dot_1", "msg_dot_2"])
+
+        let matchedByBaseline = DotDirectProtocol.matchNewRoomReplies(
+            messages: [history.messages[1], history.messages[2]],
+            beforeIds: Set(["msg_old"]),
+            sentId: "msg_not_in_page",
+            sentRequestId: "req_desc"
+        )
+        XCTAssertEqual(matchedByBaseline.map(\.id), ["msg_dot_1", "msg_dot_2"])
+    }
+
+    func testSelectDedicatedRoomProfileNeverReusesSingleChatDotRoom() {
+        let singleChatPrimary = DotDirectProfile(
+            id: "dot_primary",
+            displayName: "Dot",
+            messagingRoomId: "room_single_chat",
+            status: "active",
+            isPrimary: true
+        )
+        let dedicatedCollabRoom = DotDirectProfile(
+            id: "dot_collab",
+            displayName: "BotLoft Room",
+            messagingRoomId: "room_collab_1",
+            status: "active",
+            isPrimary: false
+        )
+        let excluded = Set(["room_single_chat"])
+
+        // Never returns single-chat room even if existingRoomId matches it or is nil
+        XCTAssertNil(DotDirectProtocol.selectDedicatedRoomProfile(
+            from: [singleChatPrimary, dedicatedCollabRoom],
+            existingRoomId: nil,
+            excludedSingleChatRoomIds: excluded
+        ))
+        XCTAssertNil(DotDirectProtocol.selectDedicatedRoomProfile(
+            from: [singleChatPrimary, dedicatedCollabRoom],
+            existingRoomId: "room_single_chat",
+            excludedSingleChatRoomIds: excluded
+        ))
+        // Reuses dedicated collaboration room once bound
+        let reused = DotDirectProtocol.selectDedicatedRoomProfile(
+            from: [singleChatPrimary, dedicatedCollabRoom],
+            existingRoomId: "room_collab_1",
+            excludedSingleChatRoomIds: excluded
+        )
+        XCTAssertEqual(reused?.id, "dot_collab")
+        XCTAssertEqual(reused?.messagingRoomId, "room_collab_1")
+    }
+
     private func makeTestJWT(_ payload: [String: Any]) throws -> String {
         let headerB64 = Data("{\"alg\":\"RS256\"}".utf8).base64EncodedString()
         let payloadData = try JSONSerialization.data(withJSONObject: payload, options: [])

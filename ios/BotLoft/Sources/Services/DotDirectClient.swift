@@ -51,6 +51,7 @@ public actor DotDirectClient {
     private let session: URLSession
     private var modelsCache: (accountKey: String, models: [DotDirectModelOption], fetchedAt: Date)?
     private var mediaDataURLCache: [String: SyncedMediaPart] = [:]
+    private var roomDotMemberIdsByRoomId: [String: Set<String>] = [:]
     private var refreshedCredentialsHandler: (@Sendable (DotDirectCredentials) async -> Void)?
     private var activeNativeTurns: [String: ActiveNativeTurn] = [:]
     private let modelsTTL: TimeInterval = 10 * 60
@@ -74,6 +75,7 @@ public actor DotDirectClient {
     public func clearCaches() {
         modelsCache = nil
         mediaDataURLCache.removeAll()
+        roomDotMemberIdsByRoomId.removeAll()
         activeNativeTurns.removeAll()
     }
 
@@ -253,12 +255,43 @@ public actor DotDirectClient {
         return DotDirectProtocol.parseProfile(dict)
     }
 
+    /// Fetches room metadata (`GET /backend-api/messaging/rooms/{roomId}`) to collect Dot member
+    /// `account_user_id`s and pre-send `latest_messages` baseline IDs.
+    public func fetchRoomInfo(
+        credentials: DotDirectCredentials,
+        roomId: String
+    ) async throws -> DotRoomInfo {
+        let encodedRoom = encodePathSegment(roomId)
+        let raw = try await callAPI(
+            credentials: credentials,
+            method: "GET",
+            path: "/messaging/rooms/\(encodedRoom)"
+        )
+        let info = DotDirectProtocol.parseRoomInfo(from: raw)
+        if !info.dotMemberUserIds.isEmpty {
+            roomDotMemberIdsByRoomId[roomId] = info.dotMemberUserIds
+        }
+        return info
+    }
+
     public func listRoomMessages(
         credentials: DotDirectCredentials,
         roomId: String,
         limit: Int = 32,
-        after: String? = nil
+        after: String? = nil,
+        dotMemberUserIds: Set<String>? = nil
     ) async throws -> [DotDirectRoomMessage] {
+        let resolvedDotIds: Set<String>
+        if let provided = dotMemberUserIds {
+            resolvedDotIds = provided
+        } else if let cached = roomDotMemberIdsByRoomId[roomId], !cached.isEmpty {
+            resolvedDotIds = cached
+        } else if let info = try? await fetchRoomInfo(credentials: credentials, roomId: roomId) {
+            resolvedDotIds = info.dotMemberUserIds
+        } else {
+            resolvedDotIds = []
+        }
+
         let clamped = max(1, min(32, limit))
         var query: [String: String] = ["limit": String(clamped)]
         if let after, !after.isEmpty {
@@ -271,7 +304,11 @@ public actor DotDirectClient {
             path: "/messaging/rooms/\(encodedRoom)/messages",
             query: query
         )
-        return DotDirectProtocol.parseRoomHistory(from: raw, roomId: roomId).messages
+        return DotDirectProtocol.parseRoomHistory(
+            from: raw,
+            roomId: roomId,
+            dotMemberUserIds: resolvedDotIds
+        ).messages
     }
 
     /// Interrupts only the currently active turn without pausing or restarting the Dot Orbit runtime.
@@ -393,8 +430,17 @@ public actor DotDirectClient {
         onActivity: @escaping @Sendable (String?) async -> Void
     ) async throws -> [DotDirectRoomMessage] {
         let activeCreds = try await ensureFreshCredentials(credentials)
-        let before = (try? await listRoomMessages(credentials: activeCreds, roomId: roomId, limit: 32)) ?? []
-        var beforeIds = Set(before.map(\.id))
+        let roomInfo = (try? await fetchRoomInfo(credentials: activeCreds, roomId: roomId))
+            ?? DotRoomInfo(dotMemberUserIds: roomDotMemberIdsByRoomId[roomId] ?? [])
+        let dotMemberUserIds = roomInfo.dotMemberUserIds
+
+        let before = (try? await listRoomMessages(
+            credentials: activeCreds,
+            roomId: roomId,
+            limit: 32,
+            dotMemberUserIds: dotMemberUserIds
+        )) ?? []
+        var beforeIds = roomInfo.baselineMessageIds.union(before.map(\.id))
 
         var uploaded: [[String: Any]] = []
         for att in attachments {
@@ -404,6 +450,7 @@ public actor DotDirectClient {
         }
 
         let requestId = UUID().uuidString.lowercased()
+        let tzOffsetMin = -(TimeZone.current.secondsFromGMT() / 60)
         let contentObj: [String: Any] = [
             "text": text,
             "attachments": uploaded
@@ -411,7 +458,8 @@ public actor DotDirectClient {
         let body: [String: Any] = [
             "content": contentObj,
             "request_id": requestId,
-            "idempotency_token": requestId
+            "idempotency_token": requestId,
+            "timezone_offset_min": tzOffsetMin
         ]
         let encodedRoom = encodePathSegment(roomId)
         let rawSent = try await callAPI(
@@ -421,9 +469,23 @@ public actor DotDirectClient {
             jsonBody: body
         )
         let sentObj = rawSent as? [String: Any] ?? [:]
-        let sentMsg = DotDirectProtocol.parseRoomMessage(sentObj, fallbackRoomId: roomId)
-        if !sentMsg.id.isEmpty {
-            beforeIds.insert(sentMsg.id)
+        let sentMsg = DotDirectProtocol.parseRoomMessage(
+            sentObj,
+            fallbackRoomId: roomId,
+            dotMemberUserIds: dotMemberUserIds
+        )
+        let sentId: String = {
+            if !sentMsg.id.isEmpty { return sentMsg.id }
+            for nestedKey in ["message", "item", "data"] {
+                if let nested = sentObj[nestedKey] as? [String: Any],
+                   let nid = nested["id"] as? String, !nid.isEmpty {
+                    return nid
+                }
+            }
+            return ""
+        }()
+        if !sentId.isEmpty {
+            beforeIds.insert(sentId)
         }
         let sentCreatedAtMs = sentMsg.createdAtMs > 0 ? sentMsg.createdAtMs : (Date().timeIntervalSince1970 * 1000)
 
@@ -443,7 +505,11 @@ public actor DotDirectClient {
                 for try await line in bytes.lines {
                     if Task.isCancelled { break }
                     if let evObj = DotDirectProtocol.parseSSELine(line),
-                       let ev = DotDirectProtocol.normalizeCalpicoEvent(evObj, roomId: roomId) {
+                       let ev = DotDirectProtocol.normalizeCalpicoEvent(
+                           evObj,
+                           roomId: roomId,
+                           dotMemberUserIds: dotMemberUserIds
+                       ) {
                         await sseBox.push(ev)
                     }
                 }
@@ -457,26 +523,32 @@ public actor DotDirectClient {
         var repliesOrder: [String] = []
         var lastReplyAt = Date.distantPast
         var lastBusy = true
+        var settledPolls = 0
+        var emptyIdlePolls = 0
         let startedAt = Date()
-        let timeoutSec: TimeInterval = 240
+        let timeoutSec: TimeInterval = 300
 
-        func ingest(_ msg: DotDirectRoomMessage) -> Bool {
+        func ingestBatch(_ batch: [DotDirectRoomMessage]) -> Bool {
             let matched = DotDirectProtocol.matchNewRoomReplies(
-                messages: [msg],
+                messages: batch,
                 beforeIds: beforeIds,
-                sentId: sentMsg.id,
-                sentCreatedAtMs: sentCreatedAtMs
+                sentId: sentId,
+                sentCreatedAtMs: sentCreatedAtMs,
+                sentRequestId: requestId
             )
-            guard let valid = matched.first else { return false }
-            let changed = repliesById[valid.id] != valid
-            if repliesById[valid.id] == nil {
-                repliesOrder.append(valid.id)
+            var changedAny = false
+            for valid in matched {
+                let changed = repliesById[valid.id] != valid
+                if repliesById[valid.id] == nil {
+                    repliesOrder.append(valid.id)
+                }
+                repliesById[valid.id] = valid
+                if changed {
+                    lastReplyAt = Date()
+                    changedAny = true
+                }
             }
-            repliesById[valid.id] = valid
-            if changed {
-                lastReplyAt = Date()
-            }
-            return changed
+            return changedAny
         }
 
         while Date().timeIntervalSince(startedAt) < timeoutSec {
@@ -488,7 +560,7 @@ public actor DotDirectClient {
             for ev in sseEvents {
                 switch ev {
                 case .message(let msg):
-                    if ingest(msg) { didChange = true }
+                    if ingestBatch([msg]) { didChange = true }
                 case .activity(_, let label, let busy):
                     lastBusy = busy
                     await onActivity(busy ? (label ?? "Thinking…") : nil)
@@ -496,36 +568,90 @@ public actor DotDirectClient {
             }
 
             // Poll room history to guarantee no missed replies.
+            var polled: [DotDirectRoomMessage] = []
             if let listed = try? await listRoomMessages(
                 credentials: activeCreds,
                 roomId: roomId,
                 limit: 32,
-                after: sentMsg.id.isEmpty ? nil : sentMsg.id
+                after: sentId.isEmpty ? nil : sentId,
+                dotMemberUserIds: dotMemberUserIds
             ) {
-                for msg in listed {
-                    if ingest(msg) { didChange = true }
+                polled = listed
+            }
+            // If `after=sentId` came back empty, also try an unfiltered recent page using baseline IDs.
+            if polled.isEmpty && !sentId.isEmpty {
+                if let recent = try? await listRoomMessages(
+                    credentials: activeCreds,
+                    roomId: roomId,
+                    limit: 32,
+                    after: nil,
+                    dotMemberUserIds: dotMemberUserIds
+                ) {
+                    polled = recent
                 }
+            }
+            if !polled.isEmpty, ingestBatch(polled) {
+                didChange = true
             }
 
             let ordered = repliesOrder.compactMap { repliesById[$0] }
             if didChange && !ordered.isEmpty {
+                settledPolls = 0
                 await onReply(ordered)
             }
 
             if let latest = ordered.last {
-                let quietSec = Date().timeIntervalSince(lastReplyAt)
-                let isAck = DotDirectProtocol.isAckMessage(latest)
-                if !isAck && (!lastBusy && quietSec >= 2.0 || quietSec >= 5.5) {
-                    await onActivity(nil)
-                    return ordered
+                emptyIdlePolls = 0
+                let anyInProgress = ordered.contains(where: \.isGenerationInProgress)
+                if !anyInProgress {
+                    settledPolls += 1
+                    let quietSec = Date().timeIntervalSince(lastReplyAt)
+                    let isAck = DotDirectProtocol.isAckMessage(latest)
+                    if latest.isGenerationCompleted {
+                        if !isAck && (!lastBusy || settledPolls >= 2) {
+                            await onActivity(nil)
+                            return ordered
+                        }
+                        if isAck && ((!lastBusy && quietSec >= 8.0) || quietSec >= 14.0) {
+                            await onActivity(nil)
+                            return ordered
+                        }
+                    } else {
+                        if !isAck && ((!lastBusy && quietSec >= 2.0) || quietSec >= 4.5) {
+                            await onActivity(nil)
+                            return ordered
+                        }
+                        if isAck && !lastBusy && quietSec >= 12.0 {
+                            await onActivity(nil)
+                            return ordered
+                        }
+                    }
+                } else {
+                    settledPolls = 0
                 }
-                if isAck && !lastBusy && quietSec >= 12.0 {
+            } else if !lastBusy && Date().timeIntervalSince(startedAt) >= 4.0 {
+                emptyIdlePolls += 1
+                if emptyIdlePolls >= 3 {
                     await onActivity(nil)
-                    return ordered
+                    return []
                 }
             }
 
-            try await Task.sleep(nanoseconds: 1_500_000_000)
+            try await Task.sleep(nanoseconds: 1_200_000_000)
+        }
+
+        // 5-minute fallback timeout reached: perform one final history reconcile before ending Thinking.
+        if let finalListed = try? await listRoomMessages(
+            credentials: activeCreds,
+            roomId: roomId,
+            limit: 32,
+            after: nil,
+            dotMemberUserIds: dotMemberUserIds
+        ), ingestBatch(finalListed) {
+            let reconciled = repliesOrder.compactMap { repliesById[$0] }
+            if !reconciled.isEmpty {
+                await onReply(reconciled)
+            }
         }
 
         await onActivity(nil)

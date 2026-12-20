@@ -2093,7 +2093,7 @@ public final class BotLoftStore {
                 let profiles = try await DotDirectClient.shared.listProfiles(credentials: credentials)
                 guard (dotDirectGeneration[bot.id] ?? 0) == gen else { return }
                 dotProfiles = profiles
-                if let primary = profiles.first(where: \.isPrimary) ?? profiles.first {
+                if let primary = DotDirectProtocol.selectDotProfile(from: profiles) {
                     roomId = primary.messagingRoomId
                     dotDirectActiveDotIdByBotId[bot.id] = primary.id
                     if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
@@ -2286,6 +2286,10 @@ public final class BotLoftStore {
                                 accountId: accountId
                             )
                             for m in mapped {
+                                let cleanId = DotDirectProtocol.cleanMessageId(m.id)
+                                self.snapshot.messages[botId]?.removeAll {
+                                    $0.id == "dot_u_\(cleanId)" && m.role == "bot"
+                                }
                                 self.appendOrUpdateMessage(botId: botId, message: m)
                             }
                         }
@@ -2321,6 +2325,10 @@ public final class BotLoftStore {
                 }
                 guard (self.dotDirectGeneration[botId] ?? 0) == generation else { return }
                 for m in mappedFinal {
+                    let cleanId = DotDirectProtocol.cleanMessageId(m.id)
+                    self.snapshot.messages[botId]?.removeAll {
+                        $0.id == "dot_u_\(cleanId)" && m.role == "bot"
+                    }
                     self.appendOrUpdateMessage(botId: botId, message: m)
                 }
                 if let idx = self.snapshot.bots.firstIndex(where: { $0.id == botId }) {
@@ -3066,13 +3074,25 @@ public final class BotLoftStore {
     }
 
     private func buildLocalRoomDirectContext() -> LocalRoomDirectContext {
-        let primaryDotProfile = DotDirectProtocol.selectDotProfile(from: dotProfiles)
+        var singleChatDotRoomIds = Set<String>()
+        for bot in snapshot.bots where bot.platformId == .dot && !bot.isStandaloneWeb {
+            if let sid = bot.activeSessionId, !sid.isEmpty {
+                singleChatDotRoomIds.insert(sid)
+            }
+        }
+        if let primaryRoomId = DotDirectProtocol.selectDotProfile(from: dotProfiles)?.messagingRoomId,
+           !primaryRoomId.isEmpty {
+            singleChatDotRoomIds.insert(primaryRoomId)
+        }
+        let singleChatDotThreadIds = Set(dotNativeThreadByBotId.values.filter { !$0.isEmpty })
         return LocalRoomDirectContext(
             geminiCredentials: geminiWebDirectCredentials,
             geminiModel: selectedGeminiWebModel,
             dotCredentials: dotDirectCredentials,
             dotModelId: selectedDotModelId,
-            dotProfile: primaryDotProfile,
+            dotProfile: nil,
+            excludedDotRoomIds: singleChatDotRoomIds,
+            excludedDotThreadIds: singleChatDotThreadIds,
             museCredentials: museDirectCredentials,
             harkCredentials: harkDirectCredentials
         )

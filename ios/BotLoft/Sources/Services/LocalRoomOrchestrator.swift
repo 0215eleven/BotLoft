@@ -8,6 +8,10 @@ public struct LocalRoomDirectContext: Sendable {
     public let dotCredentials: DotDirectCredentials?
     public let dotModelId: String
     public let dotProfile: DotDirectProfile?
+    /// Single-chat Dot messaging room IDs that Collaboration Rooms must NEVER write into.
+    public let excludedDotRoomIds: Set<String>
+    /// Single-chat native Dot thread IDs that Collaboration Rooms must NEVER reuse.
+    public let excludedDotThreadIds: Set<String>
     public let museCredentials: MuseDirectCredentials?
     public let harkCredentials: HarkDirectCredentials?
 
@@ -17,6 +21,8 @@ public struct LocalRoomDirectContext: Sendable {
         dotCredentials: DotDirectCredentials?,
         dotModelId: String,
         dotProfile: DotDirectProfile?,
+        excludedDotRoomIds: Set<String> = [],
+        excludedDotThreadIds: Set<String> = [],
         museCredentials: MuseDirectCredentials?,
         harkCredentials: HarkDirectCredentials?
     ) {
@@ -25,6 +31,8 @@ public struct LocalRoomDirectContext: Sendable {
         self.dotCredentials = dotCredentials
         self.dotModelId = dotModelId
         self.dotProfile = dotProfile
+        self.excludedDotRoomIds = excludedDotRoomIds
+        self.excludedDotThreadIds = excludedDotThreadIds
         self.museCredentials = museCredentials
         self.harkCredentials = harkCredentials
     }
@@ -293,10 +301,16 @@ public enum LocalRoomOrchestrator {
                 throw LocalRoomError.notSignedIn(member.name)
             }
             if !context.dotModelId.isEmpty {
+                let safeThreadId: String? = {
+                    guard let sid = existingSessionId, !sid.isEmpty, !context.excludedDotThreadIds.contains(sid) else {
+                        return nil
+                    }
+                    return sid
+                }()
                 let update = try await DotDirectClient.shared.streamNativeTurn(
                     credentials: creds,
                     text: prompt,
-                    threadId: existingSessionId,
+                    threadId: safeThreadId,
                     model: context.dotModelId,
                     effort: "medium"
                 ) { partial in
@@ -309,20 +323,34 @@ public enum LocalRoomOrchestrator {
                 return LocalRoomMemberReply(
                     text: text,
                     media: [],
-                    updatedSessionId: update.threadId.isEmpty ? existingSessionId : update.threadId
+                    updatedSessionId: update.threadId.isEmpty ? safeThreadId : update.threadId
                 )
             }
 
-            // Dot Room (Calpico) mode
+            // Dot Room (Calpico) mode: ALWAYS use an isolated dedicated room/profile for Rooms,
+            // never writing into single-chat's active or primary Dot messaging room.
+            let profiles = (try? await DotDirectClient.shared.listProfiles(credentials: creds)) ?? []
+            var excludedRooms = context.excludedDotRoomIds
+            if let primaryRoom = DotDirectProtocol.selectDotProfile(from: profiles)?.messagingRoomId, !primaryRoom.isEmpty {
+                excludedRooms.insert(primaryRoom)
+            }
+            if let passedProfileRoom = context.dotProfile?.messagingRoomId, !passedProfileRoom.isEmpty {
+                excludedRooms.insert(passedProfileRoom)
+            }
+
             let profile: DotDirectProfile
-            if let existing = context.dotProfile {
-                profile = existing
+            if let dedicated = DotDirectProtocol.selectDedicatedRoomProfile(
+                from: profiles,
+                existingRoomId: existingSessionId,
+                excludedSingleChatRoomIds: excludedRooms
+            ) {
+                profile = dedicated
             } else {
-                let list = try await DotDirectClient.shared.listProfiles(credentials: creds)
-                guard let primary = DotDirectProtocol.selectDotProfile(from: list) else {
-                    throw LocalRoomError.notSignedIn(member.name)
-                }
-                profile = primary
+                profile = try await DotDirectClient.shared.createProfile(
+                    credentials: creds,
+                    displayName: "BotLoft Room",
+                    hasExisting: !profiles.isEmpty
+                )
             }
             let replies = try await DotDirectClient.shared.sendAndWatchRoomReply(
                 credentials: creds,
