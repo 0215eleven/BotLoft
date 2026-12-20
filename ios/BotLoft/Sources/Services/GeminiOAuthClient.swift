@@ -119,17 +119,58 @@ public actor GeminiOAuthClient {
         return trimmed.isEmpty ? nil : trimmed
     }
 
+    /// Last reason project discovery failed (server ineligibility message or HTTP status), surfaced in the UI.
+    private var lastDiscoveryError: String?
+
     public func discoverCloudCodeProject(accessToken: String) async -> String? {
-        if let projectId = await loadCodeAssist(accessToken: accessToken) {
+        lastDiscoveryError = nil
+        // Mirrors gemini-cli setup.ts: loadCodeAssist -> (currentTier? project) -> onboardUser(default allowed tier) -> poll LRO.
+        let loadRes = await loadCodeAssist(accessToken: accessToken)
+        if let loadRes, let projectId = GeminiOAuthProtocol.extractProjectId(from: loadRes) {
             return projectId
         }
-        if let projectId = await onboardUser(accessToken: accessToken) {
+        let tierId = Self.defaultOnboardTierId(from: loadRes)
+        if let projectId = await onboardUser(accessToken: accessToken, tierId: tierId) {
+            lastDiscoveryError = nil
             return projectId
+        }
+        if let loadRes, let reason = Self.ineligibleReason(from: loadRes) {
+            lastDiscoveryError = reason
         }
         return await fetchGCPProjectFallback(accessToken: accessToken)
     }
 
-    private func loadCodeAssist(accessToken: String) async -> String? {
+    static func defaultOnboardTierId(from loadRes: [String: Any]?) -> String {
+        if let tiers = loadRes?["allowedTiers"] as? [[String: Any]] {
+            if let def = tiers.first(where: { ($0["isDefault"] as? Bool) == true }),
+               let id = def["id"] as? String, !id.isEmpty {
+                return id
+            }
+        }
+        return "free-tier"
+    }
+
+    static func ineligibleReason(from loadRes: [String: Any]) -> String? {
+        guard let tiers = loadRes["ineligibleTiers"] as? [[String: Any]], !tiers.isEmpty else { return nil }
+        let parts = tiers.compactMap { t -> String? in
+            var msg = (t["reasonMessage"] as? String) ?? (t["reasonCode"] as? String) ?? ""
+            if let url = t["validationUrl"] as? String, !url.isEmpty { msg += " " + url }
+            return msg.isEmpty ? nil : msg
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: "; ")
+    }
+
+    private func recordHTTPFailure(_ step: String, data: Data?, resp: URLResponse?) {
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
+        var body = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        if let d = data, let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+           let err = j["error"] as? [String: Any], let m = err["message"] as? String {
+            body = m
+        }
+        lastDiscoveryError = "\(step) HTTP \(code): \(body.prefix(200))"
+    }
+
+    private func loadCodeAssist(accessToken: String) async -> [String: Any]? {
         var req = URLRequest(url: GeminiOAuthProtocol.loadCodeAssistURL())
         req.httpMethod = "POST"
         for (k, v) in GeminiOAuthProtocol.buildSetupHeaders(accessToken: accessToken) {
@@ -138,35 +179,51 @@ public actor GeminiOAuthClient {
         let body: [String: Any] = ["metadata": GeminiOAuthProtocol.clientMetadata]
         req.httpBody = try? JSONSerialization.data(withJSONObject: body, options: [])
 
-        guard let (data, resp) = try? await session.data(for: req),
-              let http = resp as? HTTPURLResponse,
-              (200...299).contains(http.statusCode),
-              let json = try? JSONSerialization.jsonObject(with: data, options: []) else {
+        do {
+            let (data, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
+                  let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] else {
+                recordHTTPFailure("loadCodeAssist", data: data, resp: resp)
+                return nil
+            }
+            return json
+        } catch {
+            lastDiscoveryError = "loadCodeAssist: \(error.localizedDescription)"
             return nil
         }
-        return GeminiOAuthProtocol.extractProjectId(from: json)
     }
 
-    private func onboardUser(accessToken: String) async -> String? {
+    private func onboardUser(accessToken: String, tierId: String) async -> String? {
         var req = URLRequest(url: GeminiOAuthProtocol.onboardUserURL())
         req.httpMethod = "POST"
         for (k, v) in GeminiOAuthProtocol.buildSetupHeaders(accessToken: accessToken) {
             req.setValue(v, forHTTPHeaderField: k)
         }
+        // Free tier uses a Google-managed project: do not send cloudaicompanionProject (server returns Precondition Failed).
         let body: [String: Any] = [
-            "tierId": "FREE",
+            "tierId": tierId,
             "metadata": GeminiOAuthProtocol.clientMetadata
         ]
         req.httpBody = try? JSONSerialization.data(withJSONObject: body, options: [])
 
-        guard let (data, resp) = try? await session.data(for: req),
-              let http = resp as? HTTPURLResponse,
-              (200...299).contains(http.statusCode),
-              let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] else {
+        let json: [String: Any]
+        do {
+            let (data, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
+                  let parsed = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] else {
+                recordHTTPFailure("onboardUser(\(tierId))", data: data, resp: resp)
+                return nil
+            }
+            json = parsed
+        } catch {
+            lastDiscoveryError = "onboardUser: \(error.localizedDescription)"
             return nil
         }
 
-        if let opName = json["name"] as? String, opName.contains("operations/") {
+        if (json["done"] as? Bool) == true {
+            return GeminiOAuthProtocol.extractProjectId(from: json)
+        }
+        if let opName = json["name"] as? String, !opName.isEmpty {
             return await pollOperation(name: opName, accessToken: accessToken)
         }
         return GeminiOAuthProtocol.extractProjectId(from: json)
@@ -181,8 +238,9 @@ public actor GeminiOAuthClient {
 
             var req = URLRequest(url: url)
             req.httpMethod = "GET"
-            req.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-            req.setValue(GeminiOAuthProtocol.cliUserAgent, forHTTPHeaderField: "User-Agent")
+            for (k, v) in GeminiOAuthProtocol.buildSetupHeaders(accessToken: accessToken) {
+                req.setValue(v, forHTTPHeaderField: k)
+            }
 
             guard let (data, resp) = try? await session.data(for: req),
                   let http = resp as? HTTPURLResponse,
@@ -194,6 +252,7 @@ public actor GeminiOAuthClient {
                 return GeminiOAuthProtocol.extractProjectId(from: json)
             }
         }
+        lastDiscoveryError = "onboardUser: operation did not finish in 120s"
         return nil
     }
 
@@ -271,8 +330,9 @@ public actor GeminiOAuthClient {
         }
         guard let projectId = activeCreds.gcpProjectId,
               !projectId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            let base = String(localized: "GeminiOAuth.Error.MissingProject", defaultValue: "Could not discover a Google Cloud Code Assist project for this account. Please re-sign in or check account eligibility.")
             throw GeminiOAuthClientError.missingProject(
-                String(localized: "GeminiOAuth.Error.MissingProject", defaultValue: "Could not discover a Google Cloud Code Assist project for this account. Please re-sign in or check account eligibility.")
+                lastDiscoveryError.map { "\($0) — \(base)" } ?? base
             )
         }
 
