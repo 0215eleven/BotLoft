@@ -47,6 +47,29 @@ final class WorkspaceDiskStoreTests: XCTestCase {
         return snapshot
     }
 
+    /// Loaded messages keep a reference to stored media; this reads each one back, the way the
+    /// chat does when it shows the message.
+    private func resolvingStoredMedia(_ messages: [String: [SyncedMessage]]?) -> [String: [SyncedMessage]]? {
+        guard let messages else { return nil }
+        var result = messages
+        for (botId, list) in messages {
+            result[botId] = list.map { message -> SyncedMessage in
+                var copy = message
+                copy.media = message.media?.map { part -> SyncedMediaPart in
+                    guard WorkspaceDiskStore.isMediaReference(part.path),
+                          let stored = WorkspaceDiskStore.storedMedia(
+                              reference: part.path,
+                              conversationId: botId,
+                              in: storeDirectory
+                          ) else { return part }
+                    return SyncedMediaPart(kind: part.kind, path: stored, name: part.name, mimeType: part.mimeType)
+                }
+                return copy
+            }
+        }
+        return result
+    }
+
     func testRoundTripKeepsMessagesAndStoresLargeMediaOutsideTheChatFile() async throws {
         let snapshot = makeSnapshot()
         let writer = WorkspaceDiskStore(directory: storeDirectory)
@@ -62,9 +85,57 @@ final class WorkspaceDiskStoreTests: XCTestCase {
 
         let reader = WorkspaceDiskStore(directory: storeDirectory)
         let loaded = await reader.load()
-        XCTAssertEqual(loaded?.messages, snapshot.messages)
+        // Stored media is not read into memory when the cache is loaded.
+        let loadedPart = try XCTUnwrap(loaded?.messages["bot_a"]?.first?.media?.first)
+        XCTAssertTrue(WorkspaceDiskStore.isMediaReference(loadedPart.path))
+        XCTAssertEqual(loadedPart.kind, "image")
+        XCTAssertEqual(loadedPart.name, "p.png")
+        // Read back on demand it is the original, and nothing else changed.
+        XCTAssertEqual(resolvingStoredMedia(loaded?.messages), snapshot.messages)
         XCTAssertEqual(loaded?.rooms, snapshot.rooms)
         XCTAssertEqual(loaded?.hostName, "iPhone")
+    }
+
+    func testLoadedReferencesSurviveLaterSaves() async throws {
+        let writer = WorkspaceDiskStore(directory: storeDirectory)
+        await writer.save(makeSnapshot())
+
+        let store = WorkspaceDiskStore(directory: storeDirectory)
+        let firstLoad = await store.load()
+        var loaded = try XCTUnwrap(firstLoad)
+
+        // Saving what was just loaded writes nothing and keeps the media file.
+        let unchanged = await store.save(loaded)
+        XCTAssertEqual(unchanged, WorkspaceDiskStore.SaveStats())
+        XCTAssertEqual(resolvingStoredMedia(loaded.messages), makeSnapshot().messages)
+
+        // A new message in the same conversation rewrites the chat file, not the media.
+        loaded.messages["bot_a"]?.append(
+            SyncedMessage(id: "a3", botId: "bot_a", accountId: "acc", role: "user", text: "more", createdAt: 6)
+        )
+        let changed = await store.save(loaded)
+        XCTAssertEqual(changed, WorkspaceDiskStore.SaveStats(chatsWritten: 1, roomsWritten: 0, indexWritten: false))
+
+        let reopened = WorkspaceDiskStore(directory: storeDirectory)
+        let secondLoad = await reopened.load()
+        let reloaded = try XCTUnwrap(secondLoad)
+        XCTAssertEqual(reloaded.messages["bot_a"]?.count, 3)
+        let part = try XCTUnwrap(reloaded.messages["bot_a"]?.first?.media?.first)
+        XCTAssertEqual(
+            WorkspaceDiskStore.storedMedia(reference: part.path, conversationId: "bot_a", in: storeDirectory),
+            largeDataURL
+        )
+
+        // A reference never reaches outside its own conversation folder.
+        XCTAssertNil(WorkspaceDiskStore.storedMedia(reference: part.path, conversationId: "bot_b", in: storeDirectory))
+        XCTAssertNil(
+            WorkspaceDiskStore.storedMedia(
+                reference: WorkspaceDiskStore.mediaReferencePrefix + "../index.json",
+                conversationId: "bot_a",
+                in: storeDirectory
+            )
+        )
+        XCTAssertNil(WorkspaceDiskStore.storedMedia(reference: largeDataURL, conversationId: "bot_a", in: storeDirectory))
     }
 
     func testSecondSaveWritesOnlyTheConversationThatChanged() async {
@@ -121,7 +192,7 @@ final class WorkspaceDiskStoreTests: XCTestCase {
 
         let reopened = WorkspaceDiskStore(directory: storeDirectory, legacyFile: legacyFile)
         let reloaded = await reopened.load()
-        XCTAssertEqual(reloaded?.messages, snapshot.messages)
+        XCTAssertEqual(resolvingStoredMedia(reloaded?.messages), snapshot.messages)
         XCTAssertEqual(reloaded?.rooms, snapshot.rooms)
 
         await reopened.removeAll()

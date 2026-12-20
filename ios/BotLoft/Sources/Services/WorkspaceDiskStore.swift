@@ -9,7 +9,9 @@ import Foundation
 ///     <directory>/rooms/<key>.json     one file per room's messages
 ///     <directory>/media/<key>/<name>   large inline media, stored once per conversation
 ///
-/// In memory the snapshot is unchanged and media stays a `data:` URL. Only the files differ.
+/// Stored media is not read back when the cache is loaded: a loaded message keeps a short
+/// reference to its media file, and the chat reads that file when the message is shown
+/// (`storedMedia`). Media that arrives during a session stays a `data:` URL until the next launch.
 actor WorkspaceDiskStore {
     struct SaveStats: Equatable, Sendable {
         var chatsWritten = 0
@@ -90,6 +92,25 @@ actor WorkspaceDiskStore {
         legacyFile?.deletingLastPathComponent().appendingPathComponent("workspace-cache.unreadable.json")
     }
 
+    static func isMediaReference(_ path: String) -> Bool {
+        path.hasPrefix(mediaReferencePrefix)
+    }
+
+    /// Reads one stored media file back as its `data:` URL, or nil when the file is gone.
+    /// Reads the disk, so call it off the main thread for anything large.
+    static func storedMedia(reference: String, conversationId: String, in directory: URL) -> String? {
+        guard isMediaReference(reference) else { return nil }
+        let name = String(reference.dropFirst(mediaReferencePrefix.count))
+        let fileURL = directory
+            .appendingPathComponent("media", isDirectory: true)
+            .appendingPathComponent(fileKey(for: conversationId), isDirectory: true)
+            .appendingPathComponent(name)
+        // A name with a path separator would leave the conversation's own folder.
+        guard !name.isEmpty, fileURL.lastPathComponent == name,
+              let data = try? Data(contentsOf: fileURL) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
     /// File-system safe name for a bot or room id.
     static func fileKey(for id: String) -> String {
         SHA256.hash(data: Data(id.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
@@ -107,7 +128,7 @@ actor WorkspaceDiskStore {
                 for url in jsonFiles(in: chatsDirectory) {
                     guard let fileData = try? Data(contentsOf: url),
                           let file = try? JSONDecoder().decode(ChatFile.self, from: fileData) else { continue }
-                    chats[file.botId] = restoreMedia(in: file.messages, key: Self.fileKey(for: file.botId))
+                    chats[file.botId] = file.messages
                 }
                 snapshot.messages = chats
                 savedChats = chats
@@ -310,33 +331,6 @@ actor WorkspaceDiskStore {
         let existing = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         for url in existing where !referenced.contains(url.lastPathComponent) {
             try? FileManager.default.removeItem(at: url)
-        }
-        return result
-    }
-
-    /// Puts stored media back as `data:` URLs, which is what the rest of the app expects.
-    private func restoreMedia(in messages: [SyncedMessage], key: String) -> [SyncedMessage] {
-        let folder = mediaDirectory(forKey: key)
-        var result = messages
-        for messageIndex in result.indices {
-            guard let media = result[messageIndex].media, !media.isEmpty else { continue }
-            var restored: [SyncedMediaPart] = []
-            for part in media {
-                if part.path.hasPrefix(Self.mediaReferencePrefix) {
-                    let name = String(part.path.dropFirst(Self.mediaReferencePrefix.count))
-                    let fileURL = folder.appendingPathComponent(name)
-                    if fileURL.lastPathComponent == name,
-                       let data = try? Data(contentsOf: fileURL),
-                       let dataURL = String(data: data, encoding: .utf8) {
-                        restored.append(
-                            SyncedMediaPart(kind: part.kind, path: dataURL, name: part.name, mimeType: part.mimeType)
-                        )
-                        continue
-                    }
-                }
-                restored.append(part)
-            }
-            result[messageIndex].media = restored
         }
         return result
     }

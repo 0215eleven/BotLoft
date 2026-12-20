@@ -779,8 +779,12 @@ struct ChatView: View {
     }
 
     private func materializeTempVideo(_ part: SyncedMediaPart) -> URL? {
-        guard part.path.hasPrefix("data:"), let commaRange = part.path.range(of: ",") else { return nil }
-        let header = String(part.path[part.path.index(part.path.startIndex, offsetBy: 5)..<commaRange.lowerBound]).lowercased()
+        // A video from an earlier session is kept in its own file and read when it is opened.
+        let source = WorkspaceDiskStore.isMediaReference(part.path)
+            ? BotLoftStore.storedMediaDataURL(reference: part.path, botId: botId) ?? ""
+            : part.path
+        guard source.hasPrefix("data:"), let commaRange = source.range(of: ",") else { return nil }
+        let header = String(source[source.index(source.startIndex, offsetBy: 5)..<commaRange.lowerBound]).lowercased()
         let ext: String
         if header.contains("quicktime") || header.contains("mov") {
             ext = "mov"
@@ -789,7 +793,7 @@ struct ChatView: View {
         } else {
             ext = "mp4"
         }
-        let b64 = String(part.path[commaRange.upperBound...])
+        let b64 = String(source[commaRange.upperBound...])
         guard let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters) else { return nil }
         let hash = UInt(bitPattern: part.path.hashValue)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("botloft_vid_\(hash).\(ext)")
