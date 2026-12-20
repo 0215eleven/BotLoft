@@ -178,6 +178,22 @@ public enum GeminiWebDirectProtocol {
         "storage.googleapis.com"
     ]
 
+    /// Stock sentences Gemini sends when it could not produce a reply. They are not an
+    /// answer, so a room must not hand them to the other members as one.
+    static let stockFailureReplies: Set<String> = [
+        "i'm having a hard time fulfilling your request. can i help you with something else instead?",
+        "i encountered an error doing what you asked. could you try again?"
+    ]
+
+    /// True when the whole reply is one of Gemini's stock failure sentences.
+    public static func isStockFailureReply(_ text: String) -> Bool {
+        let normalized = text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\u{2019}", with: "'")
+            .lowercased()
+        return stockFailureReplies.contains(normalized)
+    }
+
     public static func normalizeConversationId(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "" }

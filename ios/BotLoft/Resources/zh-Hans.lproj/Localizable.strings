@@ -1,16 +1,10 @@
 /* BotLoft Simplified Chinese localization. English defaults are in the Swift source. */
-"%@ Needs Approval" = "%@ 需要审批";
-"API Key (Optional)" = "API Key（可选）";
 "Add" = "添加";
 "Add Photo or Video" = "添加图片或视频";
 "Add Standalone Agent" = "添加独立智能体";
-"Add Standalone Hermes Server" = "添加独立 Hermes 服务器";
 "Agent Removed" = "智能体已移除";
 "All" = "全部";
-"Allow command: %@" = "允许执行：%@";
-"Already using the desktop app? Scan to sync" = "已有电脑端账号？扫码同步";
 "Back" = "返回";
-"Back to Bot List" = "返回 Bot 列表";
 "Cancel" = "取消";
 "Chats" = "对话";
 "Choose a platform to start. No desktop required." = "选一个平台直接开用 · 无需电脑";
@@ -18,18 +12,10 @@
 "Clear Local Cache and Keys" = "清空本机缓存与密钥";
 "Clear Local Sync Cache and Keys?" = "清空本机同步缓存与密钥？";
 "Close" = "关闭";
-"Connect to Hermes" = "接入 Hermes";
-"Connect to the desktop app before sending photos or videos." = "发送图片或视频请先连接电脑端";
-"Connection Details" = "连接信息";
-"Connection Failed" = "连接失败";
-"Could Not Create Session" = "无法创建会话";
-"Could not reach the desktop (tried %@). Check that both devices share a network or Tailscale and that Mobile Sync is on." = "无法连接到电脑端（已探测：%@）。请确认手机与电脑在同一 Wi-Fi / 热点或 Tailscale 网络下，且电脑端已开启同步桥。";
 "Could not read media: %@" = "读取媒体失败：%@";
 "Create and Sign In" = "创建并立即登录";
 "Direct Connection" = "原生直连";
 "Direct Connection from This Device" = "手机独立直连";
-"Direct Connection · %@" = "手机独立直连 · %@";
-"Direct Hermes Connection" = "Hermes 直连";
 "Direct access · Separate sessions · No relay servers" = "独立直连 · 隔离分区 · 零服务器";
 "Done" = "完成";
 "Error" = "异常";
@@ -37,30 +23,18 @@
 "Generating…" = "正在生成...";
 "Google Cloud Agent" = "Google 云端 Agent";
 "Hark Personal Assistant" = "Hark 个人助手";
-"Hermes Command Approval" = "Hermes 命令审批";
-"Hermes Encountered an Error" = "Hermes 运行出错";
-"Image Attachment" = "图片附件";
-"Invalid API Key" = "API Key 无效";
-"Invalid Hermes server URL: %@" = "Hermes 服务地址无效：%@";
 "Manus Cue Personal Agent" = "Manus Cue 个人智能体";
 "Media Attachment" = "媒体附件";
 "Message %@…" = "给 %@ 发消息...";
 "Meta Personal Agent" = "Meta 个人智能体";
-"Missing Session ID" = "会话 ID 为空";
-"Model (Blank to Auto-Detect)" = "模型（留空自动探测）";
 "Name" = "名称";
 "Needs Approval" = "待审批";
 "New Chat" = "新对话";
-"No Response" = "无响应";
-"Not Paired" = "未配对";
 "Offline" = "离线";
 "Offline · Read Only" = "离线只读";
 "Online" = "在线";
 "Open in Safari" = "在 Safari 中打开";
-"Open-Source SSE Gateway" = "开源 SSE 网关";
-"OpenAI-Compatible Request Failed" = "OpenAI 兼容接口请求失败";
 "Opens the official sign-in page in a separate local session. The desktop app does not need to be online." = "将在手机本地创建独立隔离分区，直接打开官方登录页，无需电脑在线。";
-"Or scan a code to sync all desktop bots" = "或扫码同步电脑端全部 Bot";
 "Other" = "其他";
 "Page Could Not Load" = "页面暂时无法加载";
 "Personal Agents" = "个人智能体";
@@ -71,15 +45,9 @@
 "Remove and Clear Local Sign-In" = "移除并清除本地登录态";
 "Removes this standalone bot and its cookies from this device only. The desktop app is unaffected." = "仅移除手机端此独立 Bot 及其隔离 Cookie，不会影响电脑端。";
 "Running" = "运行中";
-"Runs on this device. Each account has separate storage and does not require the desktop app." = "手机独立运行，每个账号独享隔离存储，不依赖电脑端。";
-"Scan to Sync with Desktop" = "扫码同步电脑端（零服务器）";
 "Sending" = "发送中";
-"Session Creation Failed" = "创建会话失败";
 "Standalone" = "独立运行";
 "Standalone Bot" = "独立";
-"Standalone Hermes" = "Hermes 脱机直连";
-"Standalone Sign-In" = "独立登录";
-"Streaming Request Failed" = "流式请求失败";
 "Sync" = "同步";
 "Syncing image from workspace…" = "正在从工作区同步图片...";
 "Syncing video…" = "正在同步视频...";
@@ -96,9 +64,7 @@
 "%lld open · %lld done" = "%lld 进行中 · %lld 已完成";
 "Admin" = "管理员";
 "Attachment" = "附件";
-"Continue Desktop Rooms Here" = "在手机上接续电脑端协作群";
 "Coordinating…" = "正在协调…";
-"Create a collaboration room or turn on Administrator Dispatch in BotLoft on your computer. Pair over Mobile Sync to see members, tasks and replies here." = "在电脑端 BotLoft 创建协作群或开启「管理员调度」，扫码配对后即可在这里查看成员、任务进度并接续讨论。";
 "Failed" = "失败";
 "Final" = "最终结论";
 "Idle" = "待命";
@@ -125,7 +91,6 @@
 "Goal must be at most %lld characters." = "任务目标最多 %lld 个字符。";
 "Goal or first brief (optional, starts the round)" = "任务目标或首条消息（选填，填写后立即开始协作）";
 "New Collaboration Room" = "新建协作群";
-"No connected room-eligible desktop bots found. Connect at least two bots in BotLoft Desktop (Orca bots are 1-1 only)." = "暂无可用成员，请先在电脑端 BotLoft 连接至少两个智能体（Orca Bot 暂仅支持单聊）。";
 "Reply Mode" = "发言模式";
 "Room name (default: %@)" = "群聊名称（默认：%@）";
 "Room name (optional)" = "群聊名称（选填）";
@@ -136,10 +101,6 @@
 "Previous Web Page" = "上一个网页";
 "Web Session" = "网页会话";
 "Web Session · %@" = "网页会话 · %@";
-"Pair Desktop for Native Chat" = "配对电脑，使用原生聊天";
-"Scan the desktop QR code to use supported bots in BotLoft’s native chat." = "扫电脑端二维码，在 BotLoft 原生聊天里使用受支持的 Agent。";
-"Web bots open an embedded web session. Hermes connects directly without a webpage." = "网页 Agent 会打开内置网页；Hermes 可直接连接，不用打开网页。";
-"Opens an isolated web session on this device without needing the desktop app." = "在手机本地打开独立网页会话，无需依赖电脑端在线。";
 
 /* Themes & navigation */
 "Settings" = "设置";
@@ -164,9 +125,6 @@
 "Drawer.AddAgent" = "添加智能体";
 "Drawer.NewRoom" = "新建群聊";
 "Rooms.Empty.Title" = "还没有群聊";
-"Rooms.Empty.Subtitle" = "电脑端的群聊会显示在这里。";
-"Hark.Projects.Main" = "主会话";
-"Hark.Projects.Label" = "项目";
 "Hark.Projects.New" = "新建项目";
 "Hark.Projects.NamePlaceholder" = "名称（可选）";
 "Hark.Projects.Create" = "创建";
@@ -190,6 +148,8 @@
 "Hark.Direct.SignInAgain" = "重新登录";
 "Hark.Direct.Reconnect" = "重新登录";
 "Hark.Direct.SignOut" = "退出登录";
+"Hark.Direct.VerifySession" = "完成";
+"Legacy Agent" = "旧版助手";
 "Hark.Direct.LoginTitle" = "登录 Hark";
 "Hark.Direct.CheckSignIn" = "检查登录";
 "Hark.Direct.LoginIncomplete" = "尚未检测到登录完成，请在页面中完成登录后重试。";
@@ -200,7 +160,6 @@
 "Hark.Direct.TimedOut" = "等待 Hark 回复超时，请稍后刷新查看。";
 "Hark.Direct.Cancelled" = "已停止等待回复。";
 "Hark.Direct.InvalidResponse" = "Hark 返回了无效响应。";
-"Hark.Direct.RefreshHistory" = "刷新对话历史";
 "Hark.Direct.SignInBannerTitle" = "开启 Hark 手机直连";
 "Hark.Direct.SignInBannerSubtitle" = "在本机登录 Hark 后，电脑离线时也能在原生聊天页继续对话。";
 "Hark.Direct.ExpiredBannerTitle" = "Hark 直连登录已过期";
@@ -328,16 +287,12 @@
 /* Mobile-First Standalone & On-Device Rooms */
 "Platform.Tag.NativeDirect" = "原生直连";
 "Platform.Tag.WebSession" = "网页会话";
-"Platform.Tag.SignedIn" = "已登录";
 
 "Status.OnDevice" = "本机直连";
 "Status.DirectCount" = "直连 · %lld";
 "AddAgent.Sheet.Title" = "添加 AI 助手";
-"AddAgent.Sheet.Subtitle" = "标记「原生直连」的平台可直接在手机上原生聊天，其余平台打开独立网页会话。";
 "Settings.DirectAgents.Section" = "本机直连账号";
 "Rooms.Empty.OnDeviceSubtitle" = "直接在手机上拉起已登录的多个 AI 助手，组建本机协作群聊。";
-"Room.Local.NeedTwoDirectAgents" = "请先登录至少两个原生直连助手（Gemini、Dot、Muse 或 Hark），即可创建本机群聊。";
-"Room.Local.HeaderDirect" = "本机直连 · %lld 位成员";
 "Room.Local.SignInPrompt" = "请先在设置中登录群成员账号";
 "Room.Local.Delete" = "删除群聊";
 "Room.Rename.Message" = "只修改本机上的群聊名称。";
@@ -355,6 +310,7 @@
 "Room.Local.UnsupportedPlatform" = "%@ 暂不支持手机端原生直连群聊。";
 "Room.Local.NotSignedIn" = "请先在设置中登录 %@ 才能在群聊中调用。";
 "Room.Local.EmptyReply" = "%@ 返回了空内容。";
+"Room.Local.NoAnswer" = "%@ 这一轮没有给出回答，请重试。";
 "Room.Local.WebMembersDisabled" = "%@ 是网页会话。请先在设置里打开「群聊使用网页会话（实验）」。";
 "Room.Local.HarkProjectUnavailable" = "无法为 %@ 创建独立的 Hark 项目，因此没有向 Hark 主会话发送任何内容。";
 "Room.Hark.Quote" = "%@ 说：%@";
@@ -363,13 +319,6 @@
 "Settings.Rooms.Section" = "群聊";
 "Settings.Rooms.WebMembers.Title" = "群聊使用网页会话（实验）";
 "Settings.Rooms.WebMembers.Subtitle" = "默认关闭，群聊只用直连助手。打开后也能把网页会话拉进群，但它靠操作网页实现，稳定性较差。";
-"Local Codex" = "本机 Codex";
-"Desktop preview only" = "仅限电脑预览";
-"Open Add Agent → Local Codex in BotLoft on your computer. This previews existing sessions there. iPhone chat and history sync are not available yet." = "在电脑上的 BotLoft 打开「添加 Agent → 本机 Codex」，就能预览已有会话。iPhone 暂不支持续聊和同步历史。";
-"Local Antigravity" = "本机 Antigravity";
-"Not connected yet" = "暂未接入";
-"Local Antigravity is not connected yet. Agy Cloud under More platforms opens the web version." = "本机 Antigravity 暂未接入。「更多平台」里的 Agy Cloud 是网页版。";
-"More platforms" = "更多平台";
 
 /* Web-First Native Shell */
 "Platform.Tag.Added" = "已添加";

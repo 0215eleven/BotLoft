@@ -8,7 +8,7 @@ A native SwiftUI app (iOS 17+) that keeps your personal AI agents in one place o
 - **Two ways to connect an agent**
   - **Web session**: the agent's own website inside a native shell, with its own isolated cookies.
   - **Direct**: a native chat that talks to the agent's service from the phone after you sign in once (Hark, Gemini Web, ChatGPT Dot, Meta Muse).
-- **Rooms**: put several agents in one conversation. Auto mode lets them hand off to each other with `@mentions`; Manual mode asks the mentioned agents (or everyone, with `@all`) at the same time.
+- **Rooms**: put several agents in one conversation, in one of four modes. Parallel asks the mentioned agents (or everyone, with `@all`) at the same time; Peer review has one agent draft, the others review and the last one write the final answer; Relay lets agents answer in turn and hand off with `@mentions`; Commander has one agent split the work and sum up.
 
 Direct modes rely on each service's private web protocols. They can stop working when a service changes, and the web session is always available as a fallback.
 

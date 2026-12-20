@@ -54,6 +54,8 @@ public enum LocalRoomError: LocalizedError, Sendable {
     case unsupportedPlatform(String)
     case notSignedIn(String)
     case emptyReply(String)
+    /// The member answered with a stock failure sentence instead of a reply.
+    case noAnswer(String)
     case webMembersDisabled(String)
     case harkProjectUnavailable(String)
 
@@ -72,6 +74,11 @@ public enum LocalRoomError: LocalizedError, Sendable {
         case .emptyReply(let name):
             return String.localizedStringWithFormat(
                 String(localized: "Room.Local.EmptyReply", defaultValue: "%@ returned an empty reply."),
+                name
+            )
+        case .noAnswer(let name):
+            return String.localizedStringWithFormat(
+                String(localized: "Room.Local.NoAnswer", defaultValue: "%@ did not give an answer this time. Try again."),
                 name
             )
         case .webMembersDisabled(let name):
@@ -834,6 +841,9 @@ public enum LocalRoomOrchestrator {
             guard !text.isEmpty || !media.isEmpty else {
                 throw LocalRoomError.emptyReply(member.name)
             }
+            if media.isEmpty, GeminiWebDirectProtocol.isStockFailureReply(text) {
+                throw LocalRoomError.noAnswer(member.name)
+            }
             let nextSid = snap.conversationId.isEmpty
                 ? existingSessionId
                 : GeminiWebDirectProtocol.normalizeConversationId(snap.conversationId)
@@ -843,91 +853,33 @@ public enum LocalRoomOrchestrator {
             guard let creds = context.dotCredentials, creds.isUsableOrRefreshable() else {
                 throw LocalRoomError.notSignedIn(member.name)
             }
-            if !context.dotModelId.isEmpty {
-                let safeThreadId: String? = {
-                    guard let sid = existingSessionId, !sid.isEmpty, !context.excludedDotThreadIds.contains(sid) else {
-                        return nil
-                    }
-                    return sid
-                }()
-                let update = try await DotDirectClient.shared.streamNativeTurn(
-                    credentials: creds,
-                    text: prompt,
-                    threadId: safeThreadId,
-                    model: context.dotModelId,
-                    effort: "medium"
-                ) { partial in
-                    await onPartialText(partial.text)
+            // Rooms always run Dot on a native thread. The Dot Room path needed an extra Dot
+            // profile in the account, which many accounts cannot create ("Additional dots are
+            // not enabled"), and it is no longer used from here.
+            let model = context.dotModelId.isEmpty ? DotDirectProtocol.defaultNativeModel : context.dotModelId
+            let safeThreadId: String? = {
+                guard let sid = existingSessionId, !sid.isEmpty, !context.excludedDotThreadIds.contains(sid) else {
+                    return nil
                 }
-                let text = update.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !text.isEmpty else {
-                    throw LocalRoomError.emptyReply(member.name)
-                }
-                return LocalRoomMemberReply(
-                    text: text,
-                    media: [],
-                    updatedSessionId: update.threadId.isEmpty ? safeThreadId : update.threadId
-                )
-            }
-
-            // Dot Room (Calpico) mode: ALWAYS use an isolated dedicated room/profile for Rooms,
-            // never writing into single-chat's active or primary Dot messaging room.
-            let profiles = (try? await DotDirectClient.shared.listProfiles(credentials: creds)) ?? []
-            var excludedRooms = context.excludedDotRoomIds
-            if let primaryRoom = DotDirectProtocol.selectDotProfile(from: profiles)?.messagingRoomId, !primaryRoom.isEmpty {
-                excludedRooms.insert(primaryRoom)
-            }
-            if let passedProfileRoom = context.dotProfile?.messagingRoomId, !passedProfileRoom.isEmpty {
-                excludedRooms.insert(passedProfileRoom)
-            }
-
-            let profile: DotDirectProfile
-            if let dedicated = DotDirectProtocol.selectDedicatedRoomProfile(
-                from: profiles,
-                existingRoomId: existingSessionId,
-                excludedSingleChatRoomIds: excludedRooms
-            ) {
-                profile = dedicated
-            } else {
-                profile = try await DotDirectClient.shared.createProfile(
-                    credentials: creds,
-                    displayName: "BotLoft Room",
-                    hasExisting: !profiles.isEmpty
-                )
-            }
-            let replies = try await DotDirectClient.shared.sendAndWatchRoomReply(
+                return sid
+            }()
+            let update = try await DotDirectClient.shared.streamNativeTurn(
                 credentials: creds,
-                dotId: profile.id,
-                roomId: profile.messagingRoomId,
                 text: prompt,
-                attachments: [],
-                onReply: { partials in
-                    let joined = partials.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n\n")
-                    if !joined.isEmpty {
-                        await onPartialText(joined)
-                    }
-                },
-                onActivity: { _ in }
-            )
-            let combinedText = replies.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n\n")
-            let rawMedia = replies.flatMap { msg in
-                DotDirectProtocol.toSyncedMessages(roomMessages: [msg], botId: member.botId, accountId: "local")
-                    .compactMap(\.media)
-                    .flatMap { $0 }
+                threadId: safeThreadId,
+                model: model,
+                effort: "medium"
+            ) { partial in
+                await onPartialText(partial.text)
             }
-            let resolvedMedia: [SyncedMediaPart]
-            if rawMedia.isEmpty {
-                resolvedMedia = []
-            } else {
-                resolvedMedia = await DotDirectClient.shared.resolveMediaParts(credentials: creds, parts: rawMedia)
-            }
-            guard !combinedText.isEmpty || !resolvedMedia.isEmpty else {
+            let text = update.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else {
                 throw LocalRoomError.emptyReply(member.name)
             }
             return LocalRoomMemberReply(
-                text: combinedText,
-                media: resolvedMedia,
-                updatedSessionId: profile.messagingRoomId
+                text: text,
+                media: [],
+                updatedSessionId: update.threadId.isEmpty ? safeThreadId : update.threadId
             )
 
         case .metaMuse:

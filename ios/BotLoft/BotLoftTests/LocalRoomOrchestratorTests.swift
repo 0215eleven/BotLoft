@@ -353,6 +353,12 @@ final class LocalRoomOrchestratorTests: XCTestCase {
         )
     }
 
+    func testNoAnswerErrorNamesTheMember() {
+        let message = LocalRoomError.noAnswer("Gemini Web").errorDescription ?? ""
+        XCTAssertTrue(message.contains("Gemini Web"))
+        XCTAssertNotEqual(message, LocalRoomError.emptyReply("Gemini Web").errorDescription)
+    }
+
     func testLocalRoomCodableRoundTrip() throws {
         var room = SyncedRoom(
             id: "room_ios_abc123",

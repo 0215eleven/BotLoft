@@ -456,6 +456,19 @@ public final class BotLoftStore {
             .appendingPathComponent("roundtables.json")
     }
 
+    /// Name prefix of the videos written to the temporary folder so they can be played.
+    public nonisolated static let temporaryVideoPrefix = "botloft_vid_"
+
+    /// Removes media the app wrote to a temporary folder: videos prepared for playback, in
+    /// the given folder, and the Hark reply file downloaded last.
+    nonisolated static func removeTemporaryMediaFiles(in folder: URL = FileManager.default.temporaryDirectory) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        for name in names where name.hasPrefix(temporaryVideoPrefix) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
+        HarkDirectClient.removeDownloadedReplyFiles()
+    }
+
     public func wipeAllLocalData() {
         let standaloneWebBotIds = snapshot.bots.filter(\.isStandaloneWeb).map(\.id)
         signOutHarkDirect()
@@ -481,6 +494,7 @@ public final class BotLoftStore {
         customBotNames = [:]
         BotNameOverrides.save([:])
         dotNativeThreadByBotId = [:]
+        Self.removeTemporaryMediaFiles()
         // The Roundtable feature is gone, but the records it left behind are still user data.
         if let legacyRoundtables = Self.legacyRoundtableFileURL {
             try? FileManager.default.removeItem(at: legacyRoundtables)
@@ -880,6 +894,7 @@ public final class BotLoftStore {
         harkDirectAuthExpired = false
         harkDirectStatusError = nil
         KeychainStore.clearHarkDirectCredentials()
+        Task { await HarkDirectClient.shared.clearCaches() }
         for bot in snapshot.bots where bot.platformId == .hark && !bot.isStandaloneWeb {
             typingByBotId[bot.id] = false
         }

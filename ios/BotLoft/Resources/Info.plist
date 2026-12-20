@@ -27,6 +27,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Take photos to send to your agents in web sessions.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Save images and videos from your chats to your photo library.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>PlusJakartaSans-Regular.ttf</string>

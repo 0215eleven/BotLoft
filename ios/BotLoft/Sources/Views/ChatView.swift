@@ -857,7 +857,7 @@ struct ChatView: View {
         let b64 = String(source[commaRange.upperBound...])
         guard let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters) else { return nil }
         let hash = UInt(bitPattern: part.path.hashValue)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("botloft_vid_\(hash).\(ext)")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(BotLoftStore.temporaryVideoPrefix)\(hash).\(ext)")
         if !FileManager.default.fileExists(atPath: url.path) {
             try? data.write(to: url, options: .atomic)
         }
