@@ -1,33 +1,17 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct SyncSettingsView: View {
     @Bindable var store: BotLoftStore
-    @Binding var showQRScanner: Bool
-
-    @State private var showBundleImporter = false
-    @State private var pendingBundleData: Data?
-    @State private var pendingBundleName = ""
-    @State private var bundleTransferKey = ""
-    @State private var showTransferKeyPrompt = false
-    @State private var importNotice: String?
-    @State private var importError: String?
     @State private var showWipeConfirm = false
-    @State private var relayDraft = ""
-    @State private var relaySaving = false
-    @State private var relayNotice: String?
-    @State private var relayError: String?
     @State private var showHarkDirectLogin = false
     @State private var showGeminiWebDirectLogin = false
     @State private var showDotDirectLogin = false
     @State private var showMuseDirectLogin = false
-    @State private var showDesktopBridgeSection = false
     @State private var headerBottomY: CGFloat = 0
     private let theme = ThemeStore.shared
 
-    init(store: BotLoftStore, showQRScanner: Binding<Bool>) {
+    init(store: BotLoftStore) {
         self._store = Bindable(store)
-        self._showQRScanner = showQRScanner
     }
 
     var body: some View {
@@ -59,7 +43,7 @@ struct SyncSettingsView: View {
                     .font(ArkFont.bold(19))
                     .tracking(-0.4)
                 Spacer()
-                Text(store.pairedDesktop == nil ? "ON-DEVICE" : "SELF-HOSTED")
+                Text("ON-DEVICE")
                     .font(ArkFont.mono(10))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 9)
@@ -72,34 +56,6 @@ struct SyncSettingsView: View {
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { headerBottomY = $0 }
         }
         .background { ArkBackdrop() }
-        .onAppear {
-            relayDraft = store.pairedDesktop?.relayUrl ?? ""
-            if store.pairedDesktop != nil {
-                showDesktopBridgeSection = true
-            }
-        }
-        .onChange(of: store.pairedDesktop?.relayUrl) { _, newValue in
-            relayDraft = newValue ?? ""
-        }
-        .fileImporter(
-            isPresented: $showBundleImporter,
-            allowedContentTypes: [.data, .json],
-            allowsMultipleSelection: false
-        ) { result in
-            handleFileImport(result)
-        }
-        .alert(String(localized: "Enter Transfer Key"), isPresented: $showTransferKeyPrompt) {
-            TextField(String(localized: "Paste the Key from Desktop"), text: $bundleTransferKey)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            Button(String(localized: "Cancel"), role: .cancel) {
-                pendingBundleData = nil
-                bundleTransferKey = ""
-            }
-            Button(String(localized: "Decrypt and Import")) { decryptPendingBundle() }
-        } message: {
-            Text(pendingBundleName)
-        }
         .confirmationDialog(String(localized: "Clear Local Sync Cache and Keys?"), isPresented: $showWipeConfirm, titleVisibility: .visible) {
             Button(String(localized: "Clear All Data"), role: .destructive) { store.wipeAllLocalData() }
             Button(String(localized: "Cancel"), role: .cancel) {}
@@ -228,133 +184,6 @@ struct SyncSettingsView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(palette.name)
         .accessibilityAddTraits(active ? .isSelected : [])
-    }
-
-    /// Luminous Liquid Glass Desktop Bridge Hero Card
-    private var obsidianBridgeHeroCard: some View {
-        ZStack(alignment: .topTrailing) {
-            RadialGradient(
-                colors: [
-                    (store.connectionState.isBridgeConnected ? ArkTheme.emerald : ArkTheme.prismBlue).opacity(0.16),
-                    ArkTheme.prismViolet.opacity(0.08),
-                    .clear
-                ],
-                center: .topTrailing,
-                startRadius: 4,
-                endRadius: 190
-            )
-
-            VStack(alignment: .leading, spacing: 14) {
-                if let desktop = store.pairedDesktop {
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 6) {
-                                LivingPulseDot(
-                                    color: store.connectionState.isBridgeConnected ? ArkTheme.emerald : .gray,
-                                    size: 6.5,
-                                    animated: store.connectionState.isBridgeConnected
-                                )
-                                Text(
-                                    store.connectionState.isBridgeConnected
-                                        ? (desktop.isRelayActive ? "LIVE · HTTPS RELAY" : "LIVE · LAN")
-                                        : "OFFLINE"
-                                )
-                                    .font(ArkFont.mono(10))
-                                    .foregroundStyle(store.connectionState.isBridgeConnected ? ArkTheme.emerald : .secondary)
-                            }
-
-                            Text(desktop.hostName)
-                                .font(ArkFont.bold(17))
-                                .foregroundStyle(.primary)
-                                .padding(.top, 2)
-
-                            Text("\(desktop.activeEndpointLabel) · \(desktop.fingerprint)")
-                                .font(ArkFont.mono(11))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-
-                        Spacer()
-
-                        Text("\(store.snapshot.bots.count) BOTS")
-                            .font(ArkFont.mono(10))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(ArkTheme.subtleFill, in: Capsule())
-                    }
-
-                    LiquidGlassContainer(spacing: 8) {
-                        HStack(spacing: 8) {
-                            Button {
-                                Task { await store.reconnectDesktop() }
-                            } label: {
-                                Label(String(localized: "Reconnect"), systemImage: "arrow.clockwise")
-                                    .font(ArkFont.semibold(12.5))
-                                    .foregroundStyle(.primary)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 36)
-                                    .liquidGlassCapsule(interactive: true)
-                            }
-                            .buttonStyle(.plain)
-
-                            Button {
-                                showQRScanner = true
-                            } label: {
-                                Label(String(localized: "Scan Again"), systemImage: "qrcode.viewfinder")
-                                    .font(ArkFont.semibold(12.5))
-                                    .foregroundStyle(ArkTheme.onInk)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 36)
-                                    .background(ArkTheme.ink, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-
-                            Button {
-                                store.unpairDesktop()
-                            } label: {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundStyle(ArkTheme.rose)
-                                    .frame(width: 36, height: 36)
-                                    .liquidGlassCircle(interactive: true, tint: ArkTheme.rose.opacity(0.18))
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(String(localized: "Unpair"))
-                        }
-                    }
-                } else {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(String(localized: "No Desktop Paired"))
-                                .font(ArkFont.bold(16))
-                                .foregroundStyle(.primary)
-                            Text("LAN · Tailscale · HTTPS Relay")
-                                .font(ArkFont.mono(11))
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button {
-                            showQRScanner = true
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: "qrcode.viewfinder")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                Text(String(localized: "Scan"))
-                                    .font(ArkFont.semibold(12.5))
-                            }
-                            .foregroundStyle(ArkTheme.onInk)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(ArkTheme.ink, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            .padding(16)
-        }
-        .liquidGlassCard(cornerRadius: 22)
     }
 
     private var roomsExperimentCard: some View {
@@ -495,20 +324,6 @@ struct SyncSettingsView: View {
                     Spacer(minLength: 4)
                 }
 
-                if store.pairedDesktop != nil {
-                    Toggle(isOn: $store.preferDirectHark) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(String(localized: "Hark.Direct.PreferToggle", defaultValue: "Always Use Mobile Direct"))
-                                .font(ArkFont.medium(13))
-                                .foregroundStyle(.primary)
-                            Text(String(localized: "Hark.Direct.PreferSubtitle", defaultValue: "Automatically used when your computer is offline. Enable to bypass the desktop bridge even when online."))
-                                .font(ArkFont.regular(11))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .tint(PlatformId.hark.brandColor)
-                }
-
                 HStack(spacing: 8) {
                     Button {
                         showHarkDirectLogin = true
@@ -603,20 +418,6 @@ struct SyncSettingsView: View {
                         .lineLimit(2)
                     }
                     Spacer(minLength: 4)
-                }
-
-                if store.pairedDesktop != nil {
-                    Toggle(isOn: $store.preferDirectGeminiWeb) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(String(localized: "Hark.Direct.PreferToggle", defaultValue: "Always Use Mobile Direct"))
-                                .font(ArkFont.medium(13))
-                                .foregroundStyle(.primary)
-                            Text(String(localized: "Hark.Direct.PreferSubtitle", defaultValue: "Automatically used when your computer is offline. Enable to bypass the desktop bridge even when online."))
-                                .font(ArkFont.regular(11))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .tint(PlatformId.geminiWeb.brandColor)
                 }
 
                 HStack(spacing: 8) {
@@ -721,20 +522,6 @@ struct SyncSettingsView: View {
 
                 if signedIn {
                     dotQuotaBlock
-                }
-
-                if store.pairedDesktop != nil {
-                    Toggle(isOn: $store.preferDirectDot) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(String(localized: "Hark.Direct.PreferToggle", defaultValue: "Always Use Mobile Direct"))
-                                .font(ArkFont.medium(13))
-                                .foregroundStyle(.primary)
-                            Text(String(localized: "Hark.Direct.PreferSubtitle", defaultValue: "Automatically used when your computer is offline. Enable to bypass the desktop bridge even when online."))
-                                .font(ArkFont.regular(11))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .tint(PlatformId.dot.brandColor)
                 }
 
                 HStack(spacing: 8) {
@@ -930,20 +717,6 @@ struct SyncSettingsView: View {
                     Spacer(minLength: 4)
                 }
 
-                if store.pairedDesktop != nil {
-                    Toggle(isOn: $store.preferDirectMuse) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(String(localized: "Hark.Direct.PreferToggle", defaultValue: "Always Use Mobile Direct"))
-                                .font(ArkFont.medium(13))
-                                .foregroundStyle(.primary)
-                            Text(String(localized: "Hark.Direct.PreferSubtitle", defaultValue: "Automatically used when your computer is offline. Enable to bypass the desktop bridge even when online."))
-                                .font(ArkFont.regular(11))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .tint(PlatformId.metaMuse.brandColor)
-                }
-
                 HStack(spacing: 8) {
                     Button {
                         showMuseDirectLogin = true
@@ -986,178 +759,6 @@ struct SyncSettingsView: View {
         }
     }
 
-    private var desktopBridgeDisclosureCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                    showDesktopBridgeSection.toggle()
-                }
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "desktopcomputer")
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 28, height: 28)
-                        .background(ArkTheme.subtleFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(String(localized: "Settings.DesktopBridge.Title", defaultValue: "Desktop Bridge (Optional)"))
-                            .font(ArkFont.semibold(13.5))
-                            .foregroundStyle(.primary)
-                        Text(
-                            store.pairedDesktop != nil
-                                ? (store.pairedDesktop?.hostName ?? "")
-                                : String(localized: "Settings.DesktopBridge.Subtitle", defaultValue: "Not required. Expand only if you want to pair with BotLoft Desktop.")
-                        )
-                        .font(ArkFont.regular(11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    }
-                    Spacer(minLength: 4)
-                    Image(systemName: showDesktopBridgeSection ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .liquidGlassCard(cornerRadius: 18)
-            }
-            .buttonStyle(.plain)
-
-            if showDesktopBridgeSection {
-                obsidianBridgeHeroCard
-                if store.pairedDesktop != nil {
-                    relaySettingsCard
-                }
-                offlineBundleCard
-            }
-        }
-    }
-
-    private var offlineBundleCard: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            sectionLabel(String(localized: "Offline Sync Bundle"))
-
-            VStack(spacing: 0) {
-                Button {
-                    showBundleImporter = true
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "arrow.down.doc")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.primary)
-                            .frame(width: 30, height: 30)
-                            .background(ArkTheme.subtleFill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                        Text(String(localized: "Import Encrypted .botloft-sync Bundle"))
-                            .font(ArkFont.medium(13.5))
-                            .foregroundStyle(.primary)
-                        Spacer()
-                        Text("AirDrop")
-                            .font(ArkFont.mono(10.5))
-                            .foregroundStyle(.secondary)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 11)
-                }
-                .buttonStyle(.plain)
-
-                if let importNotice {
-                    Divider().padding(.leading, 14)
-                    Label(importNotice, systemImage: "checkmark.circle.fill")
-                        .font(ArkFont.medium(12))
-                        .foregroundStyle(ArkTheme.emerald)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                }
-                if let importError {
-                    Divider().padding(.leading, 14)
-                    Label(importError, systemImage: "exclamationmark.triangle.fill")
-                        .font(ArkFont.medium(12))
-                        .foregroundStyle(ArkTheme.rose)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                }
-            }
-            .liquidGlassCard(cornerRadius: 20)
-        }
-    }
-
-    private var relaySettingsCard: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            sectionLabel(String(localized: "Public HTTPS Relay"))
-
-            VStack(alignment: .leading, spacing: 10) {
-                Text(String(localized: "Used automatically on 4G/5G when your phone leaves the desktop Wi-Fi. LAN is always tried first."))
-                    .font(ArkFont.regular(12))
-                    .foregroundStyle(.secondary)
-
-                TextField("https://botloft.example.com", text: $relayDraft)
-                    .font(ArkFont.mono(12.5))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .padding(.horizontal, 12)
-                    .frame(height: 40)
-                    .background(ArkTheme.subtleFill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-
-                HStack(spacing: 8) {
-                    Button {
-                        Task { await saveRelayUrl(relayDraft) }
-                    } label: {
-                        HStack(spacing: 6) {
-                            if relaySaving {
-                                ProgressView()
-                                    .controlSize(.small)
-                            }
-                            Text(String(localized: "Save Relay"))
-                                .font(ArkFont.semibold(12.5))
-                        }
-                        .foregroundStyle(ArkTheme.onInk)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 36)
-                        .background(ArkTheme.ink, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(relaySaving)
-
-                    if store.pairedDesktop?.relayUrl != nil || !relayDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Button {
-                            relayDraft = ""
-                            Task { await saveRelayUrl("") }
-                        } label: {
-                            Text(String(localized: "Clear"))
-                                .font(ArkFont.medium(12.5))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 14)
-                                .frame(height: 36)
-                                .background(ArkTheme.subtleFill, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(relaySaving)
-                    }
-                }
-
-                if let relayNotice {
-                    Label(relayNotice, systemImage: "checkmark.circle.fill")
-                        .font(ArkFont.medium(12))
-                        .foregroundStyle(ArkTheme.emerald)
-                }
-                if let relayError {
-                    Label(relayError, systemImage: "exclamationmark.triangle.fill")
-                        .font(ArkFont.medium(12))
-                        .foregroundStyle(ArkTheme.rose)
-                }
-            }
-            .padding(14)
-            .liquidGlassCard(cornerRadius: 20)
-        }
-    }
-
     private var footerActions: some View {
         VStack(spacing: 12) {
             Button {
@@ -1172,62 +773,12 @@ struct SyncSettingsView: View {
             }
             .buttonStyle(.plain)
 
-            Text("AES-256-GCM · Keychain · Direct or Self-Hosted Relay")
+            Text("Keychain · On-Device")
                 .font(ArkFont.mono(10))
                 .foregroundStyle(.tertiary)
                 .frame(maxWidth: .infinity)
         }
         .padding(.top, 2)
-    }
-
-    private func saveRelayUrl(_ value: String) async {
-        relaySaving = true
-        relayNotice = nil
-        relayError = nil
-        defer { relaySaving = false }
-        do {
-            try await store.updateRelayUrl(value)
-            relayDraft = store.pairedDesktop?.relayUrl ?? ""
-            relayNotice = relayDraft.isEmpty
-                ? String(localized: "Relay cleared")
-                : String(localized: "Relay saved")
-        } catch {
-            relayError = error.localizedDescription
-        }
-    }
-
-    private func handleFileImport(_ result: Result<[URL], Error>) {
-        importNotice = nil
-        importError = nil
-        switch result {
-        case .success(let urls):
-            guard let url = urls.first else { return }
-            let access = url.startAccessingSecurityScopedResource()
-            defer { if access { url.stopAccessingSecurityScopedResource() } }
-            do {
-                pendingBundleData = try Data(contentsOf: url)
-                pendingBundleName = url.lastPathComponent
-                bundleTransferKey = ""
-                showTransferKeyPrompt = true
-            } catch {
-                importError = error.localizedDescription
-            }
-        case .failure(let error):
-            importError = error.localizedDescription
-        }
-    }
-
-    private func decryptPendingBundle() {
-        guard let data = pendingBundleData else { return }
-        do {
-            try store.importOfflineBundle(fileData: data, transferKey: bundleTransferKey)
-            importNotice = String.localizedStringWithFormat(String(localized: "Agents Imported: %lld"), store.snapshot.bots.count)
-            importError = nil
-        } catch {
-            importError = String(localized: "Incorrect Key or Damaged File")
-        }
-        pendingBundleData = nil
-        bundleTransferKey = ""
     }
 }
 

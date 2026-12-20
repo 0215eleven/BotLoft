@@ -217,10 +217,9 @@ final class GeminiWebDirectTests: XCTestCase {
         )
     }
 
-    func testPlatformIdAndDesktopSyncCapabilitiesIncludeGeminiWeb() throws {
+    func testPlatformIdDecodesGeminiWeb() throws {
         let decoded = try JSONDecoder().decode(PlatformId.self, from: Data("\"gemini-web\"".utf8))
         XCTAssertEqual(decoded, .geminiWeb)
         XCTAssertTrue(decoded.supportsNativeMobileDirect)
-        XCTAssertTrue(DesktopBridgeClient.syncCapabilities.contains("gemini-web-platform-v1"))
     }
 }

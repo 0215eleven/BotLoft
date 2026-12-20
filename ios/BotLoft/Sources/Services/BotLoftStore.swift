@@ -2,36 +2,22 @@ import Foundation
 import Observation
 import UserNotifications
 
-public enum BridgeConnectionState: Equatable {
-    case unpaired
-    case connecting
-    case connected(hostName: String, activeHost: String)
-    case offline(hostName: String)
+/// Shown to the user when a room cannot be created.
+public struct RoomCreationError: LocalizedError, Equatable {
+    public let message: String
 
-    public var isBridgeConnected: Bool {
-        if case .connected = self { return true }
-        return false
+    public init(_ message: String) {
+        self.message = message
     }
-}
 
-public struct PendingApprovalItem: Identifiable, Equatable {
-    public var id: String { "\(accountId)::\(approval.id)" }
-    public let accountId: String
-    public let botName: String
-    public let platformId: PlatformId
-    public let approval: SyncedApproval
+    public var errorDescription: String? { message }
 }
 
 @Observable
 @MainActor
 public final class BotLoftStore {
     public var snapshot: WorkspaceSnapshot = .empty
-    public var pairedDesktop: PairedDesktopInfo?
-    public var connectionState: BridgeConnectionState = .unpaired
     public var typingByBotId: [String: Bool] = [:]
-    public var desktopCapabilities: Set<String> = []
-    public var lastError: String?
-    public var pairingBusy = false
 
     // MARK: - Direct Hark State (Mobile Direct Mode)
     public var harkDirectCredentials: HarkDirectCredentials?
@@ -122,7 +108,6 @@ public final class BotLoftStore {
     // MARK: - Local Bot Renames (display-only, this device)
     public private(set) var customBotNames: [String: String] = BotNameOverrides.load()
 
-    private let bridge = DesktopBridgeClient()
     private let diskStore = WorkspaceDiskStore(
         directory: BotLoftStore.workspaceDirectory,
         legacyFile: BotLoftStore.cacheUrl
@@ -130,8 +115,6 @@ public final class BotLoftStore {
     private var cacheSaveRevision: UInt64 = 0
     /// False until the cache has been read from disk; the app shows a placeholder until then.
     public private(set) var isWorkspaceLoaded = false
-    private var reconnectTask: Task<Void, Never>?
-    private var reconnectAttempt: Int = 0
     private var cacheSaveTask: Task<Void, Never>?
     private var pendingDeltas: [String: SyncedMessage] = [:]
     private var deltaFlushTask: Task<Void, Never>?
@@ -171,7 +154,6 @@ public final class BotLoftStore {
         self.roundtables = RoundtableStore()
         // Desktop pairing is retired: the app works on its own and never reconnects to a computer.
         KeychainStore.clearPairedDesktop()
-        self.pairedDesktop = nil
         self.harkDirectCredentials = KeychainStore.loadHarkDirectCredentials()
         self.preferDirectHark = UserDefaults.standard.bool(forKey: HarkDirectAuth.preferDirectDefaultsKey)
         self.geminiWebDirectCredentials = KeychainStore.loadGeminiWebDirectCredentials()
@@ -265,27 +247,13 @@ public final class BotLoftStore {
         }
     }
 
-    public var pendingApprovals: [PendingApprovalItem] {
-        var list: [PendingApprovalItem] = []
-        for (accountId, items) in snapshot.approvals {
-            let bot = snapshot.bots.first { $0.activeAccountId == accountId }
-            let acc = snapshot.accounts[accountId]
-            let platform = bot?.platformId ?? acc?.platformId ?? .metaMuse
-            let name = bot?.name ?? acc?.displayName ?? platform.displayName
-            for apr in items where apr.status == "pending" {
-                list.append(PendingApprovalItem(accountId: accountId, botName: name, platformId: platform, approval: apr))
-            }
-        }
-        return list
-    }
-
     public var isHarkDirectSignedIn: Bool {
         harkDirectCredentials?.hasSessionCookie == true && !harkDirectAuthExpired
     }
 
     public func isHarkDirectActive(for bot: SyncedBot) -> Bool {
         guard bot.platformId == .hark, !bot.isStandaloneWeb else { return false }
-        return preferDirectHark || !connectionState.isBridgeConnected
+        return true
     }
 
     public var isGeminiWebDirectSignedIn: Bool {
@@ -294,7 +262,7 @@ public final class BotLoftStore {
 
     public func isGeminiWebDirectActive(for bot: SyncedBot) -> Bool {
         guard bot.platformId == .geminiWeb, !bot.isStandaloneWeb else { return false }
-        return preferDirectGeminiWeb || !connectionState.isBridgeConnected
+        return true
     }
 
     public var selectedGeminiWebModel: GeminiWebModelOption? {
@@ -309,7 +277,7 @@ public final class BotLoftStore {
 
     public func isDotDirectActive(for bot: SyncedBot) -> Bool {
         guard bot.platformId == .dot, !bot.isStandaloneWeb else { return false }
-        return preferDirectDot || !connectionState.isBridgeConnected
+        return true
     }
 
     public var selectedDotModel: DotDirectModelOption? {
@@ -324,7 +292,7 @@ public final class BotLoftStore {
 
     public func isMuseDirectActive(for bot: SyncedBot) -> Bool {
         guard bot.platformId == .metaMuse, !bot.isStandaloneWeb else { return false }
-        return preferDirectMuse || !connectionState.isBridgeConnected
+        return true
     }
 
     public func isNativeDirectSignedIn(for platform: PlatformId) -> Bool {
@@ -401,12 +369,6 @@ public final class BotLoftStore {
         if isMuseDirectActive(for: bot) {
             return isMuseDirectSignedIn ? .online : .offline
         }
-        // The snapshot's account status is the desktop's last report; while the bridge to that
-        // computer is down it is stale, so don't show a green "online" dot next to "Offline".
-        guard connectionState.isBridgeConnected else { return .offline }
-        if let acc = snapshot.accounts[bot.activeAccountId] {
-            return acc.status
-        }
         return .offline
     }
 
@@ -420,7 +382,7 @@ public final class BotLoftStore {
         if isGeminiWebDirectActive(for: bot) { return isGeminiWebDirectSignedIn }
         if isDotDirectActive(for: bot) { return isDotDirectSignedIn }
         if isMuseDirectActive(for: bot) { return isMuseDirectSignedIn }
-        return connectionState.isBridgeConnected
+        return false
     }
 
     public func transportSummary(for bot: SyncedBot) -> String {
@@ -463,115 +425,11 @@ public final class BotLoftStore {
             }
             return String(localized: "Muse.Direct.NotSignedIn", defaultValue: "Sign in to Meta Muse to chat directly from this iPhone.")
         }
-        if case .connected(let hostName, _) = connectionState {
-            if pairedDesktop?.isRelayActive == true {
-                return String.localizedStringWithFormat(String(localized: "Connected via HTTPS Relay · %@"), hostName)
-            }
-            return String.localizedStringWithFormat(String(localized: "Connected through %@"), hostName)
-        }
-        return String(localized: "Offline read-only cache. Reconnects when the desktop is reachable.")
-    }
-
-    // MARK: - QR Pairing & Desktop Reconnection (LAN + Self-Hosted HTTPS Relay)
-
-    public func pair(withUri rawUri: String) async {
-        guard let payload = PairingPayload.parse(rawUri) else {
-            lastError = String(localized: "Invalid QR code. Scan the pairing code in BotLoft’s desktop Mobile Sync settings.")
-            return
-        }
-        pairingBusy = true
-        lastError = nil
-        defer { pairingBusy = false }
-
-        do {
-            let (info, initialSnapshot) = try await bridge.pair(payload: payload)
-            self.pairedDesktop = info
-            self.desktopCapabilities = Set(info.serverCapabilities ?? [])
-            KeychainStore.savePairedDesktop(info)
-            applySnapshot(initialSnapshot)
-            connectionState = .connected(hostName: info.hostName, activeHost: info.activeHost)
-            openLiveSocket(for: info)
-            if ProcessInfo.processInfo.environment["BOTLOFT_TEST_PAIR_URI"] == nil {
-                requestNotificationPermission()
-            }
-        } catch {
-            lastError = error.localizedDescription
-        }
-    }
-
-    public func updateRelayUrl(_ rawUrl: String?) async throws {
-        guard var desktop = pairedDesktop else { return }
-        let trimmed = rawUrl?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if trimmed.isEmpty {
-            desktop.relayUrl = nil
-        } else {
-            guard let normalized = PairingPayload.normalizeRelayUrl(trimmed) else {
-                throw DesktopBridgeError.serverError(
-                    String(localized: "Relay URL must start with https:// (without query or credentials).")
-                )
-            }
-            desktop.relayUrl = normalized
-        }
-        self.pairedDesktop = desktop
-        KeychainStore.savePairedDesktop(desktop)
-        await reconnectDesktop()
-    }
-
-    public func reconnectDesktop() async {
-        guard var desktop = pairedDesktop else {
-            connectionState = .unpaired
-            return
-        }
-        connectionState = .connecting
-        lastError = nil
-
-        var hostsToTry: [String] = []
-        if !desktop.isRelayActive && !desktop.activeHost.isEmpty {
-            hostsToTry.append(desktop.activeHost)
-        }
-        for h in desktop.candidateHosts where !hostsToTry.contains(h) {
-            hostsToTry.append(h)
-        }
-
-        if let best = await bridge.probeBestHost(hosts: hostsToTry, port: desktop.port, relayUrl: desktop.relayUrl) {
-            desktop.activeHost = best
-            self.pairedDesktop = desktop
-            KeychainStore.savePairedDesktop(desktop)
-            do {
-                let (fresh, capabilities) = try await bridge.fetchSnapshotState(desktop: desktop)
-                desktop.serverCapabilities = capabilities
-                self.pairedDesktop = desktop
-                KeychainStore.savePairedDesktop(desktop)
-                desktopCapabilities = Set(capabilities)
-                applySnapshot(fresh)
-                reconnectAttempt = 0
-                connectionState = .connected(hostName: desktop.hostName, activeHost: best)
-                openLiveSocket(for: desktop)
-                return
-            } catch DesktopBridgeError.unauthorized {
-                lastError = DesktopBridgeError.unauthorized.localizedDescription
-                connectionState = .offline(hostName: desktop.hostName)
-                return
-            } catch {
-                lastError = error.localizedDescription
-            }
-        }
-        connectionState = .offline(hostName: desktop.hostName)
-    }
-
-    public func unpairDesktop() {
-        reconnectTask?.cancel()
-        reconnectTask = nil
-        Task { await bridge.disconnectWebSocket() }
-        KeychainStore.clearPairedDesktop()
-        pairedDesktop = nil
-        desktopCapabilities = []
-        connectionState = .unpaired
+        return String(localized: "Offline")
     }
 
     public func wipeAllLocalData() {
         let standaloneWebBotIds = snapshot.bots.filter(\.isStandaloneWeb).map(\.id)
-        unpairDesktop()
         signOutHarkDirect()
         signOutGeminiWebDirect()
         signOutDotDirect()
@@ -590,7 +448,6 @@ public final class BotLoftStore {
         RenderCache.shared.clearAll()
         snapshot = .empty
         typingByBotId = [:]
-        desktopCapabilities = []
         hiddenBotIds.removeAll()
         UserDefaults.standard.removeObject(forKey: Self.hiddenBotIdsDefaultsKey)
         customBotNames = [:]
@@ -685,22 +542,8 @@ public final class BotLoftStore {
         ]
 
         self.snapshot = snap
-        self.connectionState = .connected(hostName: "MacBook Pro", activeHost: "127.0.0.1")
     }
     #endif
-
-    // MARK: - Encrypted AirDrop Offline Bundle Import (.botloft-sync)
-
-    public func importOfflineBundle(fileData: Data, transferKey: String) throws {
-        let outer = try JSONDecoder().decode(OfflineSyncOuterBundle.self, from: fileData)
-        guard outer.format == "botark-sync-v1" else {
-            throw DesktopBridgeError.invalidResponse(String.localizedStringWithFormat(String(localized: "Unsupported sync bundle format: %@"), outer.format))
-        }
-        let plainData = try SyncCrypto.decryptAesGcmCombined(outer.payload, keyBase64Url: transferKey)
-        let inner = try JSONDecoder().decode(OfflineSyncInnerPayload.self, from: plainData)
-        applySnapshot(inner.snapshot)
-        lastError = nil
-    }
 
     // MARK: - Standalone Web Bots (No Computer Needed)
 
@@ -838,7 +681,7 @@ public final class BotLoftStore {
         return snapshot.bots[idx]
     }
 
-    // MARK: - Messaging & Approvals (Desktop Bridge via LAN or HTTPS Relay)
+    // MARK: - Messaging
 
     public func sendMessage(
         to bot: SyncedBot,
@@ -863,7 +706,7 @@ public final class BotLoftStore {
         }
 
         let clientMsgId = "ios_msg_\(UUID().uuidString.lowercased())"
-        var userMsg = SyncedMessage(
+        let userMsg = SyncedMessage(
             id: clientMsgId,
             botId: bot.id,
             accountId: bot.activeAccountId,
@@ -889,37 +732,17 @@ public final class BotLoftStore {
             await sendDirectMuseMessage(to: bot, text: trimmed, attachments: attachments, optimisticUserMsg: userMsg)
             return
         }
-        if let desktop = pairedDesktop, connectionState.isBridgeConnected {
-            userMsg.isLocalRelayMessage = true
-            appendOrUpdateMessage(botId: bot.id, message: userMsg)
-            do {
-                let messageId = try await bridge.sendMessage(
-                    desktop: desktop,
-                    botId: bot.id,
-                    text: trimmed,
-                    clientMessageId: clientMsgId,
-                    attachments: attachments
-                )
-                if messageId != clientMsgId {
-                    // Older desktops publish their own ID in the next snapshot.
-                    snapshot.messages[bot.id]?.removeAll { $0.id == clientMsgId && $0.isLocalRelayMessage }
-                }
-            } catch {
-                if let index = snapshot.messages[bot.id]?.firstIndex(where: { $0.id == clientMsgId && $0.isLocalRelayMessage }) {
-                    snapshot.messages[bot.id]?[index].delivery = "failed"
-                    snapshot.messages[bot.id]?[index].error = error.localizedDescription
-                }
-            }
-            return
-        }
         appendOrUpdateMessage(botId: bot.id, message: userMsg)
 
-        if !attachments.isEmpty && trimmed.isEmpty {
-            markMessageDelivery(botId: bot.id, messageId: clientMsgId, delivery: "failed", error: String(localized: "A desktop connection is required to send photos or videos."))
-            return
-        }
-
-        markMessageDelivery(botId: bot.id, messageId: clientMsgId, delivery: "failed", error: String(localized: "Connect to the desktop app to message this platform."))
+        markMessageDelivery(
+            botId: bot.id,
+            messageId: clientMsgId,
+            delivery: "failed",
+            error: String(
+                localized: "Chat.LegacyDesktopAgent",
+                defaultValue: "This agent came from the desktop app, which is no longer supported. Add it again with the + button."
+            )
+        )
     }
 
     @discardableResult
@@ -976,10 +799,6 @@ public final class BotLoftStore {
         }
         pendingDeltas.removeValue(forKey: bot.id)
         typingByBotId[bot.id] = false
-        if !isHarkDirectActive(for: bot) && !isGeminiWebDirectActive(for: bot) && !isDotDirectActive(for: bot) && !isMuseDirectActive(for: bot),
-           let desktop = pairedDesktop, connectionState.isBridgeConnected {
-            Task { await bridge.stopGeneration(desktop: desktop, botId: bot.id) }
-        }
     }
 
     public func startNewSession(for bot: SyncedBot) {
@@ -995,9 +814,7 @@ public final class BotLoftStore {
             Task { await startNewMuseSession(for: bot) }
             return
         }
-        if !isHarkDirectActive(for: bot), let desktop = pairedDesktop, connectionState.isBridgeConnected {
-            Task { await bridge.startNewSession(desktop: desktop, botId: bot.id) }
-        } else if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
+        if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
             bumpHarkDirectGeneration(for: bot.id)
             snapshot.bots[idx].activeSessionId = nil
             snapshot.messages[bot.id] = []
@@ -1366,7 +1183,7 @@ public final class BotLoftStore {
         }
     }
 
-    // MARK: - Hark projects (desktop bridge or direct on-device API)
+    // MARK: - Hark projects (direct on-device API)
 
     /// Bot whose Hark project switch / create is in flight (drives the header spinner).
     public var harkProjectBusyBotId: String?
@@ -1377,7 +1194,7 @@ public final class BotLoftStore {
         if isHarkDirectActive(for: bot) {
             return isHarkDirectSignedIn
         }
-        return pairedDesktop != nil && connectionState.isBridgeConnected
+        return false
     }
 
     public func switchHarkProject(for bot: SyncedBot, projectId: String) {
@@ -1404,22 +1221,7 @@ public final class BotLoftStore {
             return
         }
 
-        guard let desktop = pairedDesktop else { return }
-        // Optimistic: the desktop confirms with a snapshot carrying the new activeSessionId and
-        // that project's history.
-        if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
-            snapshot.bots[idx].activeSessionId = projectId
-        }
-        snapshot.messages[bot.id] = []
-        Task {
-            do {
-                try await bridge.switchHarkProject(desktop: desktop, botId: bot.id, projectId: projectId)
-            } catch {
-                harkProjectError = error.localizedDescription
-            }
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            if harkProjectBusyBotId == bot.id { harkProjectBusyBotId = nil }
-        }
+        harkProjectBusyBotId = nil
     }
 
     public func createHarkProject(for bot: SyncedBot, title: String) {
@@ -1477,16 +1279,7 @@ public final class BotLoftStore {
             return
         }
 
-        guard let desktop = pairedDesktop else { return }
-        Task {
-            do {
-                try await bridge.createHarkProject(desktop: desktop, botId: bot.id, title: trimmed)
-            } catch {
-                harkProjectError = error.localizedDescription
-            }
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
-            if harkProjectBusyBotId == bot.id { harkProjectBusyBotId = nil }
-        }
+        harkProjectBusyBotId = nil
     }
 
     public func refreshHarkProjects(for bot: SyncedBot) {
@@ -1498,8 +1291,6 @@ public final class BotLoftStore {
             }
             return
         }
-        guard let desktop = pairedDesktop else { return }
-        Task { await bridge.refreshHarkProjects(desktop: desktop, botId: bot.id) }
     }
 
     private func refreshHarkDirectProjectsNow(
@@ -2814,7 +2605,7 @@ public final class BotLoftStore {
     }
 
     public var canSendToRooms: Bool {
-        hasStandaloneBots || signedInDirectCount > 0 || connectionState.isBridgeConnected
+        hasStandaloneBots || signedInDirectCount > 0
     }
 
     public func isLocalRoomMemberReady(botId: String, platform: PlatformId?) -> Bool {
@@ -2830,15 +2621,7 @@ public final class BotLoftStore {
     }
 
     public func canSendToRoom(_ room: SyncedRoom) -> Bool {
-        if room.isLocalRoom {
-            return room.members.contains { member in
-                isLocalRoomMemberReady(botId: member.botId, platform: member.platform)
-            }
-        }
-        if connectionState.isBridgeConnected {
-            return true
-        }
-        return room.members.contains { member in
+        room.members.contains { member in
             isLocalRoomMemberReady(botId: member.botId, platform: member.platform)
         }
     }
@@ -2852,7 +2635,6 @@ public final class BotLoftStore {
     /// 1. Visible standalone Web Shell bots (Hark & pinned first) driven via `WebRoomDOMBridge`,
     ///    only while the experimental `webRoomMembersEnabled` switch is on
     /// 2. Signed-in on-device native direct bots
-    /// 3. Connected desktop bots when a desktop bridge is active
     public var eligibleRoomBots: [SyncedBot] {
         var result: [SyncedBot] = []
         var seen = Set<String>()
@@ -2872,17 +2654,6 @@ public final class BotLoftStore {
         for bot in snapshot.bots where !bot.isStandaloneWeb && isNativeDirectReady(for: bot) {
             if seen.insert(bot.id).inserted {
                 result.append(bot)
-            }
-        }
-        if connectionState.isBridgeConnected {
-            for bot in snapshot.bots where
-                bot.platformId.supportsCollabRooms &&
-                !bot.isStandaloneWeb &&
-                !bot.id.hasPrefix("bot_ios_") &&
-                status(for: bot).isLive {
-                if seen.insert(bot.id).inserted {
-                    result.append(bot)
-                }
             }
         }
         return result
@@ -2945,96 +2716,61 @@ public final class BotLoftStore {
             memberIds: memberIds,
             turnLimit: turnLimit
         ) {
-            throw DesktopBridgeError.serverError(validationError)
+            throw RoomCreationError(validationError)
         }
 
         let selectedBots = memberIds.compactMap { id in snapshot.bots.first(where: { $0.id == id }) }
         let allLocalReady = selectedBots.count == memberIds.count && selectedBots.allSatisfy { bot in
             (bot.isStandaloneWeb && bot.platformId.supportsCollabRooms) || isNativeDirectReady(for: bot)
         }
-        let useDesktopBridge = !allLocalReady
-            && connectionState.isBridgeConnected
-            && desktopCapabilities.contains(DesktopBridgeClient.roomCreateCapability)
-            && pairedDesktop != nil
-
-        if !useDesktopBridge {
-            guard allLocalReady else {
-                throw DesktopBridgeError.serverError(
-                    String(
-                        localized: "Room.Local.NeedTwoWebOrDirectAgents",
-                        defaultValue: "Add at least two AI agents (e.g. Hark, Muse, Gemini, Dot, or Grok) to create a local collaboration room."
-                    )
+        guard allLocalReady else {
+            throw RoomCreationError(
+                String(
+                    localized: "Room.Local.NeedTwoWebOrDirectAgents",
+                    defaultValue: "Add at least two AI agents (e.g. Hark, Muse, Gemini, Dot, or Grok) to create a local collaboration room."
                 )
-            }
-            let members = selectedBots.map { bot in
-                SyncedRoomMember(
-                    botId: bot.id,
-                    name: BotDisplayName.dedupe(bot.name),
-                    platformId: bot.platformId.rawValue,
-                    role: "member",
-                    state: "idle",
-                    detail: nil
-                )
-            }
-            let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-            let resolvedTitle = trimmedTitle.isEmpty
-                ? LocalRoomOrchestrator.defaultRoomTitle(members: members)
-                : trimmedTitle
-            let roomId = LocalRoomOrchestrator.makeLocalRoomId()
-            let now = Date().timeIntervalSince1970 * 1000
-            let room = SyncedRoom(
-                id: roomId,
-                title: resolvedTitle,
-                pinned: false,
-                mode: mode.rawValue,
-                coordinatorId: nil,
-                goal: goal.trimmingCharacters(in: .whitespacesAndNewlines),
-                isFinal: false,
-                running: false,
-                speaker: nil,
-                turn: nil,
-                turnLimit: turnLimit,
-                error: nil,
-                taskCounts: SyncedRoomTaskCounts(),
-                members: members,
-                tasks: [],
-                messages: [],
-                liveReply: nil,
-                updatedAtMs: now
-            )
-            var rooms = snapshot.rooms ?? []
-            rooms.insert(room, at: 0)
-            snapshot.rooms = rooms
-            saveCacheToDisk()
-            return roomId
-        }
-
-        guard let desktop = pairedDesktop else {
-            throw DesktopBridgeError.serverError(
-                String(localized: "This desktop does not support creating rooms yet. Update BotLoft Desktop and reconnect.")
             )
         }
-        let request = CreateRoomRequest(
-            title: title,
-            goal: goal,
-            memberIds: memberIds,
-            mode: mode,
+        let members = selectedBots.map { bot in
+            SyncedRoomMember(
+                botId: bot.id,
+                name: BotDisplayName.dedupe(bot.name),
+                platformId: bot.platformId.rawValue,
+                role: "member",
+                state: "idle",
+                detail: nil
+            )
+        }
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedTitle = trimmedTitle.isEmpty
+            ? LocalRoomOrchestrator.defaultRoomTitle(members: members)
+            : trimmedTitle
+        let roomId = LocalRoomOrchestrator.makeLocalRoomId()
+        let now = Date().timeIntervalSince1970 * 1000
+        let room = SyncedRoom(
+            id: roomId,
+            title: resolvedTitle,
+            pinned: false,
+            mode: mode.rawValue,
+            coordinatorId: nil,
+            goal: goal.trimmingCharacters(in: .whitespacesAndNewlines),
+            isFinal: false,
+            running: false,
+            speaker: nil,
+            turn: nil,
             turnLimit: turnLimit,
-            clientRequestId: clientRequestId
+            error: nil,
+            taskCounts: SyncedRoomTaskCounts(),
+            members: members,
+            tasks: [],
+            messages: [],
+            liveReply: nil,
+            updatedAtMs: now
         )
-        let response = try await bridge.createRoom(desktop: desktop, request: request)
-        guard let roomId = response.roomId else {
-            throw DesktopBridgeError.invalidResponse(String(localized: "Missing room ID"))
-        }
-        if let room = response.room {
-            var rooms = snapshot.rooms ?? []
-            if let idx = rooms.firstIndex(where: { $0.id == room.id }) {
-                rooms[idx] = room
-            } else {
-                rooms.insert(room, at: 0)
-            }
-            snapshot.rooms = rooms
-        }
+        var rooms = snapshot.rooms ?? []
+        rooms.insert(room, at: 0)
+        snapshot.rooms = rooms
+        saveCacheToDisk()
         return roomId
     }
 
@@ -3204,43 +2940,8 @@ public final class BotLoftStore {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
-        guard let targetRoom = snapshot.collaborationRooms.first(where: { $0.id == roomId }) else { return }
-        let shouldRunLocally = targetRoom.isLocalRoom || !connectionState.isBridgeConnected
-        if shouldRunLocally {
-            await sendLocalRoomMessage(roomId: roomId, text: trimmed)
-            return
-        }
-
-        guard let desktop = pairedDesktop, connectionState.isBridgeConnected else {
-            lastError = String(localized: "Connect to the desktop app to message collaboration rooms.")
-            return
-        }
-        let clientMsgId = "ios_room_\(UUID().uuidString.lowercased())"
-        var userMsg = SyncedRoomMessage(
-            id: clientMsgId,
-            author: "User",
-            text: trimmed,
-            createdAt: Date().timeIntervalSince1970 * 1000,
-            delivery: "sending"
-        )
-        userMsg.isLocalRelayMessage = true
-        upsertRoomMessage(roomId: roomId, message: userMsg)
-        do {
-            let messageId = try await bridge.sendRoomMessage(
-                desktop: desktop,
-                roomId: roomId,
-                text: trimmed,
-                clientMessageId: clientMsgId
-            )
-            if messageId != clientMsgId {
-                removeLocalRelayRoomMessage(roomId: roomId, messageId: clientMsgId)
-            }
-        } catch {
-            updateLocalRelayRoomMessage(roomId: roomId, messageId: clientMsgId) { msg in
-                msg.delivery = "failed"
-                msg.error = error.localizedDescription
-            }
-        }
+        guard snapshot.collaborationRooms.contains(where: { $0.id == roomId }) else { return }
+        await sendLocalRoomMessage(roomId: roomId, text: trimmed)
     }
 
     public func stopRoom(roomId: String) {
@@ -3267,12 +2968,6 @@ public final class BotLoftStore {
             }
         }
         scheduleCacheSave()
-        if let room = snapshot.collaborationRooms.first(where: { $0.id == roomId }),
-           !room.isLocalRoom,
-           let desktop = pairedDesktop,
-           connectionState.isBridgeConnected {
-            Task { await bridge.stopRoom(desktop: desktop, roomId: roomId) }
-        }
     }
 
     @discardableResult
@@ -3843,155 +3538,6 @@ public final class BotLoftStore {
         snapshot.rooms = currentRooms
     }
 
-    private func removeLocalRelayRoomMessage(roomId: String, messageId: String) {
-        guard var currentRooms = snapshot.rooms,
-              let roomIdx = currentRooms.firstIndex(where: { $0.id == roomId }) else { return }
-        var room = currentRooms[roomIdx]
-        room.messages.removeAll { $0.id == messageId && $0.isLocalRelayMessage }
-        currentRooms[roomIdx] = room
-        snapshot.rooms = currentRooms
-    }
-
-    private func updateLocalRelayRoomMessage(
-        roomId: String,
-        messageId: String,
-        mutate: (inout SyncedRoomMessage) -> Void
-    ) {
-        guard var currentRooms = snapshot.rooms,
-              let roomIdx = currentRooms.firstIndex(where: { $0.id == roomId }) else { return }
-        var room = currentRooms[roomIdx]
-        guard let msgIdx = room.messages.firstIndex(where: { $0.id == messageId && $0.isLocalRelayMessage }) else { return }
-        mutate(&room.messages[msgIdx])
-        currentRooms[roomIdx] = room
-        snapshot.rooms = currentRooms
-    }
-
-    public func decideApproval(item: PendingApprovalItem, decision: String) async {
-        // Optimistically remove card
-        if var list = snapshot.approvals[item.accountId] {
-            list.removeAll { $0.id == item.approval.id }
-            snapshot.approvals[item.accountId] = list
-        }
-        if let desktop = pairedDesktop, connectionState.isBridgeConnected {
-            do {
-                try await bridge.decideApproval(
-                    desktop: desktop,
-                    accountId: item.accountId,
-                    platformId: item.platformId,
-                    approvalId: item.approval.id,
-                    decision: decision
-                )
-            } catch {
-                lastError = error.localizedDescription
-            }
-        }
-    }
-
-    // MARK: - Live WebSocket Handling
-
-    private func openLiveSocket(for desktop: PairedDesktopInfo) {
-        reconnectTask?.cancel()
-        Task {
-            await bridge.connectWebSocket(
-                desktop: desktop,
-                onEvent: { [weak self] env in
-                    Task { @MainActor in
-                        self?.handleWsEnvelope(env)
-                    }
-                },
-                onDisconnect: { [weak self] _ in
-                    Task { @MainActor in
-                        guard let self, let current = self.pairedDesktop else { return }
-                        self.connectionState = .offline(hostName: current.hostName)
-                        self.scheduleReconnect()
-                    }
-                }
-            )
-        }
-    }
-
-    private func scheduleReconnect() {
-        reconnectTask?.cancel()
-        reconnectAttempt = min(reconnectAttempt + 1, 4)
-        let delaySec = min(24, 3 * (1 << max(0, reconnectAttempt - 1)))
-        reconnectTask = Task {
-            try? await Task.sleep(nanoseconds: UInt64(delaySec) * 1_000_000_000)
-            guard !Task.isCancelled, pairedDesktop != nil else { return }
-            await reconnectDesktop()
-        }
-    }
-
-    private func handleWsEnvelope(_ env: MobileWsEnvelope) {
-        switch env.type {
-        case "snapshot":
-            if let capabilities = env.capabilities {
-                let nextCaps = Set(capabilities)
-                if nextCaps != desktopCapabilities {
-                    desktopCapabilities = nextCaps
-                }
-            }
-            if let snap = env.snapshot {
-                pendingDeltas.removeAll()
-                applySnapshot(snap)
-            }
-        case "message_delta":
-            if let botId = env.botId, let msgId = env.messageId {
-                if typingByBotId[botId] != true {
-                    typingByBotId[botId] = true
-                }
-                pendingDeltas[botId] = SyncedMessage(
-                    id: msgId,
-                    botId: botId,
-                    accountId: env.accountId ?? "",
-                    role: "bot",
-                    text: env.text ?? "",
-                    createdAt: Date().timeIntervalSince1970 * 1000,
-                    tools: env.tools,
-                    media: env.media
-                )
-                scheduleDeltaFlush()
-            }
-        case "message":
-            if let botId = env.botId, let msg = env.message {
-                pendingDeltas.removeValue(forKey: botId)
-                if typingByBotId[botId] != false {
-                    typingByBotId[botId] = false
-                }
-                appendOrUpdateMessage(botId: botId, message: msg)
-                scheduleCacheSave()
-                if !msg.isUser, let botName = snapshot.bots.first(where: { $0.id == botId })?.name {
-                    postLocalNotification(title: botName, body: String(msg.text.prefix(120)))
-                }
-            }
-        case "typing":
-            if let botId = env.botId, let isTyping = env.isTyping {
-                if typingByBotId[botId] != isTyping {
-                    typingByBotId[botId] = isTyping
-                }
-            }
-        case "status":
-            if let accountId = env.accountId, let status = env.status, var acc = snapshot.accounts[accountId] {
-                if acc.status != status || acc.statusDetail != env.detail {
-                    acc.status = status
-                    acc.statusDetail = env.detail
-                    snapshot.accounts[accountId] = acc
-                }
-            }
-        case "approvals":
-            if let accountId = env.accountId, let pending = env.pending {
-                if snapshot.approvals[accountId] != pending {
-                    snapshot.approvals[accountId] = pending
-                }
-                if let first = pending.first {
-                    let botName = snapshot.bots.first { $0.activeAccountId == accountId }?.name ?? "BotLoft"
-                    postLocalNotification(title: String.localizedStringWithFormat(String(localized: "%@ Needs Security Approval"), botName), body: first.title)
-                }
-            }
-        default:
-            break
-        }
-    }
-
     private func scheduleDeltaFlush() {
         guard deltaFlushTask == nil else { return }
         deltaFlushTask = Task { [weak self] in
@@ -4012,90 +3558,6 @@ public final class BotLoftStore {
     }
 
     // MARK: - Local Cache & Notifications
-
-    private func applySnapshot(_ incoming: WorkspaceSnapshot) {
-        let incomingHasDesktopHark = incoming.bots.contains { $0.platformId == .hark && !$0.isStandaloneWeb }
-        let incomingHasDesktopGeminiWeb = incoming.bots.contains { $0.platformId == .geminiWeb && !$0.isStandaloneWeb }
-        let incomingHasDesktopDot = incoming.bots.contains { $0.platformId == .dot && !$0.isStandaloneWeb }
-        let incomingHasDesktopMuse = incoming.bots.contains { $0.platformId == .metaMuse && !$0.isStandaloneWeb }
-        let localOnlyBots = snapshot.bots.filter { bot in
-            if bot.id == Self.localDirectHarkBotId && incomingHasDesktopHark {
-                return false
-            }
-            if bot.id == Self.localDirectGeminiWebBotId && incomingHasDesktopGeminiWeb {
-                return false
-            }
-            if bot.id == Self.localDirectDotBotId && incomingHasDesktopDot {
-                return false
-            }
-            if bot.id == Self.localDirectMuseBotId && incomingHasDesktopMuse {
-                return false
-            }
-            return (bot.isStandaloneWeb || bot.id.hasPrefix("bot_ios_")) &&
-                !incoming.bots.contains(where: { $0.id == bot.id })
-        }
-        var merged = incoming
-        merged.carryLocalRelayMessages(from: snapshot)
-        // Preserve active direct-mode messages when desktop snapshot arrives while user forced direct mode.
-        if preferDirectHark {
-            for bot in merged.bots where bot.platformId == .hark && !bot.isStandaloneWeb {
-                if harkDirectWatchTasks[bot.id] != nil, let localMsgs = snapshot.messages[bot.id] {
-                    merged.messages[bot.id] = localMsgs
-                }
-            }
-        }
-        if preferDirectGeminiWeb {
-            for bot in merged.bots where bot.platformId == .geminiWeb && !bot.isStandaloneWeb {
-                if geminiWebDirectTasks[bot.id] != nil, let localMsgs = snapshot.messages[bot.id] {
-                    merged.messages[bot.id] = localMsgs
-                }
-            }
-        }
-        if preferDirectDot {
-            for bot in merged.bots where bot.platformId == .dot && !bot.isStandaloneWeb {
-                if dotDirectTasks[bot.id] != nil, let localMsgs = snapshot.messages[bot.id] {
-                    merged.messages[bot.id] = localMsgs
-                }
-            }
-        }
-        if preferDirectMuse {
-            for bot in merged.bots where bot.platformId == .metaMuse && !bot.isStandaloneWeb {
-                if museDirectTasks[bot.id] != nil, let localMsgs = snapshot.messages[bot.id] {
-                    merged.messages[bot.id] = localMsgs
-                }
-            }
-        }
-        if !localOnlyBots.isEmpty {
-            let fallbackGroupId = merged.groups.first?.id ?? SyncedGroup.standaloneDefault.id
-            if merged.groups.isEmpty {
-                merged.groups.append(.standaloneDefault)
-            }
-            for var bot in localOnlyBots {
-                if !merged.groups.contains(where: { $0.id == bot.groupId }) {
-                    bot.groupId = fallbackGroupId
-                }
-                merged.bots.append(bot)
-                if let acc = snapshot.accounts[bot.activeAccountId] {
-                    merged.accounts[bot.activeAccountId] = acc
-                }
-                if let msgs = snapshot.messages[bot.id] {
-                    merged.messages[bot.id] = msgs
-                }
-            }
-        }
-        // Preserve on-device local collaboration rooms (`room_ios_*`) across incoming desktop snapshots.
-        let localRooms = snapshot.collaborationRooms.filter(\.isLocalRoom)
-        if !localRooms.isEmpty {
-            var rooms = merged.rooms ?? []
-            for local in localRooms where !rooms.contains(where: { $0.id == local.id }) {
-                rooms.append(local)
-            }
-            merged.rooms = rooms
-        }
-        guard merged != snapshot else { return }
-        self.snapshot = merged
-        scheduleCacheSave()
-    }
 
     private func appendOrUpdateMessage(botId: String, message: SyncedMessage) {
         var list = snapshot.messages[botId] ?? []
@@ -4162,10 +3624,6 @@ public final class BotLoftStore {
         }
         isWorkspaceLoaded = true
         cleanUpRetiredGeminiOAuth()
-    }
-
-    private func requestNotificationPermission() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
     private func postLocalNotification(title: String, body: String) {

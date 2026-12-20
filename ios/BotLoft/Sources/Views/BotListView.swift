@@ -3,7 +3,6 @@ import UIKit
 
 struct BotListView: View {
     @Bindable var store: BotLoftStore
-    @Binding var showQRScanner: Bool
     @Binding var showAddPicker: Bool
     let onPickPlatform: (PlatformId) -> Void
     let onSelectBot: (String) -> Void
@@ -179,7 +178,6 @@ struct BotListView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(String(localized: "Add Standalone Agent"))
-                    // QR pairing lives in the Add Agent sheet (and Settings), not in the top bar.
                 }
             }
         }
@@ -189,61 +187,25 @@ struct BotListView: View {
     }
 
     private var inlineConnectionChip: some View {
-        let dotColor: Color = {
-            if store.pairedDesktop != nil {
-                switch store.connectionState {
-                case .connected: return ArkTheme.emerald
-                case .connecting: return ArkTheme.amber
-                case .offline, .unpaired: return store.hasStandaloneBots ? ArkTheme.emerald : .gray
-                }
-            }
-            return store.signedInDirectCount > 0 || store.hasStandaloneBots ? ArkTheme.emerald : ArkTheme.accent
-        }()
+        let dotColor: Color = store.signedInDirectCount > 0 || store.hasStandaloneBots ? ArkTheme.emerald : ArkTheme.accent
+        let label: String = store.signedInDirectCount > 0
+            ? String.localizedStringWithFormat(
+                String(localized: "Status.DirectCount", defaultValue: "Direct · %lld"),
+                store.signedInDirectCount
+            )
+            : String(localized: "Status.OnDevice", defaultValue: "On-Device")
 
-        let label: String = {
-            if store.pairedDesktop != nil {
-                switch store.connectionState {
-                case .connected(let host, _): return host
-                case .connecting: return String(localized: "Connecting")
-                case .offline(let host):
-                    return store.hasStandaloneBots
-                        ? String(localized: "Status.OnDevice", defaultValue: "On-Device")
-                        : String.localizedStringWithFormat(String(localized: "%@ · Offline"), host)
-                case .unpaired:
-                    return String(localized: "Status.OnDevice", defaultValue: "On-Device")
-                }
-            }
-            if store.signedInDirectCount > 0 {
-                return String.localizedStringWithFormat(
-                    String(localized: "Status.DirectCount", defaultValue: "Direct · %lld"),
-                    store.signedInDirectCount
-                )
-            }
-            return String(localized: "Status.OnDevice", defaultValue: "On-Device")
-        }()
-
-        return Button {
-            if store.pairedDesktop != nil, !store.connectionState.isBridgeConnected {
-                Task { await store.reconnectDesktop() }
-            }
-        } label: {
-            HStack(spacing: 4) {
-                LivingPulseDot(
-                    color: dotColor,
-                    size: 6,
-                    animated: store.signedInDirectCount > 0 || store.connectionState.isBridgeConnected
-                )
-                Text(label)
-                    .font(ArkFont.medium(11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .padding(.leading, 7)
-            .padding(.trailing, 10)
-            .padding(.vertical, 5)
-            .liquidGlassCapsule(interactive: store.pairedDesktop != nil)
+        return HStack(spacing: 4) {
+            LivingPulseDot(color: dotColor, size: 6, animated: store.signedInDirectCount > 0)
+            Text(label)
+                .font(ArkFont.medium(11))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
         }
-        .buttonStyle(.plain)
+        .padding(.leading, 7)
+        .padding(.trailing, 10)
+        .padding(.vertical, 5)
+        .liquidGlassCapsule(interactive: false)
     }
 
     // MARK: - Signature Living Onboarding (Pick Any Platform Right Away!)
@@ -528,9 +490,6 @@ struct BotListView: View {
             scrollViewportRect = rect
             syncBotListSwipeRect()
         }
-        .refreshable {
-            await store.reconnectDesktop()
-        }
     }
 
     private func syncBotListSwipeRect() {
@@ -557,7 +516,6 @@ struct BotListView: View {
         let status = store.status(for: bot)
         let lastMsg = store.snapshot.messages[bot.id]?.last
         let isTyping = store.typingByBotId[bot.id] == true
-        let pendingCount = (store.snapshot.approvals[bot.activeAccountId] ?? []).filter { $0.status == "pending" }.count
         let isSelected = bot.id == selectedBotId
         let title = BotDisplayName.dedupe(store.displayName(for: bot))
         let showBadge = !BotDisplayName.mentionsPlatform(title, platform: bot.platformId)
@@ -605,15 +563,6 @@ struct BotListView: View {
                     }
 
                     Spacer(minLength: 4)
-
-                    if pendingCount > 0 {
-                        Text(String.localizedStringWithFormat(String(localized: "%lld Approvals"), pendingCount))
-                            .font(ArkFont.semibold(10))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 6.5)
-                            .padding(.vertical, 2)
-                            .background(ArkTheme.amber, in: Capsule())
-                    }
                 }
             }
         }

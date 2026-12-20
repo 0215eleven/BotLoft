@@ -51,11 +51,6 @@ struct ChatView: View {
         store.snapshot.messages[botId] ?? []
     }
 
-    private var botApprovals: [PendingApprovalItem] {
-        guard let bot else { return [] }
-        return store.pendingApprovals.filter { $0.accountId == bot.activeAccountId }
-    }
-
     var body: some View {
         Group {
             if let bot {
@@ -151,8 +146,7 @@ struct ChatView: View {
         let isDirectDot = store.isDotDirectActive(for: bot)
         let isDirectMuse = store.isMuseDirectActive(for: bot)
         let canSend = store.canSend(to: bot)
-        let canAttach = (store.connectionState.isBridgeConnected && !isDirectHark && !isDirectGeminiWeb && !isDirectDot && !isDirectMuse)
-            || (isDirectHark && store.isHarkDirectSignedIn)
+        let canAttach = (isDirectHark && store.isHarkDirectSignedIn)
             || (isDirectGeminiWeb && store.isGeminiWebDirectSignedIn)
             || (isDirectDot && store.isDotDirectSignedIn && store.selectedDotModelId.isEmpty)
             || (isDirectMuse && store.isMuseDirectSignedIn)
@@ -319,20 +313,6 @@ struct ChatView: View {
                         store.museDirectStatusError = nil
                     }
                     .padding(.horizontal, 14)
-                    .padding(.bottom, 6)
-                }
-
-                // Floating editorial approval card(s)
-                if !botApprovals.isEmpty {
-                    VStack(spacing: 6) {
-                        ForEach(botApprovals) { item in
-                            InlineApprovalCard(item: item) { decision in
-                                Task { await store.decideApproval(item: item, decision: decision) }
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.top, 2)
                     .padding(.bottom, 6)
                 }
             }
@@ -1176,15 +1156,6 @@ struct ChatView: View {
             }
             return String(localized: "Hark.Direct.SignInBadge", defaultValue: "Direct · Sign In")
         }
-        if case .connected(let host, _) = store.connectionState {
-            if store.pairedDesktop?.isRelayActive == true {
-                return String.localizedStringWithFormat(String(localized: "%@ · HTTPS Relay"), host)
-            }
-            return String.localizedStringWithFormat(String(localized: "%@ · Desktop Bridge"), host)
-        }
-        if case .connecting = store.connectionState {
-            return String(localized: "Connecting")
-        }
         return String(localized: "Offline")
     }
 }
@@ -1232,65 +1203,6 @@ private struct PendingAttachmentChipView: View {
             .buttonStyle(.plain)
             .padding(3)
         }
-    }
-}
-
-struct InlineApprovalCard: View {
-    let item: PendingApprovalItem
-    let onDecide: (String) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "shield.lefthalf.filled")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(ArkTheme.amber)
-                Text(item.approval.title)
-                    .font(ArkFont.semibold(12.5))
-                    .lineLimit(1)
-                Spacer()
-            }
-
-            if let detail = item.approval.detail, !detail.isEmpty {
-                Text(detail)
-                    .font(ArkFont.mono(10.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-
-            HStack(spacing: 7) {
-                actionPill(title: String(localized: "Allow"), style: .primary) { onDecide("allow_once") }
-                actionPill(title: String(localized: "This Session"), style: .secondary) { onDecide("allow_session") }
-                Spacer()
-                actionPill(title: String(localized: "Deny"), style: .destructive) { onDecide("deny") }
-            }
-        }
-        .padding(12)
-        .liquidGlassCard(cornerRadius: 18, accentBorder: ArkTheme.amber.opacity(0.45))
-    }
-
-    private enum PillStyle { case primary, secondary, destructive }
-
-    private func actionPill(title: String, style: PillStyle, action: @escaping () -> Void) -> some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            action()
-        } label: {
-            Text(title)
-                .font(ArkFont.semibold(11.5))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5.5)
-                .foregroundStyle(
-                    style == .primary ? ArkTheme.onInk : (style == .destructive ? ArkTheme.rose : .primary)
-                )
-                .background(
-                    style == .primary
-                        ? ArkTheme.ink
-                        : (style == .destructive ? ArkTheme.rose.opacity(0.10) : ArkTheme.subtleFill),
-                    in: Capsule()
-                )
-        }
-        .buttonStyle(.plain)
     }
 }
 

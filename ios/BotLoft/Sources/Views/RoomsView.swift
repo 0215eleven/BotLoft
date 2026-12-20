@@ -36,7 +36,6 @@ private struct CreateRoomSession: Identifiable {
 
 struct RoomsView: View {
     @Bindable var store: BotLoftStore
-    let onOpenScanner: () -> Void
     let onSelectRoom: (String) -> Void
     /// Inside the side drawer: no own backdrop / top bar (the drawer supplies them).
     var embedded: Bool = false
@@ -101,9 +100,6 @@ struct RoomsView: View {
                         .padding(.bottom, 24)
                     }
                     .liquidGlassScrollEdge()
-                    .refreshable {
-                        await store.reconnectDesktop()
-                    }
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
@@ -231,9 +227,6 @@ struct RoomsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .liquidGlassScrollEdge()
-        .refreshable {
-            await store.reconnectDesktop()
-        }
     }
 
     /// Flat row on the drawer backdrop (Link Harness style): no card, soft highlight only when current.
@@ -353,7 +346,6 @@ struct RoomChatView: View {
     @State private var draft = ""
     @State private var showInspector = false
     @State private var showTasks = false
-    @State private var sendError: String?
     @State private var pendingRenameRoomId: String?
     @State private var renameText = ""
     @State private var chromeHeaderBottomY: CGFloat = 0
@@ -571,17 +563,6 @@ struct RoomChatView: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
-                    if let sendError, !sendError.isEmpty {
-                        HStack {
-                            Text(sendError)
-                                .font(ArkFont.medium(11.5))
-                                .foregroundStyle(ArkTheme.rose)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 2)
-                    }
-
                     if !mentionSuggestions.isEmpty && canSend {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 6) {
@@ -649,12 +630,8 @@ struct RoomChatView: View {
                                 guard !textToSend.isEmpty else { return }
                                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                 draft = ""
-                                sendError = nil
                                 Task {
                                     await store.sendRoomMessage(roomId: room.id, text: textToSend)
-                                    if let err = store.lastError {
-                                        sendError = err
-                                    }
                                 }
                             } label: {
                                 // Same send button as the single-chat composer.
@@ -736,9 +713,6 @@ struct RoomChatView: View {
             return String.localizedStringWithFormat(String(localized: "Turn %lld/%lld · %lld members"), turn, room.turnLimit, room.members.count)
         }
         if room.isLocalRoom || store.canSendToRoom(room) {
-            if !room.isLocalRoom, case .connected(let host, _) = store.connectionState {
-                return String.localizedStringWithFormat(String(localized: "%@ · %lld members"), host, room.members.count)
-            }
             if room.isLocalRoom {
                 let modeLabel = room.mode == "manual" ? String(localized: "Manual @") : String(localized: "Auto")
                 return String.localizedStringWithFormat(

@@ -4,14 +4,12 @@ import UIKit
 enum BotLoftTab: Hashable, CaseIterable {
     case chats
     case rooms
-    case approvals
     case sync
 
     var label: String {
         switch self {
         case .chats: return String(localized: "Tab.Chats", defaultValue: "Chats")
         case .rooms: return String(localized: "Tab.Rooms", defaultValue: "Rooms")
-        case .approvals: return String(localized: "Tab.Approvals", defaultValue: "Approvals")
         case .sync: return String(localized: "Tab.Settings", defaultValue: "Settings")
         }
     }
@@ -20,7 +18,6 @@ enum BotLoftTab: Hashable, CaseIterable {
         switch self {
         case .chats: return "bubble.left.and.bubble.right"
         case .rooms: return "rectangle.3.group.bubble"
-        case .approvals: return "checkmark.shield"
         case .sync: return "gearshape"
         }
     }
@@ -29,8 +26,8 @@ enum BotLoftTab: Hashable, CaseIterable {
 /// Phone layout (modeled on Link Harness iOS): a side drawer with the agent / room list under a
 /// full-screen chat card. The app opens on the chat card (last-used agent, else pinned, else
 /// first). Swipe right from the card's left edge or tap the ☰ button to reveal the list; swipe
-/// left, tap the card strip, or pick a row to go back. Approvals and Settings open from the
-/// drawer's bottom bar, so no tab bar ever covers the composer.
+/// left, tap the card strip, or pick a row to go back. Settings opens from the drawer's bottom
+/// bar, so no tab bar ever covers the composer.
 struct RootTabView: View {
     @Bindable var store: BotLoftStore
 
@@ -75,7 +72,6 @@ struct RootTabView: View {
                 // Nothing synced yet: the original onboarding (pair / add an agent), full screen.
                 BotListView(
                     store: store,
-                    showQRScanner: sheetBinding(.qrScanner),
                     showAddPicker: sheetBinding(.addPicker),
                     onPickPlatform: handlePickPlatform,
                     onSelectBot: { openChat($0) }
@@ -111,13 +107,10 @@ struct RootTabView: View {
         }
         .sheet(item: $activeSheet, onDismiss: presentQueuedSheet) { sheet in
             switch sheet {
-            case .qrScanner:
-                QRScannerSheet(store: store)
             case .addPicker:
                 AddBotPickerSheet(
                     store: store,
-                    onPickPlatform: handlePickPlatform,
-                    onOpenScanner: { present(.qrScanner) }
+                    onPickPlatform: handlePickPlatform
                 )
             case .connectionChoice(let platform):
                 ConnectionChoiceSheet(platform: platform) {
@@ -147,9 +140,6 @@ struct RootTabView: View {
             case .roundtable:
                 RoundtableView(store: store)
                     .presentationDragIndicator(.visible)
-            case .approvals:
-                ApprovalsView(store: store)
-                    .presentationDragIndicator(.visible)
             case .settings:
                 SettingsSheetHost(store: store)
                     .presentationDragIndicator(.visible)
@@ -161,7 +151,6 @@ struct RootTabView: View {
                         drawerSegment = .chats
                         openChat(created.id)
                     },
-                    onSwitchToQR: { present(.qrScanner) },
                     onSwitchToNativeDirect: platform.supportsNativeMobileDirect ? {
                         if let readyBot = store.ensureLocalNativeBot(for: platform) {
                             drawerSegment = .chats
@@ -188,7 +177,6 @@ struct RootTabView: View {
         #if DEBUG
         .task {
             switch ProcessInfo.processInfo.environment["BOTLOFT_TEST_TAB"] {
-            case "approvals": present(.approvals)
             case "sync": present(.settings)
             case "drawer": drawerOpen = true
             default: break
@@ -293,7 +281,6 @@ struct RootTabView: View {
                 if drawerSegment == .rooms {
                     RoomsView(
                         store: store,
-                        onOpenScanner: { present(.qrScanner) },
                         onSelectRoom: { openRoom($0) },
                         embedded: true,
                         selectedRoomId: showingRoom ? activeRoomId : nil,
@@ -302,7 +289,6 @@ struct RootTabView: View {
                 } else {
                     BotListView(
                         store: store,
-                        showQRScanner: sheetBinding(.qrScanner),
                         showAddPicker: sheetBinding(.addPicker),
                         onPickPlatform: handlePickPlatform,
                         onSelectBot: { botId in
@@ -375,11 +361,6 @@ struct RootTabView: View {
             // interactive `.glassEffect` swallowed the tap (the button's hit area collapsed to the
             // bare SF Symbol and the action never fired), so these two never opened anything.
             HStack(spacing: 8) {
-                if store.pairedDesktop != nil || !store.pendingApprovals.isEmpty {
-                    drawerCircleButton(tab: .approvals, badge: store.pendingApprovals.count) {
-                        present(.approvals)
-                    }
-                }
                 // Everything multi-agent lives under the Rooms segment: rooms in the list,
                 // the roundtable one tap away.
                 if drawerSegment == .rooms {
@@ -506,7 +487,7 @@ struct RootTabView: View {
         DispatchQueue.main.async { activeSheet = next }
     }
 
-    /// Bool bridge for child views that still take `showQRScanner` / `showAddPicker` bindings.
+    /// Bool bridge for child views that take a `showAddPicker` binding.
     private func sheetBinding(_ sheet: RootSheet) -> Binding<Bool> {
         Binding(
             get: { activeSheet == sheet },
@@ -562,10 +543,8 @@ struct RootTabView: View {
 // MARK: - Drawer pieces
 
 private enum RootSheet: Identifiable, Equatable {
-    case qrScanner
     case addPicker
     case roundtable
-    case approvals
     case settings
     case connectionChoice(PlatformId)
     case addWebBot(PlatformId)
@@ -573,10 +552,8 @@ private enum RootSheet: Identifiable, Equatable {
 
     var id: String {
         switch self {
-        case .qrScanner: return "qr"
         case .addPicker: return "add"
         case .roundtable: return "roundtable"
-        case .approvals: return "approvals"
         case .settings: return "settings"
         case .connectionChoice(let platform): return "connection-\(platform.rawValue)"
         case .addWebBot(let platform): return "web-\(platform.rawValue)"
@@ -740,53 +717,25 @@ private struct DrawerSegmentedControl: View {
     }
 }
 
-/// On-device direct status chip (falls back to desktop status only if a desktop is paired).
+/// On-device status chip: how many direct sign-ins are active on this device.
 struct ConnectionStatusChip: View {
     @Bindable var store: BotLoftStore
     let onOpenSettings: () -> Void
 
     var body: some View {
-        let dotColor: Color = {
-            if store.pairedDesktop != nil {
-                switch store.connectionState {
-                case .connected: return ArkTheme.emerald
-                case .connecting: return ArkTheme.amber
-                case .offline, .unpaired: return store.hasStandaloneBots ? ArkTheme.emerald : .gray
-                }
-            }
-            return store.signedInDirectCount > 0 || store.hasStandaloneBots ? ArkTheme.emerald : ArkTheme.accent
-        }()
-        let label: String = {
-            if store.pairedDesktop != nil {
-                switch store.connectionState {
-                case .connected(let host, _): return host
-                case .connecting: return String(localized: "Connecting")
-                case .offline(let host):
-                    return store.hasStandaloneBots
-                        ? String(localized: "Status.OnDevice", defaultValue: "On-Device")
-                        : String.localizedStringWithFormat(String(localized: "%@ · Offline"), host)
-                case .unpaired:
-                    return String(localized: "Status.OnDevice", defaultValue: "On-Device")
-                }
-            }
-            if store.signedInDirectCount > 0 {
-                return String.localizedStringWithFormat(
-                    String(localized: "Status.DirectCount", defaultValue: "Direct · %lld"),
-                    store.signedInDirectCount
-                )
-            }
-            return String(localized: "Status.OnDevice", defaultValue: "On-Device")
-        }()
+        let dotColor: Color = store.signedInDirectCount > 0 || store.hasStandaloneBots ? ArkTheme.emerald : ArkTheme.accent
+        let label: String = store.signedInDirectCount > 0
+            ? String.localizedStringWithFormat(
+                String(localized: "Status.DirectCount", defaultValue: "Direct · %lld"),
+                store.signedInDirectCount
+            )
+            : String(localized: "Status.OnDevice", defaultValue: "On-Device")
 
         return Button {
-            if store.pairedDesktop != nil, !store.connectionState.isBridgeConnected {
-                Task { await store.reconnectDesktop() }
-            } else {
-                onOpenSettings()
-            }
+            onOpenSettings()
         } label: {
             HStack(spacing: 4) {
-                LivingPulseDot(color: dotColor, size: 6, animated: store.signedInDirectCount > 0 || store.connectionState.isBridgeConnected)
+                LivingPulseDot(color: dotColor, size: 6, animated: store.signedInDirectCount > 0)
                 Text(label)
                     .font(ArkFont.medium(11))
                     .foregroundStyle(.secondary)
@@ -803,15 +752,11 @@ struct ConnectionStatusChip: View {
     }
 }
 
-/// Settings in a sheet, with its own QR scanner sheet so the two never fight over presentation.
+/// Settings in a sheet.
 private struct SettingsSheetHost: View {
     @Bindable var store: BotLoftStore
-    @State private var showQRScanner = false
 
     var body: some View {
-        SyncSettingsView(store: store, showQRScanner: $showQRScanner)
-            .sheet(isPresented: $showQRScanner) {
-                QRScannerSheet(store: store)
-            }
+        SyncSettingsView(store: store)
     }
 }

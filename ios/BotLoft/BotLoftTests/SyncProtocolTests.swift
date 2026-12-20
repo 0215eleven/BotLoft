@@ -11,11 +11,11 @@ final class SyncProtocolTests: XCTestCase {
 
         let english = try localization("en")
         let chinese = try localization("zh-Hans")
-        XCTAssertEqual(english.localizedString(forKey: "Scan to Pair", value: nil, table: nil), "Scan to Pair")
-        XCTAssertEqual(chinese.localizedString(forKey: "Scan to Pair", value: nil, table: nil), "扫码配对")
+        XCTAssertEqual(english.localizedString(forKey: "Offline", value: nil, table: nil), "Offline")
+        XCTAssertEqual(chinese.localizedString(forKey: "Offline", value: nil, table: nil), "离线")
 
-        let format = chinese.localizedString(forKey: "Agents Imported: %lld", value: nil, table: nil)
-        XCTAssertEqual(String.localizedStringWithFormat(format, 4), "已导入 4 个智能体")
+        let format = chinese.localizedString(forKey: "Room name must be at most %lld characters.", value: nil, table: nil)
+        XCTAssertEqual(String.localizedStringWithFormat(format, 4), "群聊名称最多 4 个字符。")
         XCTAssertEqual(
             chinese.localizedString(forKey: "NSCameraUsageDescription", value: nil, table: "InfoPlist"),
             "用于在网页会话里拍照并发送给助手。"
@@ -32,107 +32,6 @@ final class SyncProtocolTests: XCTestCase {
         }
         XCTAssertEqual(SyncedGroup(id: "desktop-group", name: "Personal Agents").displayName(in: zh), "Personal Agents")
         XCTAssertEqual(SyncedGroup(id: SyncedGroup.standaloneDefault.id, name: "My team").displayName(in: zh), "My team")
-    }
-
-    func testDesktopSnapshotReconcilesOptimisticSendByID() {
-        let bot = SyncedBot(id: "bot", platformId: .metaMuse, name: "Fixture", groupId: "group",
-                            activeAccountId: "account", activeSessionId: "session")
-        var current = WorkspaceSnapshot.empty
-        current.bots = [bot]
-        var pending = SyncedMessage(id: "client-id", botId: "bot", accountId: "account", role: "user",
-                                    text: "Draft", createdAt: 1, delivery: "sending")
-        pending.isLocalRelayMessage = true
-        current.messages = ["bot": [pending]]
-
-        var incoming = WorkspaceSnapshot.empty
-        incoming.bots = [bot]
-        incoming.carryLocalRelayMessages(from: current)
-        XCTAssertEqual(incoming.messages["bot"], [pending])
-        XCTAssertEqual(incoming.withoutLocalRelayMessages.messages["bot"], [])
-
-        var confirmed = pending
-        confirmed.isLocalRelayMessage = false
-        confirmed.delivery = "failed"
-        incoming.messages = ["bot": [confirmed]]
-        incoming.carryLocalRelayMessages(from: current)
-        XCTAssertEqual(incoming.messages["bot"], [confirmed])
-
-        incoming.messages = [:]
-        incoming.bots[0].activeSessionId = "new-session"
-        incoming.carryLocalRelayMessages(from: current)
-        XCTAssertNil(incoming.messages["bot"])
-    }
-
-    func testParseValidPairingUriWithLanAndTailscaleHosts() {
-        let uri = "botloft://pair?v=1&hosts=192.168.1.24,100.88.12.5&port=19472&token=abc123token&key=QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI&name=MacBook%20Pro&fp=9A12BC34"
-        let payload = PairingPayload.parse(uri)
-        XCTAssertNotNil(payload)
-        XCTAssertEqual(PairingPayload.parse(uri.replacingOccurrences(of: "botloft:", with: "botark:")), payload)
-        XCTAssertEqual(payload?.version, 1)
-        XCTAssertEqual(payload?.hosts, ["192.168.1.24", "100.88.12.5"])
-        XCTAssertEqual(payload?.port, 19472)
-        XCTAssertEqual(payload?.token, "abc123token")
-        XCTAssertEqual(payload?.name, "MacBook Pro")
-        XCTAssertEqual(payload?.fp, "9A12BC34")
-    }
-
-    func testRejectInvalidPairingUris() {
-        XCTAssertNil(PairingPayload.parse("https://example.com/pair"))
-        XCTAssertNil(PairingPayload.parse("botloft://other?hosts=127.0.0.1&port=19472&token=x&key=y"))
-        XCTAssertNil(PairingPayload.parse("botloft://pair?hosts=&port=19472&token=x&key=y"))
-        XCTAssertNil(PairingPayload.parse("botloft://pair?hosts=127.0.0.1&port=99999&token=x&key=y"))
-        XCTAssertNil(PairingPayload.parse("botloft://pair?hosts=127.0.0.1&port=19472&token=&key=y"))
-    }
-
-    /// Exact cross-platform Node.js (`mobileSyncCrypto.ts`) <-> iOS Swift CryptoKit AES-256-GCM vector.
-    /// Key = 32 x 0x42 (base64url), IV = 12 x 0x11, Plaintext = "BotArk-Zero-Server-2026".
-    func testCrossPlatformNodeAesGcmDecryptionVector() throws {
-        let keyB64Url = "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI"
-        let nodeCombined = "ERERERERERERERER8QhfUh+nrX1Z7heaMOWG40BHL9Jxa+Y1CErghXDNameMDktFOYBf"
-
-        let decrypted = try SyncCrypto.decryptAesGcmCombined(nodeCombined, keyBase64Url: keyB64Url)
-        XCTAssertEqual(String(data: decrypted, encoding: .utf8), "BotArk-Zero-Server-2026")
-
-        // Verify Swift encrypt with identical IV matches Node byte-for-byte
-        let iv = Data(repeating: 0x11, count: 12)
-        let reEncrypted = try SyncCrypto.encryptAesGcmCombined(
-            Data("BotArk-Zero-Server-2026".utf8),
-            keyBase64Url: keyB64Url,
-            nonceData: iv
-        )
-        XCTAssertEqual(reEncrypted, nodeCombined)
-    }
-
-    func testAesGcmDecryptionRejectsWrongKey() {
-        let wrongKey = SyncCrypto.encodeBase64Url(Data(repeating: 0x99, count: 32))
-        let nodeCombined = "ERERERERERERERER8QhfUh+nrX1Z7heaMOWG40BHL9Jxa+Y1CErghXDNameMDktFOYBf"
-        XCTAssertThrowsError(try SyncCrypto.decryptAesGcmCombined(nodeCombined, keyBase64Url: wrongKey))
-    }
-
-    func testParsePairingUriWithHttpsRelayAndEndpointHelpers() {
-        let uri = "botloft://pair?v=1&hosts=192.168.1.24&port=19472&token=abc123token&key=QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI&name=MacBook&fp=9A12BC34&relay=https%3A%2F%2Fbotloft.example.com%2F"
-        let payload = PairingPayload.parse(uri)
-        XCTAssertNotNil(payload)
-        XCTAssertEqual(payload?.hosts, ["192.168.1.24"])
-        XCTAssertEqual(payload?.relayUrl, "https://botloft.example.com")
-
-        // Relay-only URI (no LAN hosts) must also parse cleanly
-        let relayOnly = PairingPayload.parse("botloft://pair?v=1&hosts=&port=19472&token=t1&key=k1&relay=https%3A%2F%2Fbotloft.example.com")
-        XCTAssertNotNil(relayOnly)
-        XCTAssertEqual(relayOnly?.hosts, [])
-        XCTAssertEqual(relayOnly?.relayUrl, "https://botloft.example.com")
-
-        // Reject insecure remote HTTP or credential-bearing relay URLs
-        XCTAssertNil(PairingPayload.normalizeRelayUrl("http://botloft.example.com"))
-        XCTAssertNil(PairingPayload.normalizeRelayUrl("https://user:pass@botloft.example.com"))
-        XCTAssertNil(PairingPayload.normalizeRelayUrl("https://botloft.example.com?x=1"))
-        XCTAssertEqual(PairingPayload.normalizeRelayUrl("http://127.0.0.1:19472/"), "http://127.0.0.1:19472")
-
-        // Endpoint base URL helpers
-        XCTAssertEqual(DesktopBridgeClient.httpBaseUrl(endpoint: "192.168.1.24", port: 19472), "http://192.168.1.24:19472")
-        XCTAssertEqual(DesktopBridgeClient.wsBaseUrl(endpoint: "192.168.1.24", port: 19472), "ws://192.168.1.24:19472")
-        XCTAssertEqual(DesktopBridgeClient.httpBaseUrl(endpoint: "https://botloft.example.com/", port: 19472), "https://botloft.example.com")
-        XCTAssertEqual(DesktopBridgeClient.wsBaseUrl(endpoint: "https://botloft.example.com/", port: 19472), "wss://botloft.example.com")
     }
 
     func testDecodesCollaborationRoomsAndToleratesLegacySnapshotsAndUnknownPlatforms() throws {
@@ -255,26 +154,6 @@ final class SyncProtocolTests: XCTestCase {
         XCTAssertFalse(PlatformId.pickerOrder.contains(.orca))
     }
 
-    func testDesktopSnapshotReconcilesOptimisticRoomSendByID() {
-        var pending = SyncedRoomMessage(id: "room-client-1", author: "User", text: "@Grok 检查一下", delivery: "sending")
-        pending.isLocalRelayMessage = true
-        var current = WorkspaceSnapshot.empty
-        current.rooms = [SyncedRoom(id: "room_1", title: "评审", messages: [pending])]
-
-        var incoming = WorkspaceSnapshot.empty
-        incoming.rooms = [SyncedRoom(id: "room_1", title: "评审", messages: [])]
-        incoming.carryLocalRelayMessages(from: current)
-        XCTAssertEqual(incoming.collaborationRooms.first?.messages, [pending])
-        XCTAssertEqual(incoming.withoutLocalRelayMessages.collaborationRooms.first?.messages, [])
-
-        var confirmed = pending
-        confirmed.isLocalRelayMessage = false
-        confirmed.delivery = nil
-        incoming.rooms = [SyncedRoom(id: "room_1", title: "评审", messages: [confirmed])]
-        incoming.carryLocalRelayMessages(from: current)
-        XCTAssertEqual(incoming.collaborationRooms.first?.messages, [confirmed])
-    }
-
     func testRoomMentionAutocomplete() {
         let members = [
             SyncedRoomMember(botId: "b1", name: "Grok 研究员", platformId: "grok", role: "coordinator"),
@@ -291,7 +170,7 @@ final class SyncProtocolTests: XCTestCase {
         XCTAssertEqual(inserted, "请 @Grok 研究员 ")
     }
 
-    func testCreateRoomRequestEncodingAndResponseDecoding() throws {
+    func testCreateRoomRequestEncoding() throws {
         let full = CreateRoomRequest(
             title: "  发布互审  ",
             goal: "  请交叉审阅发布方案  ",
@@ -322,81 +201,6 @@ final class SyncProtocolTests: XCTestCase {
         XCTAssertNil(minimalObj["goal"])
         XCTAssertEqual(minimalObj["mode"] as? String, "auto")
         XCTAssertEqual(minimalObj["turnLimit"] as? Int, 8)
-
-        let createdJson = """
-        {
-          "ok": true,
-          "roomId": "room_created_1",
-          "room": {
-            "id": "room_created_1",
-            "title": "发布互审",
-            "mode": "manual",
-            "goal": "请交叉审阅发布方案",
-            "isFinal": false,
-            "running": true,
-            "turnLimit": 6,
-            "taskCounts": {"open": 1, "working": 0, "done": 0, "failed": 0, "total": 1},
-            "members": [
-              {"botId": "bot_grok", "name": "Grok", "platformId": "grok", "role": "member", "state": "waiting"},
-              {"botId": "bot_muse", "name": "Muse", "platformId": "meta-muse", "role": "member", "state": "idle"}
-            ],
-            "tasks": [],
-            "messages": [{"id": "m1", "author": "User", "text": "请交叉审阅发布方案", "createdAt": 10}],
-            "updatedAtMs": 10
-          }
-        }
-        """
-        let created = try JSONDecoder().decode(CreateRoomApiResponse.self, from: Data(createdJson.utf8))
-        XCTAssertTrue(created.ok)
-        XCTAssertEqual(created.roomId, "room_created_1")
-        XCTAssertEqual(created.room?.title, "发布互审")
-        XCTAssertEqual(created.room?.turnLimit, 6)
-        XCTAssertEqual(created.room?.members.count, 2)
-
-        let errorJson = """
-        {"ok":false,"code":"ineligible_bot","message":"Orcy is not eligible for collaboration rooms"}
-        """
-        let error = try JSONDecoder().decode(CreateRoomApiResponse.self, from: Data(errorJson.utf8))
-        XCTAssertFalse(error.ok)
-        XCTAssertNil(error.roomId)
-        XCTAssertEqual(error.code, "ineligible_bot")
-        XCTAssertEqual(error.message, "Orcy is not eligible for collaboration rooms")
-    }
-
-    func testRoomCreateCapabilityNegotiationAndLegacyCompatibility() throws {
-        XCTAssertTrue(DesktopBridgeClient.syncCapabilities.contains("orca-platform-v1"))
-        XCTAssertTrue(DesktopBridgeClient.syncCapabilities.contains("room-create-v1"))
-
-        let legacyPair = try JSONDecoder().decode(
-            PairApiResponse.self,
-            from: Data(#"{"ok":true,"deviceId":"ios_1","deviceToken":"tok","hostName":"Old Mac","fp":"AA"}"#.utf8)
-        )
-        XCTAssertNil(legacyPair.capabilities)
-
-        let updatedPair = try JSONDecoder().decode(
-            PairApiResponse.self,
-            from: Data(#"{"ok":true,"deviceId":"ios_1","deviceToken":"tok","capabilities":["room-create-v1"]}"#.utf8)
-        )
-        XCTAssertEqual(updatedPair.capabilities, ["room-create-v1"])
-
-        let legacyWs = try JSONDecoder().decode(
-            MobileWsEnvelope.self,
-            from: Data(#"{"type":"snapshot"}"#.utf8)
-        )
-        XCTAssertNil(legacyWs.capabilities)
-        let updatedWs = try JSONDecoder().decode(
-            MobileWsEnvelope.self,
-            from: Data(#"{"type":"snapshot","capabilities":["room-create-v1"]}"#.utf8)
-        )
-        XCTAssertEqual(updatedWs.capabilities, ["room-create-v1"])
-
-        let legacyDesktop = try JSONDecoder().decode(
-            PairedDesktopInfo.self,
-            from: Data(
-                #"{"deviceId":"ios_1","deviceToken":"tok","hostName":"Mac","activeHost":"192.168.1.2","candidateHosts":["192.168.1.2"],"port":19472,"fingerprint":"AA","pairedAtMs":1}"#.utf8
-            )
-        )
-        XCTAssertNil(legacyDesktop.serverCapabilities)
     }
 
     func testRoomEligibilityExcludesOrca() {

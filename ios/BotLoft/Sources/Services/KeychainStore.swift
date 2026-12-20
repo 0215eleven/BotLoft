@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// Hardware-backed iOS Keychain storage for paired desktop credentials.
+/// Hardware-backed iOS Keychain storage for on-device sign-ins.
 public enum KeychainStore {
     private static let service = "com.eleven0215.botloft.ios"
     /// Legacy Keychain service retained strictly for read-fallback and cleanup migration.
@@ -89,14 +89,7 @@ public enum KeychainStore {
         #endif
     }
 
-    public static func savePairedDesktop(_ info: PairedDesktopInfo) {
-        save(info, forKey: pairedDesktopKey)
-    }
-
-    public static func loadPairedDesktop() -> PairedDesktopInfo? {
-        load(PairedDesktopInfo.self, forKey: pairedDesktopKey)
-    }
-
+    /// Removes the pairing record left behind by builds that could pair with the desktop app.
     public static func clearPairedDesktop() {
         delete(forKey: pairedDesktopKey)
     }

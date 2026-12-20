@@ -2,11 +2,10 @@ import SwiftUI
 import UIKit
 
 /// Tactile platform picker sheet triggered from the workspace `+` button so users can
-/// add standalone web bots (Antigravity, Muse, Grok, Dot, Hark, Cue) or pair Desktop anytime.
+/// add standalone web bots (Antigravity, Muse, Grok, Dot, Hark, Cue) anytime.
 struct AddBotPickerSheet: View {
     @Bindable var store: BotLoftStore
     let onPickPlatform: (PlatformId) -> Void
-    let onOpenScanner: () -> Void
     @Environment(\.dismiss) private var dismiss
 
     private let columns = [
@@ -118,7 +117,6 @@ struct AddStandaloneWebBotSheet: View {
     @Bindable var store: BotLoftStore
     let platform: PlatformId
     let onCreated: (SyncedBot) -> Void
-    let onSwitchToQR: () -> Void
     var onSwitchToNativeDirect: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
