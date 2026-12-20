@@ -529,20 +529,24 @@ struct RoomChatView: View {
                         .padding(.bottom, 4)
                     }
 
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(room.members) { member in
-                                Button {
-                                    draft = RoomMentionAutocomplete.insertingMention(member: member, into: draft)
-                                } label: {
-                                    RoomMemberChip(member: member)
+                    // Member chips only appear while a round is running, to show who is replying.
+                    // Mentions stay available through the composer's @ button and autocomplete.
+                    if room.running {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(room.members) { member in
+                                    Button {
+                                        draft = RoomMentionAutocomplete.insertingMention(member: member, into: draft)
+                                    } label: {
+                                        RoomMemberChip(member: member)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(!canSend)
                                 }
-                                .buttonStyle(.plain)
-                                .disabled(!canSend)
                             }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 2)
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 2)
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { chromeHeaderBottomY = $0 }
@@ -707,6 +711,14 @@ struct RoomChatView: View {
         if room.isLocalRoom || store.canSendToRoom(room) {
             if !room.isLocalRoom, case .connected(let host, _) = store.connectionState {
                 return String.localizedStringWithFormat(String(localized: "%@ · %lld members"), host, room.members.count)
+            }
+            if room.isLocalRoom {
+                let modeLabel = room.mode == "manual" ? String(localized: "Manual @") : String(localized: "Auto")
+                return String.localizedStringWithFormat(
+                    String(localized: "Room.Local.HeaderMode", defaultValue: "%@ · %lld members"),
+                    modeLabel,
+                    room.members.count
+                )
             }
             return String.localizedStringWithFormat(
                 String(localized: "Room.Local.HeaderOnDevice", defaultValue: "On-Device · %lld members"),

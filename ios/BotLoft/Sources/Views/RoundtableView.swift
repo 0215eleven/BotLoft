@@ -345,6 +345,18 @@ struct RoundtableView: View {
                 Spacer(minLength: 4)
                 if busy {
                     ProgressView().controlSize(.small)
+                    Button {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        rt.stopCurrent()
+                    } label: {
+                        Image(systemName: "stop.fill")
+                            .font(.system(size: 11.5, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 32, height: 32)
+                            .liquidGlassCircle(interactive: true, tint: ArkTheme.rose)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "Roundtable.Stop", defaultValue: "Stop"))
                 }
             }
 

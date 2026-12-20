@@ -170,6 +170,9 @@ public final class BotLoftStore {
     private var localRoomTasks: [String: Task<Void, Never>] = [:]
     private var localRoomGeneration: [String: UInt64] = [:]
     private var localRoomSessionMap: [String: [String: String]] = [:]
+    private var pendingRoomMessagePartials: [String: [String: SyncedRoomMessage]] = [:]
+    private var pendingRoomLiveReplies: [String: SyncedRoomMessage] = [:]
+    private var roomPartialFlushTask: Task<Void, Never>?
 
     private static var cacheUrl: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -3318,7 +3321,7 @@ public final class BotLoftStore {
             }
             let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
             let resolvedTitle = trimmedTitle.isEmpty
-                ? members.map(\.name).joined(separator: " · ")
+                ? LocalRoomOrchestrator.defaultRoomTitle(members: members)
                 : trimmedTitle
             let roomId = LocalRoomOrchestrator.makeLocalRoomId()
             let now = Date().timeIntervalSince1970 * 1000
@@ -3456,6 +3459,7 @@ public final class BotLoftStore {
 
     public func stopRoom(roomId: String) {
         bumpLocalRoomGeneration(for: roomId)
+        discardPendingRoomPartials(roomId: roomId)
         if let task = localRoomTasks.removeValue(forKey: roomId) {
             task.cancel()
         }
@@ -3596,6 +3600,7 @@ public final class BotLoftStore {
             defer {
                 Task { @MainActor [weak self] in
                     guard let self, (self.localRoomGeneration[roomId] ?? 0) == generation else { return }
+                    self.discardPendingRoomPartials(roomId: roomId)
                     self.mutateRoom(roomId: roomId) { room in
                         room.running = false
                         room.speaker = nil
@@ -3699,7 +3704,7 @@ public final class BotLoftStore {
                                             createdAt: startTs,
                                             delivery: "sending"
                                         )
-                                        self.upsertRoomMessage(roomId: roomId, message: live)
+                                        self.enqueueRoomPartial(roomId: roomId, message: live)
                                     }
                                 }
                                 await MainActor.run {
@@ -3809,15 +3814,17 @@ public final class BotLoftStore {
                     ) { partial in
                         await MainActor.run {
                             guard (self.localRoomGeneration[roomId] ?? 0) == generation else { return }
-                            self.mutateRoom(roomId: roomId) { room in
-                                room.liveReply = SyncedRoomMessage(
+                            self.enqueueRoomPartial(
+                                roomId: roomId,
+                                message: SyncedRoomMessage(
                                     id: replyId,
                                     author: member.name,
                                     authorBotId: member.botId,
                                     text: partial,
                                     createdAt: startTs
-                                )
-                            }
+                                ),
+                                asLiveReply: true
+                            )
                         }
                     }
 
@@ -3849,6 +3856,7 @@ public final class BotLoftStore {
                         media: reply.media.isEmpty ? nil : reply.media,
                         delivery: "sent"
                     )
+                    self.pendingRoomLiveReplies.removeValue(forKey: roomId)
                     self.mutateRoom(roomId: roomId) { room in
                         room.liveReply = nil
                         room.messages.append(finalMsg)
@@ -3878,6 +3886,7 @@ public final class BotLoftStore {
                         delivery: "failed",
                         error: error.localizedDescription
                     )
+                    self.pendingRoomLiveReplies.removeValue(forKey: roomId)
                     self.mutateRoom(roomId: roomId) { room in
                         room.liveReply = nil
                         room.messages.append(errMsg)
@@ -3955,7 +3964,56 @@ public final class BotLoftStore {
         }
     }
 
+    /// Queues a streamed partial for a room and commits all queued partials together at ~30Hz,
+    /// so several members streaming at once cause one snapshot write instead of one per chunk.
+    private func enqueueRoomPartial(roomId: String, message: SyncedRoomMessage, asLiveReply: Bool = false) {
+        if asLiveReply {
+            pendingRoomLiveReplies[roomId] = message
+        } else {
+            pendingRoomMessagePartials[roomId, default: [:]][message.id] = message
+        }
+        guard roomPartialFlushTask == nil else { return }
+        roomPartialFlushTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 33_000_000)
+            guard let self, !Task.isCancelled else { return }
+            self.flushRoomPartials()
+        }
+    }
+
+    private func flushRoomPartials() {
+        roomPartialFlushTask = nil
+        let messagePartials = pendingRoomMessagePartials
+        let liveReplies = pendingRoomLiveReplies
+        pendingRoomMessagePartials.removeAll(keepingCapacity: true)
+        pendingRoomLiveReplies.removeAll(keepingCapacity: true)
+        guard !messagePartials.isEmpty || !liveReplies.isEmpty, var rooms = snapshot.rooms else { return }
+        var changed = false
+        for roomIdx in rooms.indices {
+            let roomId = rooms[roomIdx].id
+            if let live = liveReplies[roomId] {
+                rooms[roomIdx].liveReply = live
+                changed = true
+            }
+            guard let partials = messagePartials[roomId] else { continue }
+            for partial in partials.values {
+                if let idx = rooms[roomIdx].messages.firstIndex(where: { $0.id == partial.id }) {
+                    rooms[roomIdx].messages[idx] = partial
+                } else {
+                    rooms[roomIdx].messages.append(partial)
+                }
+                changed = true
+            }
+        }
+        if changed { snapshot.rooms = rooms }
+    }
+
+    private func discardPendingRoomPartials(roomId: String) {
+        pendingRoomMessagePartials.removeValue(forKey: roomId)
+        pendingRoomLiveReplies.removeValue(forKey: roomId)
+    }
+
     private func upsertRoomMessage(roomId: String, message: SyncedRoomMessage) {
+        pendingRoomMessagePartials[roomId]?.removeValue(forKey: message.id)
         guard var currentRooms = snapshot.rooms,
               let roomIdx = currentRooms.firstIndex(where: { $0.id == roomId }) else { return }
         var room = currentRooms[roomIdx]

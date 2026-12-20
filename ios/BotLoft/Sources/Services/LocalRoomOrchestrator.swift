@@ -180,6 +180,46 @@ public enum LocalRoomOrchestrator {
         return ordered
     }
 
+    /// Short default room name: the first two members' short labels plus a count of the rest
+    /// (for example "Dot · Gemini +2"), so the header does not repeat every full member name.
+    public static func defaultRoomTitle(members: [SyncedRoomMember]) -> String {
+        let labels = members.map { $0.platform?.shortLabel ?? $0.name }
+        guard labels.count > 2 else { return labels.joined(separator: " · ") }
+        return labels.prefix(2).joined(separator: " · ") + " +\(labels.count - 2)"
+    }
+
+    public static let everyoneAliases = ["all", "everyone", "所有人", "全体", "全员"]
+
+    /// True when the text addresses every member with `@all` (or `@everyone`, `@所有人`, `@全体`, `@全员`).
+    public static func mentionsEveryone(in text: String) -> Bool {
+        let normalized = text.replacingOccurrences(of: "＠", with: "@").lowercased()
+        var searchStart = normalized.startIndex
+        while searchStart < normalized.endIndex,
+              let atIdx = normalized[searchStart...].firstIndex(of: "@") {
+            let afterAt = normalized.index(after: atIdx)
+            let validStart: Bool
+            if atIdx == normalized.startIndex {
+                validStart = true
+            } else {
+                let prev = normalized[normalized.index(before: atIdx)]
+                validStart = prev.isWhitespace || prev.isNewline || prev.isPunctuation
+            }
+            if validStart {
+                let remainder = normalized[afterAt...]
+                for alias in everyoneAliases where remainder.hasPrefix(alias) {
+                    // Chinese aliases need no trailing separator ("@所有人你们怎么看").
+                    if alias.unicodeScalars.contains(where: { $0.value > 0x2E80 }) { return true }
+                    let endIdx = normalized.index(afterAt, offsetBy: alias.count)
+                    if endIdx == normalized.endIndex { return true }
+                    let next = normalized[endIdx]
+                    if next.isWhitespace || next.isNewline || next.isPunctuation { return true }
+                }
+            }
+            searchStart = afterAt
+        }
+        return false
+    }
+
     /// Resolves which members should respond to a user message and whether they run concurrently.
     /// - Explicit `@mentions`: only the mentioned members respond.
     /// - No `@mentions` in `manual` mode: all members respond concurrently.
@@ -190,6 +230,9 @@ public enum LocalRoomOrchestrator {
         mode: String,
         members: [SyncedRoomMember]
     ) -> (targets: [SyncedRoomMember], runConcurrently: Bool) {
+        if mentionsEveryone(in: text) {
+            return (members, mode == "manual" && members.count > 1)
+        }
         let mentionedIds = parseMentionedMemberIds(in: text, members: members)
         if !mentionedIds.isEmpty {
             let targets = mentionedIds.compactMap { id in members.first(where: { $0.botId == id }) }
