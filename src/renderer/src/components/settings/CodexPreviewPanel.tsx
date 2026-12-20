@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { CodexPreviewResult } from '@shared/codexPreview'
+import { codexPreviewEmptyMessage, type CodexPreviewResult } from '@shared/codexPreview'
 import { Button } from '@/components/ui/Button'
 import { getBridge } from '@/lib/bridge'
 import { useT } from '@/lib/i18n'
@@ -48,7 +48,7 @@ export function CodexPreviewPanel() {
                 </li>
               ))}
             </ul>
-          ) : <p className="text-sm text-text-muted">{t('No existing Codex sessions were found in this project.')}</p>}
+          ) : <p className="text-sm text-text-muted">{t(codexPreviewEmptyMessage(result.hasMore))}</p>}
           {result.hasMore && <p className="text-xs text-text-muted">{t('Showing the first page only.')}</p>}
         </div>
       )}

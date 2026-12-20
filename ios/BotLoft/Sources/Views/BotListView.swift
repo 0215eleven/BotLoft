@@ -439,6 +439,18 @@ struct BotListView: View {
                                             )
                                         }
                                     }
+                                    if !isWeb && bot.platformId.supportsNativeMobileDirect {
+                                        Button {
+                                            if let result = store.convertNativeDirectToWebSession(botId: bot.id) {
+                                                onSelectBot(result.id)
+                                            }
+                                        } label: {
+                                            Label(
+                                                String(localized: "BotList.Context.SwitchToWebSession", defaultValue: "Switch to Web Session"),
+                                                systemImage: "safari"
+                                            )
+                                        }
+                                    }
                                     if isWeb {
                                         Button(role: .destructive) {
                                             pendingDeleteBot = bot

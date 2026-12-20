@@ -754,6 +754,28 @@ public final class BotLoftStore {
         return (converted, needsLogin)
     }
 
+    /// Converts a native/direct bot back into an isolated Web Session bot.
+    /// The bot identity and message history are preserved so switching is reversible.
+    @discardableResult
+    public func convertNativeDirectToWebSession(botId: String) -> SyncedBot? {
+        guard let idx = snapshot.bots.firstIndex(where: { $0.id == botId }) else { return nil }
+        let existing = snapshot.bots[idx]
+        guard !existing.isStandaloneWeb, existing.platformId.supportsNativeMobileDirect else { return nil }
+
+        let webUrl = existing.platformId.defaultHomeUrl
+        snapshot.bots[idx].standaloneUrl = webUrl.hasPrefix("http://") || webUrl.hasPrefix("https://")
+            ? webUrl
+            : "https://\(webUrl)"
+        if var acc = snapshot.accounts[existing.activeAccountId] {
+            acc.handle = URL(string: snapshot.bots[idx].standaloneUrl ?? "")?.host ?? webUrl
+            acc.status = .online
+            snapshot.accounts[existing.activeAccountId] = acc
+        }
+        unhideBot(botId: botId)
+        saveCacheToDisk()
+        return snapshot.bots[idx]
+    }
+
     // MARK: - Messaging & Approvals (Desktop Bridge via LAN or HTTPS Relay)
 
     public func sendMessage(

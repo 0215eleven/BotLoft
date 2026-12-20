@@ -119,6 +119,31 @@ struct RootTabView: View {
                     onPickPlatform: handlePickPlatform,
                     onOpenScanner: { present(.qrScanner) }
                 )
+            case .connectionChoice(let platform):
+                ConnectionChoiceSheet(platform: platform) {
+                    if let existingWeb = store.visibleBots.first(where: { $0.platformId == platform && $0.isStandaloneWeb }) {
+                        activeSheet = nil
+                        drawerSegment = .chats
+                        openChat(existingWeb.id)
+                    } else if let existingNative = store.visibleBots.first(where: { $0.platformId == platform && !$0.isStandaloneWeb }),
+                              let converted = store.convertNativeDirectToWebSession(botId: existingNative.id) {
+                        // Reuse the current row so selecting Web cannot leave the user on
+                        // the old native chat while a second Web row is created beside it.
+                        activeSheet = nil
+                        drawerSegment = .chats
+                        openChat(converted.id)
+                    } else {
+                        present(.addWebBot(platform))
+                    }
+                } onDirect: {
+                    if let existing = store.ensureLocalNativeBot(for: platform) {
+                        activeSheet = nil
+                        drawerSegment = .chats
+                        openChat(existing.id)
+                    } else {
+                        present(.directLogin(platform))
+                    }
+                }
             case .approvals:
                 ApprovalsView(store: store)
                     .presentationDragIndicator(.visible)
@@ -511,6 +536,7 @@ private enum RootSheet: Identifiable, Equatable {
     case addPicker
     case approvals
     case settings
+    case connectionChoice(PlatformId)
     case addWebBot(PlatformId)
     case directLogin(PlatformId)
 
@@ -520,9 +546,93 @@ private enum RootSheet: Identifiable, Equatable {
         case .addPicker: return "add"
         case .approvals: return "approvals"
         case .settings: return "settings"
+        case .connectionChoice(let platform): return "connection-\(platform.rawValue)"
         case .addWebBot(let platform): return "web-\(platform.rawValue)"
         case .directLogin(let platform): return "direct-\(platform.rawValue)"
         }
+    }
+}
+
+private struct ConnectionChoiceSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let platform: PlatformId
+    let onWeb: () -> Void
+    let onDirect: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Capsule()
+                .fill(ArkTheme.hairline)
+                .frame(width: 38, height: 4)
+                .padding(.top, 8)
+
+            PlatformIconView(platform: platform, size: 40)
+                .padding(.top, 6)
+
+            VStack(spacing: 5) {
+                Text(String(localized: "AddAgent.Connection.Title", defaultValue: "Choose connection method"))
+                    .font(ArkFont.bold(19))
+                Text(platform.displayName)
+                    .font(ArkFont.regular(13))
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(spacing: 10) {
+                Button(action: onWeb) {
+                    connectionChoiceRow(
+                        title: String(localized: "AddAgent.Connection.Web", defaultValue: "Web Session"),
+                        subtitle: String(localized: "AddAgent.Connection.WebSubtitle", defaultValue: "Open the official website in an isolated in-app session."),
+                        icon: "safari"
+                    )
+                }
+                .buttonStyle(.plain)
+
+                Button(action: onDirect) {
+                    connectionChoiceRow(
+                        title: String(localized: "AddAgent.Connection.Direct", defaultValue: "Native Direct"),
+                        subtitle: String(localized: "AddAgent.Connection.DirectSubtitle", defaultValue: "Connect directly from this iPhone."),
+                        icon: "bolt.horizontal.fill"
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+
+            Button(String(localized: "Cancel")) { dismiss() }
+                .font(ArkFont.medium(14))
+                .foregroundStyle(.secondary)
+                .padding(.top, 2)
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 18)
+        .presentationDetents([.height(330)])
+        .presentationDragIndicator(.hidden)
+    }
+
+    private func connectionChoiceRow(title: String, subtitle: String, icon: String) -> some View {
+        HStack(spacing: 13) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(ArkTheme.accent)
+                .frame(width: 34, height: 34)
+                .background(ArkTheme.accent.opacity(0.12), in: Circle())
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(ArkFont.semibold(14))
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .font(ArkFont.regular(11.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(ArkTheme.hairline, lineWidth: 0.8))
     }
 }
 

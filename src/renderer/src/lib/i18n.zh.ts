@@ -1,4 +1,11 @@
 export const ZH: Record<string, string> = {
+  "More platforms": "更多平台",
+  "Local Antigravity": "本机 Antigravity",
+  "Not connected yet": "暂未接入",
+  "Antigravity (cloud)": "Antigravity（云端）",
+  "Local Codex": "本机 Codex",
+  "Read-only preview": "只读预览",
+  "No matching Codex sessions on this page. More results may exist.": "这一页没有匹配的 Codex 会话，后面可能还有。",
   "Local Codex sessions (preview)": "本机 Codex 会话（预览）",
   "Choose a project and the installed Codex CLI. This lists existing sessions only; it cannot send messages or take over a chat.": "选择项目目录和已安装的 Codex CLI。这里只显示已有会话，不能发消息或接管。",
   "Reading sessions…": "正在读取会话…",
