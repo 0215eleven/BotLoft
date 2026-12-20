@@ -88,7 +88,7 @@ public struct WebRoomDOMAdapter: Equatable, Sendable {
                 stopButtonSelectors: universalStopSelectors
             )
 
-        case .geminiWeb, .geminiOAuth:
+        case .geminiWeb:
             return WebRoomDOMAdapter(
                 platformId: platform,
                 inputSelectors: [

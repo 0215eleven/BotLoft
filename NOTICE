@@ -32,20 +32,13 @@ OpenMinis
 Repository: https://github.com/OpenMinis/OpenMinis
 Licensed under the GNU General Public License, Version 3.0 (GPL-3.0).
 
-Adapted components in BotLoft iOS (Google OAuth PKCE, localhost callback
-server, Cloud Code Assist onboarding/streaming, Gemini wire format, and
-models API):
-- ios/BotLoft/Sources/Services/GeminiOAuthAuth.swift
-  (derived from src/ios/Providers/Gemini/OAuth/GeminiOAuthManager.swift)
-- ios/BotLoft/Sources/Services/GeminiOAuthProtocol.swift
-  (derived from src/ios/Providers/Gemini/GeminiWireFormat.swift,
-   src/ios/Providers/Gemini/GeminiProvider.swift,
-   src/ios/Providers/Gemini/GeminiModelsAPI.swift)
-- ios/BotLoft/Sources/Services/GeminiOAuthClient.swift
-  (derived from src/ios/Providers/Gemini/OAuth/GeminiOAuthManager.swift,
-   src/ios/Providers/Gemini/GeminiProvider.swift,
-   src/ios/Providers/Gemini/GeminiModelsAPI.swift)
-- ios/BotLoft/Sources/Views/GeminiOAuthLoginSheet.swift
+Earlier versions of BotLoft iOS included a Gemini OAuth direct mode adapted
+from OpenMinis (Google OAuth PKCE, localhost callback server, Cloud Code
+Assist onboarding/streaming, Gemini wire format, and models API). Google
+retired that sign-in on 2026-06-18 and the adapted files were removed:
+GeminiOAuthAuth.swift, GeminiOAuthProtocol.swift, GeminiOAuthClient.swift
+and GeminiOAuthLoginSheet.swift. They remain in the repository history,
+which is why this attribution is kept.
 
 ------------------------------------------------------------------------
 multi-agent-account-manager ("叠号")

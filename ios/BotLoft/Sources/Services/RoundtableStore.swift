@@ -476,8 +476,6 @@ public final class RoundtableStore {
         let context = LocalRoomDirectContext(
             geminiCredentials: base.geminiCredentials,
             geminiModel: base.geminiModel,
-            geminiOAuthCredentials: base.geminiOAuthCredentials,
-            geminiOAuthModelId: base.geminiOAuthModelId,
             dotCredentials: base.dotCredentials,
             dotModelId: base.dotModelId.isEmpty ? DotDirectProtocol.defaultNativeModel : base.dotModelId,
             dotProfile: nil,
