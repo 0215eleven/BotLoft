@@ -463,6 +463,7 @@
 "Room.Member.Retry" = "Retry";
 "Room.Member.Remove" = "Remove";
 "Room.Member.Add" = "Add Member";
+"Chat.Attach.Unsupported" = "This chat can't send photos or videos yet.";
 "Room.Local.ClearMessages" = "Clear Chat History";
 "Room.Local.UnsupportedPlatform" = "%@ does not support on-device direct chat yet.";
 "Room.Local.NotSignedIn" = "Sign in to %@ in Settings to use it in on-device rooms.";

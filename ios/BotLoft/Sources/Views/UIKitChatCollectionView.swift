@@ -379,6 +379,19 @@ struct UIKitChatCollectionView: UIViewRepresentable {
 
 // MARK: - Container View (CollectionView + Floating Jump-to-Bottom Pill)
 
+/// Shared width rules for chat and room screens, so messages, header and composer line up
+/// in one readable column on wide screens (iPad, landscape) and use the full width on phones.
+enum ChatLayoutMetrics {
+    static let readableContentWidth: CGFloat = 760
+    static let minimumSideInset: CGFloat = 16
+    /// Header and composer add their own 14pt padding plus 2pt optical inset per side.
+    static let chromeMaxWidth: CGFloat = readableContentWidth + 32
+
+    static func sideInset(forContainerWidth width: CGFloat) -> CGFloat {
+        max(minimumSideInset, (width - readableContentWidth) / 2)
+    }
+}
+
 final class ChatCollectionContainerView: UIView {
     let collectionView: UICollectionView
     var onScrollToBottomTapped: (() -> Void)?
@@ -390,17 +403,21 @@ final class ChatCollectionContainerView: UIView {
     private var isJumpVisible = false
 
     override init(frame: CGRect) {
-        let itemSize = NSCollectionLayoutSize(
-            widthDimension: .fractionalWidth(1.0),
-            heightDimension: .estimated(64)
-        )
-        let item = NSCollectionLayoutItem(layoutSize: itemSize)
-        let group = NSCollectionLayoutGroup.vertical(layoutSize: itemSize, subitems: [item])
-        let section = NSCollectionLayoutSection(group: group)
-        section.interGroupSpacing = 14
-        section.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 10, trailing: 16)
-
-        let layout = UICollectionViewCompositionalLayout(section: section)
+        let layout = UICollectionViewCompositionalLayout { _, environment in
+            let itemSize = NSCollectionLayoutSize(
+                widthDimension: .fractionalWidth(1.0),
+                heightDimension: .estimated(64)
+            )
+            let item = NSCollectionLayoutItem(layoutSize: itemSize)
+            let group = NSCollectionLayoutGroup.vertical(layoutSize: itemSize, subitems: [item])
+            let section = NSCollectionLayoutSection(group: group)
+            section.interGroupSpacing = 14
+            let sideInset = ChatLayoutMetrics.sideInset(
+                forContainerWidth: environment.container.effectiveContentSize.width
+            )
+            section.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: sideInset, bottom: 10, trailing: sideInset)
+            return section
+        }
         self.collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         if #available(iOS 26.0, *) {
             let glass = UIGlassEffect()

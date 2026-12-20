@@ -42,6 +42,7 @@ struct ChatView: View {
     @State private var chromeComposerTopY: CGFloat = 0
     @FocusState private var composerFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     private var bot: SyncedBot? {
         store.snapshot.bots.first { $0.id == botId }
@@ -262,20 +263,8 @@ struct ChatView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
 
-                if isDirectGeminiWeb && store.isGeminiWebDirectSignedIn {
-                    geminiWebDirectControlsBar(for: bot)
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 6)
-                }
-
                 if isDirectGeminiOAuth && store.isGeminiOAuthSignedIn {
                     geminiOAuthControlsBar(for: bot)
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 6)
-                }
-
-                if isDirectDot && store.isDotDirectSignedIn {
-                    dotDirectControlsBar(for: bot)
                         .padding(.horizontal, 14)
                         .padding(.bottom, 6)
                 }
@@ -374,6 +363,9 @@ struct ChatView: View {
                     .padding(.bottom, 6)
                 }
             }
+            // Keep the header and composer in a readable column on iPad and in landscape.
+            .frame(maxWidth: ChatLayoutMetrics.chromeMaxWidth)
+            .frame(maxWidth: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { chromeHeaderBottomY = $0 }
             .task(id: "\(bot.id)-\(bot.activeSessionId ?? "")-\(isDirectHark)-\(store.isHarkDirectSignedIn)") {
                 if isDirectHark && store.isHarkDirectSignedIn {
@@ -467,7 +459,7 @@ struct ChatView: View {
                             }
                         } else {
                             Button {
-                                attachError = String(localized: "Connect to the desktop app before sending photos or videos.")
+                                attachError = String(localized: "Chat.Attach.Unsupported", defaultValue: "This chat can't send photos or videos yet.")
                             } label: {
                                 Image(systemName: "plus")
                                     .font(.system(size: 14, weight: .semibold))
@@ -482,12 +474,13 @@ struct ChatView: View {
                         }
 
                         TextField(
-                            canSend ? String.localizedStringWithFormat(String(localized: "Message %@…"), bot.name) : String(localized: "Offline · Read Only"),
+                            canSend ? String.localizedStringWithFormat(String(localized: "Message %@…"), store.displayName(for: bot)) : String(localized: "Offline · Read Only"),
                             text: $draft,
                             axis: .vertical
                         )
                         .font(ArkFont.regular(15))
-                        .lineLimit(1...5)
+                        // Fewer lines in landscape, where the keyboard leaves little room for messages.
+                        .lineLimit(1...(verticalSizeClass == .compact ? 3 : 5))
                         .focused($composerFocused)
                         .disabled(!canSend)
                         .padding(.horizontal, 4)
@@ -533,6 +526,7 @@ struct ChatView: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(!ready)
+                            .keyboardShortcut(.return, modifiers: .command)
                             .padding(5)
                         }
                     }
@@ -542,6 +536,9 @@ struct ChatView: View {
                 .padding(.top, 6)
                 .padding(.bottom, 10)
             }
+            // Keep the header and composer in a readable column on iPad and in landscape.
+            .frame(maxWidth: ChatLayoutMetrics.chromeMaxWidth)
+            .frame(maxWidth: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { chromeComposerTopY = $0 }
         }
         .background { ArkBackdrop() }
@@ -605,31 +602,73 @@ struct ChatView: View {
                 }
             }
         } else {
-            LiquidGlassContainer(spacing: 10) {
-                HStack(spacing: 10) {
-                    headerBackButton
-                    headerAgentCapsule(for: bot, compact: false)
-                    Spacer(minLength: 4)
-                    if store.isMuseDirectActive(for: bot) && store.isMuseDirectSignedIn {
-                        museDirectControlsBar(for: bot)
-                    }
-                    if bot.platformId.supportsQuickNewSession {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            store.startNewSession(for: bot)
-                        } label: {
-                            Image(systemName: "square.and.pencil")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(canSend ? .primary : .tertiary)
-                                .frame(width: 38, height: 38)
-                                .liquidGlassCircle(interactive: true)
+            let showSwitcherPill = (store.isMuseDirectActive(for: bot) && store.isMuseDirectSignedIn)
+                || (store.isDotDirectActive(for: bot) && store.isDotDirectSignedIn)
+                || (store.isGeminiWebDirectActive(for: bot) && store.isGeminiWebDirectSignedIn)
+
+            if showSwitcherPill {
+                // Every direct agent keeps its switcher pill (model or session) in the same place,
+                // the trailing edge of the header row, where Hark shows Chat / Projects.
+                LiquidGlassContainer(spacing: 8) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            headerBackButton
+                            headerAgentCapsule(for: bot, compact: true)
+                                .fixedSize(horizontal: true, vertical: false)
+                            Spacer(minLength: 4)
+                            headerSwitcherPill(for: bot)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
-                        .buttonStyle(.plain)
-                        .disabled(!canSend)
-                        .accessibilityLabel(String(localized: "New Chat"))
+
+                        // Fallback on narrow screens / large Dynamic Type: pill right-aligned underneath.
+                        VStack(spacing: 6) {
+                            HStack(spacing: 10) {
+                                headerBackButton
+                                headerAgentCapsule(for: bot, compact: false)
+                                Spacer(minLength: 4)
+                            }
+                            headerSwitcherPill(for: bot)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                    }
+                }
+            } else {
+                LiquidGlassContainer(spacing: 10) {
+                    HStack(spacing: 10) {
+                        headerBackButton
+                        headerAgentCapsule(for: bot, compact: false)
+                        Spacer(minLength: 4)
+                        if bot.platformId.supportsQuickNewSession {
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                store.startNewSession(for: bot)
+                            } label: {
+                                Image(systemName: "square.and.pencil")
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(canSend ? .primary : .tertiary)
+                                    .frame(width: 38, height: 38)
+                                    .liquidGlassCircle(interactive: true)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!canSend)
+                            .accessibilityLabel(String(localized: "New Chat"))
+                        }
                     }
                 }
             }
+        }
+    }
+
+    /// The one switcher pill a direct agent shows in the header: sessions for Muse, model for Dot and Gemini.
+    @ViewBuilder
+    private func headerSwitcherPill(for bot: SyncedBot) -> some View {
+        if store.isMuseDirectActive(for: bot) {
+            museDirectControlsBar(for: bot)
+        } else if store.isDotDirectActive(for: bot) {
+            dotDirectControlsBar(for: bot)
+        } else {
+            geminiWebDirectControlsBar(for: bot)
         }
     }
 
@@ -650,7 +689,7 @@ struct ChatView: View {
             HStack(spacing: compact ? 6 : 8) {
                 AgentMarkTile(platform: bot.platformId, size: compact ? 26 : 28)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(bot.name)
+                    Text(store.displayName(for: bot))
                         .font(ArkFont.semibold(compact ? 14 : 14.5))
                         .lineLimit(1)
                     HStack(spacing: 4) {
@@ -932,6 +971,11 @@ struct ChatView: View {
                     Label(String(localized: "GeminiWeb.Direct.RefreshModels", defaultValue: "Refresh Models"), systemImage: "arrow.clockwise")
                 }
                 Divider()
+                Button {
+                    store.startNewGeminiWebConversation(for: bot)
+                } label: {
+                    Label(String(localized: "New Chat"), systemImage: "square.and.pencil")
+                }
                 Menu {
                     Button {
                         store.startNewGeminiWebConversation(for: bot)
@@ -982,6 +1026,7 @@ struct ChatView: View {
                 }
                 .padding(.horizontal, 11)
                 .padding(.vertical, 6)
+                .frame(maxWidth: 160, alignment: .leading)
                 .liquidGlassCapsule(interactive: true)
             }
             .buttonStyle(.plain)
@@ -1050,6 +1095,11 @@ struct ChatView: View {
                     Label(String(localized: "GeminiWeb.Direct.RefreshModels", defaultValue: "Refresh Models"), systemImage: "arrow.clockwise")
                 }
                 Divider()
+                Button {
+                    Task { await store.startNewDotConversation(for: bot) }
+                } label: {
+                    Label(String(localized: "New Chat"), systemImage: "square.and.pencil")
+                }
                 Menu {
                     Button {
                         Task { await store.startNewDotConversation(for: bot) }
@@ -1100,6 +1150,7 @@ struct ChatView: View {
                 }
                 .padding(.horizontal, 11)
                 .padding(.vertical, 6)
+                .frame(maxWidth: 160, alignment: .leading)
                 .liquidGlassCapsule(interactive: true)
             }
             .buttonStyle(.plain)
