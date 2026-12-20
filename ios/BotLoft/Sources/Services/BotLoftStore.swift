@@ -125,6 +125,7 @@ public final class BotLoftStore {
     private var geminiWebDirectTasks: [String: Task<Void, Never>] = [:]
     private var geminiWebDirectGeneration: [String: UInt64] = [:]
     private var geminiWebKeepaliveTask: Task<Void, Never>?
+    private var didRequestNotificationPermission = false
     private var dotDirectTasks: [String: Task<Void, Never>] = [:]
     private var dotDirectGeneration: [String: UInt64] = [:]
     private var dotDirectActiveDotIdByBotId: [String: String] = [:]
@@ -1070,6 +1071,7 @@ public final class BotLoftStore {
         }
 
         harkDirectStatusError = nil
+        requestNotificationPermissionIfNeeded()
         let existingIds = Set((snapshot.messages[bot.id] ?? []).map(\.id))
         let sendGeneration = bumpHarkDirectGeneration(for: bot.id)
 
@@ -4171,6 +4173,14 @@ public final class BotLoftStore {
         }
         isWorkspaceLoaded = true
         cleanUpRetiredGeminiOAuth()
+    }
+
+    /// Asks for permission to notify when a Hark reply finishes, the first time a message is
+    /// sent to Hark after launch. iOS shows its prompt only once; later calls do nothing.
+    private func requestNotificationPermissionIfNeeded() {
+        guard !didRequestNotificationPermission else { return }
+        didRequestNotificationPermission = true
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
     private func postLocalNotification(title: String, body: String) {
