@@ -201,24 +201,45 @@ enum ArkFont {
         .custom("JetBrainsMono-Medium", size: size)
     }
 
+    // The SwiftUI fonts above follow the system text size on their own (Font.custom scales).
+    // UIKit fonts have a fixed size, so the chat and room lists scale theirs here.
+
+    /// A UIKit point size adjusted to the user's text size setting (Dynamic Type).
+    static func scaled(_ size: CGFloat) -> CGFloat {
+        UIFontMetrics(forTextStyle: .body).scaledValue(for: size)
+    }
+
+    /// Largest growth for short labels (names, badges, captions), so a single-line label does
+    /// not outgrow the bubble it sits on. Message text itself is not limited.
+    static let maxLabelScale: CGFloat = 1.6
+
+    static func scaledLabelSize(_ size: CGFloat) -> CGFloat {
+        min(scaled(size), size * maxLabelScale)
+    }
+
     static func uiBold(_ size: CGFloat) -> UIFont {
-        UIFont(name: "PlusJakartaSans-Bold", size: size) ?? UIFont.systemFont(ofSize: size, weight: .bold)
+        let size = scaledLabelSize(size)
+        return UIFont(name: "PlusJakartaSans-Bold", size: size) ?? UIFont.systemFont(ofSize: size, weight: .bold)
     }
 
     static func uiSemibold(_ size: CGFloat) -> UIFont {
-        UIFont(name: "PlusJakartaSans-SemiBold", size: size) ?? UIFont.systemFont(ofSize: size, weight: .semibold)
+        let size = scaledLabelSize(size)
+        return UIFont(name: "PlusJakartaSans-SemiBold", size: size) ?? UIFont.systemFont(ofSize: size, weight: .semibold)
     }
 
     static func uiMedium(_ size: CGFloat) -> UIFont {
-        UIFont(name: "PlusJakartaSans-Medium", size: size) ?? UIFont.systemFont(ofSize: size, weight: .medium)
+        let size = scaledLabelSize(size)
+        return UIFont(name: "PlusJakartaSans-Medium", size: size) ?? UIFont.systemFont(ofSize: size, weight: .medium)
     }
 
     static func uiRegular(_ size: CGFloat) -> UIFont {
-        UIFont(name: "PlusJakartaSans-Regular", size: size) ?? UIFont.systemFont(ofSize: size, weight: .regular)
+        let size = scaledLabelSize(size)
+        return UIFont(name: "PlusJakartaSans-Regular", size: size) ?? UIFont.systemFont(ofSize: size, weight: .regular)
     }
 
     static func uiMono(_ size: CGFloat) -> UIFont {
-        UIFont(name: "JetBrainsMono-Medium", size: size) ?? UIFont.monospacedSystemFont(ofSize: size, weight: .medium)
+        let size = scaledLabelSize(size)
+        return UIFont(name: "JetBrainsMono-Medium", size: size) ?? UIFont.monospacedSystemFont(ofSize: size, weight: .medium)
     }
 }
 
