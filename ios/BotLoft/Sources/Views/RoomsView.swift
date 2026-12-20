@@ -255,16 +255,7 @@ struct RoomsView: View {
                     }
 
                     HStack(spacing: 6) {
-                        if room.coordinatorId != nil {
-                            roomBadge(String(localized: "Admin Dispatch"), color: ArkTheme.prismViolet)
-                        } else {
-                            roomBadge(
-                                room.mode == "manual"
-                                    ? String(localized: "Manual @")
-                                    : String(localized: "Auto"),
-                                color: .secondary
-                            )
-                        }
+                        roomBadge(RoomReplyMode(roomMode: room.mode).label, color: .secondary)
                         Text(String.localizedStringWithFormat(String(localized: "%lld members"), room.members.count))
                             .font(ArkFont.regular(11))
                             .foregroundStyle(.tertiary)
@@ -276,7 +267,7 @@ struct RoomsView: View {
                 HStack(spacing: 6) {
                     LivingPulseDot(color: ArkTheme.accent, size: 5.5, animated: true)
                     Text(
-                        room.turn != nil
+                        room.turn != nil && RoomReplyMode(roomMode: room.mode) == .auto
                             ? String.localizedStringWithFormat(String(localized: "%@ is replying · Turn %lld/%lld"), speaker, room.turn!, room.turnLimit)
                             : String.localizedStringWithFormat(String(localized: "%@ is replying…"), speaker)
                     )
@@ -409,6 +400,9 @@ struct RoomChatView: View {
                     } : nil,
                     onStopMember: room.isLocalRoom ? { member in
                         store.stopRoomMember(roomId: room.id, botId: member.botId)
+                    } : nil,
+                    onChangeMode: room.isLocalRoom ? { mode in
+                        store.setLocalRoomMode(roomId: room.id, mode: mode)
                     } : nil
                 )
             }
@@ -709,12 +703,14 @@ struct RoomChatView: View {
     }
 
     private func headerSubtitle(for room: SyncedRoom) -> String {
-        if room.running, let turn = room.turn {
+        let mode = RoomReplyMode(roomMode: room.mode)
+        // Only relay counts turns against the room's turn limit.
+        if room.running, let turn = room.turn, mode == .auto {
             return String.localizedStringWithFormat(String(localized: "Turn %lld/%lld · %lld members"), turn, room.turnLimit, room.members.count)
         }
         if room.isLocalRoom || store.canSendToRoom(room) {
             if room.isLocalRoom {
-                let modeLabel = room.mode == "manual" ? String(localized: "Manual @") : String(localized: "Auto")
+                let modeLabel = mode.label
                 return String.localizedStringWithFormat(
                     String(localized: "Room.Local.HeaderMode", defaultValue: "%@ · %lld members"),
                     modeLabel,
@@ -885,6 +881,7 @@ private struct RoomInspectorSheet: View {
     var onRemoveMember: ((SyncedRoomMember) -> Void)? = nil
     var onRetryMember: ((SyncedRoomMember) -> Void)? = nil
     var onStopMember: ((SyncedRoomMember) -> Void)? = nil
+    var onChangeMode: ((RoomReplyMode) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -960,6 +957,28 @@ private struct RoomInspectorSheet: View {
                     }
                 }
 
+                if let onChangeMode {
+                    Section(String(localized: "Reply Mode")) {
+                        Picker(
+                            String(localized: "Reply Mode"),
+                            selection: Binding(
+                                get: { RoomReplyMode(roomMode: room.mode) },
+                                set: { onChangeMode($0) }
+                            )
+                        ) {
+                            ForEach(RoomReplyMode.allCases) { option in
+                                Text(option.label).tag(option)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .disabled(room.running)
+
+                        Text(RoomReplyMode(roomMode: room.mode).summary)
+                            .font(ArkFont.regular(12))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 if !room.tasks.isEmpty {
                     Section(String(localized: "Tasks")) {
                         ForEach(room.tasks) { task in
@@ -1020,6 +1039,7 @@ struct CreateRoomSheet: View {
     @State private var selectedIds: [String] = []
     @State private var mode: RoomReplyMode = .auto
     @State private var turnLimit = CreateRoomRequest.defaultTurnLimit
+    @State private var commanderRounds = 2
     @State private var creating = false
     @State private var errorMessage: String?
     @State private var requestTracker = RoomCreateRequestTracker()
@@ -1051,12 +1071,14 @@ struct CreateRoomSheet: View {
         guard !creating else { return }
         creating = true
         errorMessage = nil
+        // A commander room keeps its number of rounds in the turn limit.
+        let effectiveTurnLimit = mode == .commander ? commanderRounds : turnLimit
         let requestId = requestTracker.clientRequestId(
             title: title,
             goal: goal,
             memberIds: selectedIds,
             mode: mode,
-            turnLimit: turnLimit
+            turnLimit: effectiveTurnLimit
         )
         Task {
             do {
@@ -1065,7 +1087,7 @@ struct CreateRoomSheet: View {
                     goal: goal,
                     memberIds: selectedIds,
                     mode: mode,
-                    turnLimit: turnLimit,
+                    turnLimit: effectiveTurnLimit,
                     clientRequestId: requestId
                 )
                 creating = false
@@ -1225,19 +1247,40 @@ struct CreateRoomSheet: View {
                             .pickerStyle(.segmented)
                             .disabled(creating)
 
-                            Stepper(
-                                value: $turnLimit,
-                                in: CreateRoomRequest.minTurnLimit...CreateRoomRequest.maxTurnLimit
-                            ) {
-                                Text(
-                                    String.localizedStringWithFormat(
-                                        String(localized: "Turn limit: %lld"),
-                                        turnLimit
+                            Text(mode.summary)
+                                .font(ArkFont.regular(12))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            if mode == .auto {
+                                Stepper(
+                                    value: $turnLimit,
+                                    in: CreateRoomRequest.minTurnLimit...CreateRoomRequest.maxTurnLimit
+                                ) {
+                                    Text(
+                                        String.localizedStringWithFormat(
+                                            String(localized: "Turn limit: %lld"),
+                                            turnLimit
+                                        )
                                     )
-                                )
-                                .font(ArkFont.medium(13))
+                                    .font(ArkFont.medium(13))
+                                }
+                                .disabled(creating)
+                            } else if mode == .commander {
+                                Stepper(
+                                    value: $commanderRounds,
+                                    in: 1...LocalRoomOrchestrator.maxCommanderRounds
+                                ) {
+                                    Text(
+                                        String.localizedStringWithFormat(
+                                            String(localized: "Room.Mode.Rounds", defaultValue: "Rounds: %lld"),
+                                            commanderRounds
+                                        )
+                                    )
+                                    .font(ArkFont.medium(13))
+                                }
+                                .disabled(creating)
                             }
-                            .disabled(creating)
                         }
                         .padding(14)
                         .background(ArkTheme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))

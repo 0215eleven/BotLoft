@@ -2731,12 +2731,14 @@ public final class BotLoftStore {
                 )
             )
         }
+        // In commander mode the first member picked leads the round.
+        let leadBotId = mode == .commander ? selectedBots.first?.id : nil
         let members = selectedBots.map { bot in
             SyncedRoomMember(
                 botId: bot.id,
                 name: BotDisplayName.dedupe(bot.name),
                 platformId: bot.platformId.rawValue,
-                role: "member",
+                role: bot.id == leadBotId ? "coordinator" : "member",
                 state: "idle",
                 detail: nil
             )
@@ -2779,6 +2781,34 @@ public final class BotLoftStore {
         snapshot.rooms?.removeAll { $0.id == roomId }
         localRoomSessionMap.removeValue(forKey: roomId)
         persistLocalRoomSessionMap()
+        saveCacheToDisk()
+    }
+
+    /// Changes how the members of an on-device room answer. Applies from the next message.
+    public func setLocalRoomMode(roomId: String, mode: RoomReplyMode) {
+        guard let room = snapshot.collaborationRooms.first(where: { $0.id == roomId }),
+              room.isLocalRoom,
+              !room.running,
+              room.mode != mode.rawValue else { return }
+        let previous = RoomReplyMode(roomMode: room.mode)
+        mutateRoom(roomId: roomId) { room in
+            room.mode = mode.rawValue
+            // A commander room stores its rounds (1-3) in the turn limit; relay needs more turns.
+            if previous == .commander, mode == .auto {
+                room.turnLimit = CreateRoomRequest.defaultTurnLimit
+            }
+            let leadBotId = mode == .commander ? room.members.first?.botId : nil
+            room.members = room.members.map { member in
+                SyncedRoomMember(
+                    botId: member.botId,
+                    name: member.name,
+                    platformId: member.platformId,
+                    role: member.botId == leadBotId ? "coordinator" : "member",
+                    state: member.state,
+                    detail: member.detail
+                )
+            }
+        }
         saveCacheToDisk()
     }
 
@@ -3108,6 +3138,34 @@ public final class BotLoftStore {
                 }
             }
 
+            let roomMode = RoomReplyMode(roomMode: initialRoom.mode)
+            if retryMember == nil, plan.targets.count > 1, roomMode == .review {
+                await self.runReviewRound(
+                    roomId: roomId,
+                    generation: generation,
+                    question: text,
+                    targets: plan.targets,
+                    priorHistory: initialRoom.messages,
+                    context: context,
+                    webMembersEnabled: webMembersEnabled
+                )
+                return
+            }
+            if retryMember == nil, plan.targets.count > 1, roomMode == .commander {
+                await self.runCommanderRound(
+                    roomId: roomId,
+                    generation: generation,
+                    question: text,
+                    targets: plan.targets,
+                    priorHistory: initialRoom.messages,
+                    coordinatorId: initialRoom.coordinatorId,
+                    turnLimit: initialRoom.turnLimit,
+                    context: context,
+                    webMembersEnabled: webMembersEnabled
+                )
+                return
+            }
+
             if plan.runConcurrently {
                 // Manual / parallel fan-out: invoke all target members simultaneously.
                 guard let roomSnap = self.snapshot.collaborationRooms.first(where: { $0.id == roomId }) else { return }
@@ -3411,6 +3469,410 @@ public final class BotLoftStore {
             }
         }
         localRoomTasks[roomId] = task
+    }
+
+    // MARK: - Staged Room Rounds (Peer Review, Commander)
+
+    private enum StagedTurnOutcome: Sendable {
+        case finished(String)
+        case failed(String)
+        case stopped
+    }
+
+    private func isRoomRoundCurrent(roomId: String, generation: UInt64) -> Bool {
+        !Task.isCancelled && (localRoomGeneration[roomId] ?? 0) == generation
+    }
+
+    private func postRoomNotice(roomId: String, text: String) {
+        upsertRoomMessage(
+            roomId: roomId,
+            message: SyncedRoomMessage(
+                id: "ios_room_notice_\(UUID().uuidString.lowercased().prefix(12))",
+                author: "BotLoft",
+                text: text,
+                createdAt: Date().timeIntervalSince1970 * 1000,
+                notice: true
+            )
+        )
+        scheduleCacheSave()
+    }
+
+    /// Runs one member's turn with a ready-made prompt, streaming into its own bubble.
+    /// A failure is shown on that bubble and reported back, so the round can go on without it.
+    private func runStagedRoomTurn(
+        roomId: String,
+        generation: UInt64,
+        member: SyncedRoomMember,
+        prompt: String,
+        context: LocalRoomDirectContext,
+        webMembersEnabled: Bool
+    ) async -> StagedTurnOutcome {
+        guard isRoomRoundCurrent(roomId: roomId, generation: generation),
+              let room = snapshot.collaborationRooms.first(where: { $0.id == roomId }) else { return .stopped }
+        await ensureHarkRoomProjects(roomId: roomId, roomTitle: room.title, members: [member])
+        guard isRoomRoundCurrent(roomId: roomId, generation: generation) else { return .stopped }
+
+        let webBot = snapshot.bots.first { $0.id == member.botId && $0.isStandaloneWeb }
+        let existingSid = localRoomSessionId(roomId: roomId, member: member)
+        let replyId = "ios_room_bot_\(UUID().uuidString.lowercased().prefix(12))"
+        let startTs = Date().timeIntervalSince1970 * 1000
+        upsertRoomMessage(
+            roomId: roomId,
+            message: SyncedRoomMessage(
+                id: replyId,
+                author: member.name,
+                authorBotId: member.botId,
+                text: "",
+                createdAt: startTs,
+                delivery: "sending"
+            )
+        )
+        setRoomMemberState(roomId: roomId, botId: member.botId, state: "working")
+
+        do {
+            let reply = try await runRoomMemberTurn(roomId: roomId, botId: member.botId, replyId: replyId) {
+                try await Self.invokeLocalRoomMember(
+                    member: member,
+                    webBot: webBot,
+                    prompt: prompt,
+                    existingSessionId: existingSid,
+                    context: context,
+                    webMembersEnabled: webMembersEnabled
+                ) { partial in
+                    await MainActor.run {
+                        guard (self.localRoomGeneration[roomId] ?? 0) == generation,
+                              !self.isRoomMemberStopped(roomId: roomId, botId: member.botId) else { return }
+                        self.enqueueRoomPartial(
+                            roomId: roomId,
+                            message: SyncedRoomMessage(
+                                id: replyId,
+                                author: member.name,
+                                authorBotId: member.botId,
+                                text: partial,
+                                createdAt: startTs,
+                                delivery: "sending"
+                            )
+                        )
+                    }
+                }
+            }
+            guard (localRoomGeneration[roomId] ?? 0) == generation else { return .stopped }
+            if consumeRoomMemberStop(roomId: roomId, botId: member.botId) { return .stopped }
+            if let sid = reply.updatedSessionId, !sid.isEmpty {
+                var map = localRoomSessionMap[roomId] ?? [:]
+                map[member.botId] = sid
+                localRoomSessionMap[roomId] = map
+                persistLocalRoomSessionMap()
+            }
+            let finishedAt = Date().timeIntervalSince1970 * 1000
+            upsertRoomMessage(
+                roomId: roomId,
+                message: SyncedRoomMessage(
+                    id: replyId,
+                    author: member.name,
+                    authorBotId: member.botId,
+                    text: reply.text,
+                    createdAt: finishedAt,
+                    media: reply.media.isEmpty ? nil : reply.media,
+                    delivery: "sent"
+                )
+            )
+            setRoomMemberState(roomId: roomId, botId: member.botId, state: "done")
+            mutateRoom(roomId: roomId) { $0.updatedAtMs = finishedAt }
+            scheduleCacheSave()
+            return .finished(reply.text)
+        } catch is CancellationError {
+            _ = consumeRoomMemberStop(roomId: roomId, botId: member.botId)
+            setRoomMemberState(roomId: roomId, botId: member.botId, state: "idle")
+            return .stopped
+        } catch {
+            guard (localRoomGeneration[roomId] ?? 0) == generation else { return .stopped }
+            if consumeRoomMemberStop(roomId: roomId, botId: member.botId) { return .stopped }
+            let reason = error.localizedDescription
+            upsertRoomMessage(
+                roomId: roomId,
+                message: SyncedRoomMessage(
+                    id: replyId,
+                    author: member.name,
+                    authorBotId: member.botId,
+                    text: "",
+                    createdAt: startTs,
+                    delivery: "failed",
+                    error: reason
+                )
+            )
+            setRoomMemberState(roomId: roomId, botId: member.botId, state: "failed", detail: reason)
+            return .failed(reason)
+        }
+    }
+
+    /// Runs several members at the same time, each with its own prompt.
+    private func runStagedTurnsInParallel(
+        roomId: String,
+        generation: UInt64,
+        items: [(member: SyncedRoomMember, prompt: String)],
+        context: LocalRoomDirectContext,
+        webMembersEnabled: Bool
+    ) async -> [String: StagedTurnOutcome] {
+        let speakerNames = items.map { $0.member.name }.joined(separator: ", ")
+        mutateRoom(roomId: roomId) { $0.speaker = speakerNames }
+        return await withTaskGroup(
+            of: (String, StagedTurnOutcome).self,
+            returning: [String: StagedTurnOutcome].self
+        ) { group in
+            for item in items {
+                let member = item.member
+                let prompt = item.prompt
+                group.addTask { [weak self] in
+                    guard let self else { return (member.botId, StagedTurnOutcome.stopped) }
+                    let outcome = await self.runStagedRoomTurn(
+                        roomId: roomId,
+                        generation: generation,
+                        member: member,
+                        prompt: prompt,
+                        context: context,
+                        webMembersEnabled: webMembersEnabled
+                    )
+                    return (member.botId, outcome)
+                }
+            }
+            var outcomes: [String: StagedTurnOutcome] = [:]
+            for await (botId, outcome) in group {
+                outcomes[botId] = outcome
+            }
+            return outcomes
+        }
+    }
+
+    /// Peer review: the first member drafts, the ones between review, the last writes the
+    /// final answer. A member that fails is skipped and the others carry on.
+    private func runReviewRound(
+        roomId: String,
+        generation: UInt64,
+        question: String,
+        targets: [SyncedRoomMember],
+        priorHistory: [SyncedRoomMessage],
+        context: LocalRoomDirectContext,
+        webMembersEnabled: Bool
+    ) async {
+        for target in targets {
+            setRoomMemberState(roomId: roomId, botId: target.botId, state: "waiting")
+        }
+        var completed: [LocalRoomOrchestrator.StageOutput] = []
+        for (index, member) in targets.enumerated() {
+            guard isRoomRoundCurrent(roomId: roomId, generation: generation),
+                  let room = snapshot.collaborationRooms.first(where: { $0.id == roomId }) else { return }
+            mutateRoom(roomId: roomId) { current in
+                current.speaker = member.name
+                current.turn = index + 1
+            }
+            let instruction = LocalRoomOrchestrator.buildReviewInstruction(
+                stage: LocalRoomOrchestrator.reviewStage(index: index, count: targets.count),
+                completed: completed,
+                isHark: member.platform == .hark
+            )
+            let prompt = LocalRoomOrchestrator.buildStagedPrompt(
+                room: room,
+                member: member,
+                history: priorHistory,
+                question: question,
+                instruction: instruction
+            )
+            let outcome = await runStagedRoomTurn(
+                roomId: roomId,
+                generation: generation,
+                member: member,
+                prompt: prompt,
+                context: context,
+                webMembersEnabled: webMembersEnabled
+            )
+            switch outcome {
+            case .finished(let text):
+                completed.append(LocalRoomOrchestrator.StageOutput(author: member.name, text: text))
+            case .failed:
+                if index < targets.count - 1, isRoomRoundCurrent(roomId: roomId, generation: generation) {
+                    postRoomNotice(
+                        roomId: roomId,
+                        text: String.localizedStringWithFormat(
+                            String(
+                                localized: "Room.Mode.SkippedMember",
+                                defaultValue: "%@ could not finish and was skipped. The others continue."
+                            ),
+                            member.name
+                        )
+                    )
+                }
+            case .stopped:
+                break
+            }
+        }
+    }
+
+    /// Commander: one member splits the goal into tasks, the others work on them at the same
+    /// time, and the commander sums up. It may assign follow-up tasks for up to three rounds.
+    private func runCommanderRound(
+        roomId: String,
+        generation: UInt64,
+        question: String,
+        targets: [SyncedRoomMember],
+        priorHistory: [SyncedRoomMessage],
+        coordinatorId: String?,
+        turnLimit: Int,
+        context: LocalRoomDirectContext,
+        webMembersEnabled: Bool
+    ) async {
+        guard let commander = LocalRoomOrchestrator.resolveCommander(
+            coordinatorId: coordinatorId,
+            targets: targets
+        ) else { return }
+        let workers = targets.filter { $0.botId != commander.botId }
+        let maxRounds = LocalRoomOrchestrator.commanderRounds(turnLimit: turnLimit)
+        for target in targets {
+            setRoomMemberState(roomId: roomId, botId: target.botId, state: "waiting")
+        }
+
+        var round = 1
+        var hasWorkerResults = false
+        var instruction = LocalRoomOrchestrator.buildCommanderInstruction(
+            round: round,
+            maxRounds: maxRounds,
+            goal: question,
+            workers: workers,
+            commander: commander
+        )
+
+        while true {
+            guard isRoomRoundCurrent(roomId: roomId, generation: generation),
+                  let room = snapshot.collaborationRooms.first(where: { $0.id == roomId }) else { return }
+            mutateRoom(roomId: roomId) { current in
+                current.speaker = commander.name
+                current.turn = round
+            }
+            let commanderPrompt = LocalRoomOrchestrator.buildStagedPrompt(
+                room: room,
+                member: commander,
+                history: priorHistory,
+                question: nil,
+                instruction: instruction
+            )
+            let commanderOutcome = await runStagedRoomTurn(
+                roomId: roomId,
+                generation: generation,
+                member: commander,
+                prompt: commanderPrompt,
+                context: context,
+                webMembersEnabled: webMembersEnabled
+            )
+            guard case .finished(let commanderText) = commanderOutcome else {
+                // The commander could not plan: the others answer the question themselves
+                // instead of the room staying silent.
+                if case .failed = commanderOutcome,
+                   !hasWorkerResults,
+                   isRoomRoundCurrent(roomId: roomId, generation: generation) {
+                    postRoomNotice(
+                        roomId: roomId,
+                        text: String.localizedStringWithFormat(
+                            String(
+                                localized: "Room.Mode.CommanderFailed",
+                                defaultValue: "%@ could not plan the work, so the others answer directly."
+                            ),
+                            commander.name
+                        )
+                    )
+                    let directItems = workers.map { worker in
+                        (
+                            member: worker,
+                            prompt: LocalRoomOrchestrator.buildMemberPrompt(
+                                room: room,
+                                member: worker,
+                                history: priorHistory,
+                                triggerText: question,
+                                isFollowUpRelay: false
+                            )
+                        )
+                    }
+                    _ = await runStagedTurnsInParallel(
+                        roomId: roomId,
+                        generation: generation,
+                        items: directItems,
+                        context: context,
+                        webMembersEnabled: webMembersEnabled
+                    )
+                }
+                return
+            }
+
+            if hasWorkerResults {
+                // This reply followed a round of results; once the rounds are used up it is final.
+                if round >= maxRounds { return }
+                round += 1
+            }
+            guard case .dispatch(_, let tasks) = LocalRoomOrchestrator.parseCommanderPlan(
+                reply: commanderText,
+                workers: workers
+            ) else { return }
+
+            var items: [(member: SyncedRoomMember, prompt: String)] = []
+            for task in tasks {
+                guard let worker = workers.first(where: { $0.botId == task.botId }) else { continue }
+                let workerInstruction = LocalRoomOrchestrator.buildWorkerInstruction(
+                    goal: question,
+                    subtask: task.instruction,
+                    isHark: worker.platform == .hark
+                )
+                items.append(
+                    (
+                        member: worker,
+                        prompt: LocalRoomOrchestrator.buildStagedPrompt(
+                            room: room,
+                            member: worker,
+                            history: priorHistory,
+                            question: nil,
+                            instruction: workerInstruction
+                        )
+                    )
+                )
+            }
+            guard !items.isEmpty else { return }
+
+            let outcomes = await runStagedTurnsInParallel(
+                roomId: roomId,
+                generation: generation,
+                items: items,
+                context: context,
+                webMembersEnabled: webMembersEnabled
+            )
+            guard isRoomRoundCurrent(roomId: roomId, generation: generation) else { return }
+
+            let results = items.map { item -> LocalRoomOrchestrator.CommanderResult in
+                switch outcomes[item.member.botId] {
+                case .finished(let text)?:
+                    return LocalRoomOrchestrator.CommanderResult(name: item.member.name, text: text)
+                case .failed(let reason)?:
+                    return LocalRoomOrchestrator.CommanderResult(name: item.member.name, text: nil, error: reason)
+                default:
+                    return LocalRoomOrchestrator.CommanderResult(name: item.member.name, text: nil)
+                }
+            }
+            guard results.contains(where: { $0.text != nil }) else {
+                postRoomNotice(
+                    roomId: roomId,
+                    text: String(
+                        localized: "Room.Mode.NoWorkerResults",
+                        defaultValue: "No member finished its task, so there is nothing to sum up."
+                    )
+                )
+                return
+            }
+            hasWorkerResults = true
+            instruction = LocalRoomOrchestrator.buildCommanderSynthesisInstruction(
+                round: round,
+                maxRounds: maxRounds,
+                goal: question,
+                results: results,
+                isHark: commander.platform == .hark
+            )
+        }
     }
 
     private nonisolated static func invokeLocalRoomMember(

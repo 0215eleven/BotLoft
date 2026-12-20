@@ -69,3 +69,7 @@ Adapted components in BotLoft iOS:
 - Hark attachment upload flow (presigned upload, direct PUT, finalize) from
   `protocol_hark.rs`:
   - ios/BotLoft/Sources/Services/HarkDirectClient.swift
+- Group chat peer-review stages and commander dispatch (prompt wording and
+  plan parsing) from `group_orchestrator.rs` and
+  `session_manager/group_execution.rs`:
+  - ios/BotLoft/Sources/Services/LocalRoomOrchestrator.swift
