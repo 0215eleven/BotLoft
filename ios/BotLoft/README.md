@@ -1,84 +1,51 @@
-# BotLoft for iOS (Native SwiftUI · Zero-Server Companion)
+# BotLoft for iOS
 
-<div align="center">
-  <table>
-    <tr>
-      <td align="center" width="25%">
-        <img src="../../docs/assets/ios-onboarding.png" width="100%" alt="BotLoft iOS Onboarding" /><br />
-        <sub><b>QR Pairing</b></sub>
-      </td>
-      <td align="center" width="25%">
-        <img src="../../docs/assets/ios-synced.png" width="100%" alt="BotLoft iOS Live Sync" /><br />
-        <sub><b>5-Platform List</b></sub>
-      </td>
-      <td align="center" width="25%">
-        <img src="../../docs/assets/ios-chat.png" width="100%" alt="BotLoft iOS Chat & Approvals" /><br />
-        <sub><b>Chat &amp; Approvals</b></sub>
-      </td>
-      <td align="center" width="25%">
-        <img src="../../docs/assets/ios-sync-settings.png" width="100%" alt="BotLoft iOS Zero-Server Sync" /><br />
-        <sub><b>Zero-Server Sync</b></sub>
-      </td>
-    </tr>
-  </table>
-</div>
+A native SwiftUI app (iOS 17+) that keeps your personal AI agents in one place on your iPhone. It works on its own: no computer, no relay server and no BotLoft account.
 
-Native **SwiftUI (iOS 17+)** companion app for **BotLoft Desktop**, designed around a **100% Zero-Server** architecture — no cloud account, no relay server, no third-party backend.
+## What it does
 
-## ✨ Two Zero-Server Sync Channels
+- **Agents**: Hark, Gemini Web, ChatGPT Dot, Meta Muse, plus web sessions for Grok, Antigravity and Cue.
+- **Two ways to connect an agent**
+  - **Web session**: the agent's own website inside a native shell, with its own isolated cookies.
+  - **Direct**: a native chat that talks to the agent's service from the phone after you sign in once (Hark, Gemini Web, ChatGPT Dot, Meta Muse).
+- **Rooms**: put several agents in one conversation. Auto mode lets them hand off to each other with `@mentions`; Manual mode asks the mentioned agents (or everyone, with `@all`) at the same time.
+- **Roundtable**: ask every direct agent the same question, have one of them summarise, and let the others review the summary.
 
-1. **Channel 1 — Instant QR Pairing over LAN / Hotspot / Tailscale (All 5 Platforms)**
-   - On BotLoft Desktop, click the **QR icon** in the left sidebar (or open **Settings → iOS 扫码同步 / Mobile Sync**) and turn on the local sync bridge (`0.0.0.0:19472`).
-   - Scan the QR code with **BotLoft for iOS**.
-   - Your iPhone automatically discovers the fastest reachable LAN or Tailscale IP, completes a single-use pairing handshake, stores its device token in **iOS Keychain**, and opens a live WebSocket bridge.
-   - Syncs **Grok Bot**, **Meta Muse**, **ChatGPT Dot**, **Hark**, and **Hermes** bots, history, streaming replies, tool calls, and 1-tap security approvals.
-   - **Collaboration Rooms (协作群)**: open desktop rooms, follow live turns and task progress, send `@mention` briefs, stop a round, or tap **+** in the Rooms tab to create a new room on the paired desktop (2–6 connected desktop bots, optional initial goal, auto/manual reply mode, 1–24 turn limit). Orca bots are 1-1 only and phone-local standalone bots are not room members. Creating rooms requires a desktop that advertises `room-create-v1`; the button is hidden automatically on older desktops.
+Direct modes rely on each service's private web protocols. They can stop working when a service changes, and the web session is always available as a fallback.
 
-2. **Channel 2 — Encrypted AirDrop Offline Bundle (`.botloft-sync`) & Hermes Direct Mode**
-   - Even without shared Wi-Fi, export an **AES-256-GCM** encrypted `.botloft-sync` file from BotLoft Desktop and AirDrop it to your iPhone.
-   - Optionally toggle **"附带 Hermes 直连凭据 / Include Hermes direct credentials"**: Hermes API credentials are encrypted end-to-end with AES-256-GCM and stored in **iOS Keychain**, allowing your iPhone to keep chatting directly with remote Hermes API servers via native Swift SSE even when your Mac/PC is asleep.
-   - You can also add standalone Hermes servers directly inside the iOS app without a computer.
+## Build and run
 
-## 🛠️ Build & Install onto Your iPhone (2 Minutes)
+Requirements: macOS with a current Xcode (the CI builds with the latest stable Xcode).
 
-### Requirements
-- macOS with **Xcode 15+** (Swift 5.9+, iOS 17.0+ target)
-- Optional: `brew install xcodegen` (if modifying `project.yml`; `BotLoft.xcodeproj` is already pre-generated!)
+1. Open `ios/BotLoft/BotLoft.xcodeproj`.
+2. Select the **BotLoft** target, then **Signing & Capabilities**, and choose your team.
+3. Run on an iPhone or an iOS 17+ simulator.
 
-### Run on Your iPhone or Simulator
-1. Open the Xcode project:
-   ```bash
-   open ios/BotLoft/BotLoft.xcodeproj
-   ```
-2. Select the **BotLoft** target → **Signing & Capabilities** → choose your personal Apple ID Team (free Apple ID works for personal device installation).
-3. Connect your iPhone via USB (or pick an iOS 17+ Simulator) and press **`⌘R`** to build and run!
+Unit tests:
 
-### Regenerate Project & Run Unit Tests via CLI
 ```bash
 cd ios/BotLoft
-xcodegen generate
-xcodebuild test \
-  -project BotLoft.xcodeproj \
-  -scheme BotLoft \
-  -destination 'platform=iOS Simulator,name=iPhone 15 Pro' \
+xcodebuild test -project BotLoft.xcodeproj -scheme BotLoft \
+  -destination 'platform=iOS Simulator,name=<an installed iPhone simulator>' \
   CODE_SIGNING_ALLOWED=NO
 ```
 
-## 🔐 Security Model
-- **Zero Cloud Servers**: All traffic stays strictly on your local network, personal hotspot, Tailscale mesh, or AirDrop.
-- **Single-Use QR Pairing**: Each QR code contains a 256-bit single-use `pairToken` (10-minute TTL) and an ephemeral 256-bit AES-256-GCM transfer key (`CryptoKit.AES.GCM.SealedBox(combined:)` binary-compatible with Node.js `crypto`).
-- **Per-Device Revocable Tokens**: Desktop stores only SHA-256 hashes of issued iPhone tokens (`0600` local file) and lets you revoke any paired device in one click.
-- **iOS Hardware Keychain**: Paired desktop tokens and direct Hermes API keys are stored in iOS Keychain (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`).
+GitHub Actions:
 
+- **iOS tests** runs the unit tests on a simulator for every pull request that touches `ios/`.
+- **iOS unsigned IPA** (manual) builds an unsigned Release IPA for sideloading.
 
-### Localization
+`project.yml` describes the project for XcodeGen, but the committed `BotLoft.xcodeproj` is the one that is built, so new source files have to be added to both.
 
-BotLoft's iOS interface follows the app language selected by iOS. English is the
-development language and fallback; Simplified Chinese is bundled alongside it.
-Third-party web pages, agent output and server-provided messages retain their
-original language.
+## Data and privacy
 
-For app-owned copy, use `String(localized:)` and update the corresponding
-`Resources/en.lproj` and `Resources/zh-Hans.lproj` entries. Keep format
-placeholders consistent across languages. Camera and local-network prompts use
-the `InfoPlist.strings` tables.
+- Sign-in credentials for direct agents are stored in the iOS Keychain (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`).
+- Chats, rooms and roundtables are stored on the device only.
+- Each web session has its own website data store; deleting the session removes it.
+- **Settings → Clear All Data** removes chats, rooms, roundtables, credentials, custom names and all web-session data.
+
+## Localization
+
+The interface follows the app language selected in iOS. English is the development language and fallback; Simplified Chinese is bundled alongside it. Third-party web pages, agent output and server messages keep their original language.
+
+For app-owned copy, use `String(localized:)` and update both `Resources/en.lproj` and `Resources/zh-Hans.lproj`. Keep format placeholders consistent across languages. The camera permission prompt uses the `InfoPlist.strings` tables.

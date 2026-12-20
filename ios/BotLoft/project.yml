@@ -30,8 +30,7 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: BotLoft
-        INFOPLIST_KEY_NSCameraUsageDescription: "Scan a QR code from BotLoft on your computer to pair this device."
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "BotLoft uses your local network to connect to your paired computer."
+        INFOPLIST_KEY_NSCameraUsageDescription: "Take photos to send to your agents in web sessions."
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
@@ -42,17 +41,9 @@ targets:
         CFBundleDisplayName: BotLoft
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
-        NSCameraUsageDescription: "Scan a QR code from BotLoft on your computer to pair this device."
-        NSLocalNetworkUsageDescription: "BotLoft uses your local network to connect to your paired computer."
+        NSCameraUsageDescription: "Take photos to send to your agents in web sessions."
         NSAppTransportSecurity:
-          NSAllowsLocalNetworking: true
-          NSAllowsArbitraryLoads: true
-        CFBundleURLTypes:
-          - CFBundleTypeRole: Editor
-            CFBundleURLName: com.eleven0215.botloft.pair
-            CFBundleURLSchemes:
-              - botloft
-              - botark
+          NSAllowsArbitraryLoadsInWebContent: true
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UILaunchScreen:

@@ -362,10 +362,10 @@ struct RootTabView: View {
                 }
             } else {
                 primaryPill(
-                    title: String(localized: "Drawer.Roundtable", defaultValue: "Roundtable"),
-                    icon: "person.3"
+                    title: String(localized: "Drawer.AddAgent", defaultValue: "Add Agent"),
+                    icon: "plus"
                 ) {
-                    present(.roundtable)
+                    present(.addPicker)
                 }
             }
 
@@ -380,12 +380,14 @@ struct RootTabView: View {
                         present(.approvals)
                     }
                 }
-                if drawerSegment != .rooms {
+                // Everything multi-agent lives under the Rooms segment: rooms in the list,
+                // the roundtable one tap away.
+                if drawerSegment == .rooms {
                     drawerPlainCircleButton(
-                        icon: "plus",
-                        label: String(localized: "Drawer.AddAgent", defaultValue: "Add Agent")
+                        icon: "person.3",
+                        label: String(localized: "Drawer.Roundtable", defaultValue: "Roundtable")
                     ) {
-                        present(.addPicker)
+                        present(.roundtable)
                     }
                 }
                 drawerCircleButton(tab: .sync, badge: 0) {
