@@ -24,7 +24,15 @@ struct BotLoftApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootTabView(store: store)
+            Group {
+                if store.isWorkspaceLoaded {
+                    RootTabView(store: store)
+                } else {
+                    // Shown for the moment it takes to read the cache off the main thread.
+                    ArkBackdrop()
+                        .ignoresSafeArea()
+                }
+            }
                 .onChange(of: scenePhase) { _, newPhase in
                     if newPhase == .background {
                         store.flushCacheToDisk()

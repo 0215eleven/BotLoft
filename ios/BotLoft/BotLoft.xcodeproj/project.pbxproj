@@ -50,6 +50,7 @@
 		D1E2F3A4B5C6071829306009 /* GeminiWebDirectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C607182930600A /* GeminiWebDirectTests.swift */; };
 		B1C2D3E4F5A6071829300003 /* RoundtableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A6071829300004 /* RoundtableView.swift */; };
 		B1C2D3E4F5A6071829300001 /* RoundtableStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A6071829300002 /* RoundtableStore.swift */; };
+		C5D6E7F8091A2B3C4D5E0001 /* WorkspaceDiskStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5D6E7F8091A2B3C4D5E0002 /* WorkspaceDiskStore.swift */; };
 		E1F2A3B4C5D6071829307001 /* DotDirectAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D6071829307002 /* DotDirectAuth.swift */; };
 		E1F2A3B4C5D6071829307003 /* DotDirectProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D6071829307004 /* DotDirectProtocol.swift */; };
 		E1F2A3B4C5D6071829307005 /* DotDirectClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D6071829307006 /* DotDirectClient.swift */; };
@@ -66,6 +67,7 @@
 		A2B3C4D5E6F7081920319003 /* LocalRoomOrchestratorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3C4D5E6F7081920319004 /* LocalRoomOrchestratorTests.swift */; };
 		B3C4D5E6F7081920319001 /* WebSiteProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3C4D5E6F7081920319002 /* WebSiteProfile.swift */; };
 		B3C4D5E6F7081920319003 /* WebSiteProfileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3C4D5E6F7081920319004 /* WebSiteProfileTests.swift */; };
+		C5D6E7F8091A2B3C4D5E0003 /* WorkspaceDiskStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5D6E7F8091A2B3C4D5E0004 /* WorkspaceDiskStoreTests.swift */; };
 		C4D5E6F70819203190000001 /* WebRoomDOMBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4D5E6F70819203190000002 /* WebRoomDOMBridge.swift */; };
 		C4D5E6F70819203190000003 /* WebRoomDOMBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4D5E6F70819203190000004 /* WebRoomDOMBridgeTests.swift */; };
 /* End PBXBuildFile section */
@@ -129,6 +131,7 @@
 		D1E2F3A4B5C607182930600A /* GeminiWebDirectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiWebDirectTests.swift; sourceTree = "<group>"; };
 		B1C2D3E4F5A6071829300004 /* RoundtableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoundtableView.swift; sourceTree = "<group>"; };
 		B1C2D3E4F5A6071829300002 /* RoundtableStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoundtableStore.swift; sourceTree = "<group>"; };
+		C5D6E7F8091A2B3C4D5E0002 /* WorkspaceDiskStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceDiskStore.swift; sourceTree = "<group>"; };
 		E1F2A3B4C5D6071829307002 /* DotDirectAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DotDirectAuth.swift; sourceTree = "<group>"; };
 		E1F2A3B4C5D6071829307004 /* DotDirectProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DotDirectProtocol.swift; sourceTree = "<group>"; };
 		E1F2A3B4C5D6071829307006 /* DotDirectClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DotDirectClient.swift; sourceTree = "<group>"; };
@@ -145,6 +148,7 @@
 		A2B3C4D5E6F7081920319004 /* LocalRoomOrchestratorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalRoomOrchestratorTests.swift; sourceTree = "<group>"; };
 		B3C4D5E6F7081920319002 /* WebSiteProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebSiteProfile.swift; sourceTree = "<group>"; };
 		B3C4D5E6F7081920319004 /* WebSiteProfileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebSiteProfileTests.swift; sourceTree = "<group>"; };
+		C5D6E7F8091A2B3C4D5E0004 /* WorkspaceDiskStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceDiskStoreTests.swift; sourceTree = "<group>"; };
 		C4D5E6F70819203190000002 /* WebRoomDOMBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebRoomDOMBridge.swift; sourceTree = "<group>"; };
 		C4D5E6F70819203190000004 /* WebRoomDOMBridgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebRoomDOMBridgeTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -163,6 +167,7 @@
 				D1E2F3A4B5C6071829306006 /* GeminiWebDirectClient.swift */,
 				D1E2F3A4B5C6071829306004 /* GeminiWebDirectProtocol.swift */,
 				B1C2D3E4F5A6071829300002 /* RoundtableStore.swift */,
+				C5D6E7F8091A2B3C4D5E0002 /* WorkspaceDiskStore.swift */,
 				C9D1E2F3A4B5061728395002 /* HarkDirectAuth.swift */,
 				C9D1E2F3A4B5061728395006 /* HarkDirectClient.swift */,
 				C9D1E2F3A4B5061728395004 /* HarkSyncEngine.swift */,
@@ -271,6 +276,7 @@
 				F1A2B3C4D5E607182930800C /* MuseDirectTests.swift */,
 				A2B3C4D5E6F7081920319004 /* LocalRoomOrchestratorTests.swift */,
 				B3C4D5E6F7081920319004 /* WebSiteProfileTests.swift */,
+				C5D6E7F8091A2B3C4D5E0004 /* WorkspaceDiskStoreTests.swift */,
 				C4D5E6F70819203190000004 /* WebRoomDOMBridgeTests.swift */,
 			);
 			path = BotLoftTests;
@@ -410,6 +416,7 @@
 				D1E2F3A4B5C6071829306007 /* GeminiWebDirectLoginSheet.swift in Sources */,
 				B1C2D3E4F5A6071829300003 /* RoundtableView.swift in Sources */,
 				B1C2D3E4F5A6071829300001 /* RoundtableStore.swift in Sources */,
+				C5D6E7F8091A2B3C4D5E0001 /* WorkspaceDiskStore.swift in Sources */,
 				E1F2A3B4C5D6071829307001 /* DotDirectAuth.swift in Sources */,
 				E1F2A3B4C5D6071829307003 /* DotDirectProtocol.swift in Sources */,
 				E1F2A3B4C5D6071829307005 /* DotDirectClient.swift in Sources */,
@@ -437,6 +444,7 @@
 				F1A2B3C4D5E607182930800B /* MuseDirectTests.swift in Sources */,
 				A2B3C4D5E6F7081920319003 /* LocalRoomOrchestratorTests.swift in Sources */,
 				B3C4D5E6F7081920319003 /* WebSiteProfileTests.swift in Sources */,
+				C5D6E7F8091A2B3C4D5E0003 /* WorkspaceDiskStoreTests.swift in Sources */,
 				C4D5E6F70819203190000003 /* WebRoomDOMBridgeTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
