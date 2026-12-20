@@ -41,7 +41,6 @@ struct SyncSettingsView: View {
                 }
                 sectionLabel(String(localized: "Settings.DirectAgents.Section", defaultValue: "Direct Agents (On-Device)"))
                     .padding(.top, 2)
-                geminiOAuthCard
                 geminiWebDirectCard
                 dotDirectCard
                 museDirectCard

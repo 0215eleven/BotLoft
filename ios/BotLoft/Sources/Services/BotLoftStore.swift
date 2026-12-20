@@ -192,6 +192,7 @@ public final class BotLoftStore {
             self.localRoomSessionMap = decoded
         }
         loadCacheFromDisk()
+        retireGeminiOAuth()
         let oauthRefreshHandler: @Sendable (GeminiOAuthCredentials) async -> Void = { [weak self] refreshed in
             await MainActor.run {
                 guard let self else { return }
@@ -1986,6 +1987,18 @@ public final class BotLoftStore {
         for bot in snapshot.bots where bot.platformId == .geminiOAuth && !bot.isStandaloneWeb {
             typingByBotId[bot.id] = false
         }
+    }
+
+    /// Google shut down Gemini CLI personal sign-in on 2026-06-18; drop any saved
+    /// Gemini OAuth credentials and its sidebar bot so the dead entry never shows.
+    private func retireGeminiOAuth() {
+        if geminiOAuthCredentials != nil {
+            geminiOAuthCredentials = nil
+            KeychainStore.clearGeminiOAuthCredentials()
+        }
+        let before = snapshot.bots.count
+        snapshot.bots.removeAll { $0.platformId == .geminiOAuth }
+        if snapshot.bots.count != before { saveCacheToDisk() }
     }
 
     private func ensureNativeGeminiOAuthBotIfNeeded(credentials: GeminiOAuthCredentials) {

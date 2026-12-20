@@ -108,9 +108,11 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
         return String(localized: "Platform.Tag.WebShell", defaultValue: "Web Shell")
     }
 
+    /// Gemini OAuth (Gemini CLI personal Google login) was retired by Google on 2026-06-18
+    /// (UNSUPPORTED_CLIENT), so it is no longer offered.
     /// Platform picker order: Web-First with Hark prioritized first, followed by personal AI agents.
     public static let pickerOrder: [PlatformId] = [
-        .hark, .geminiOAuth, .metaMuse, .geminiWeb, .dot, .grok, .antigravity, .cue
+        .hark, .metaMuse, .geminiWeb, .dot, .grok, .antigravity, .cue
     ]
 }
 
