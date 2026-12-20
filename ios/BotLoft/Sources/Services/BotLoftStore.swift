@@ -133,7 +133,7 @@ public final class BotLoftStore {
     public private(set) var hiddenBotIds: Set<String> = []
 
     // MARK: - Roundtable (shared board across native direct agents)
-    public let roundtables = RoundtableStore()
+    public let roundtables: RoundtableStore
 
     // MARK: - Local Bot Renames (display-only, this device)
     public private(set) var customBotNames: [String: String] = BotNameOverrides.load()
@@ -170,6 +170,7 @@ public final class BotLoftStore {
     }
 
     public init() {
+        self.roundtables = RoundtableStore()
         self.pairedDesktop = KeychainStore.loadPairedDesktop()
         self.harkDirectCredentials = KeychainStore.loadHarkDirectCredentials()
         self.preferDirectHark = UserDefaults.standard.bool(forKey: HarkDirectAuth.preferDirectDefaultsKey)

@@ -210,7 +210,7 @@ public final class RoundtableStore {
     private nonisolated static let maxTables = 20
     private nonisolated static let replyTimeout: Double = 300
 
-    public nonisolated init() {
+    public init() {
         let loaded = Self.loadFromDisk()
         self.tables = loaded
         self.currentId = loaded.first?.id
