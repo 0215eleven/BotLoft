@@ -2117,8 +2117,8 @@ public final class BotLoftStore {
                             role: "bot",
                             text: partial.text,
                             createdAt: placeholderReply.createdAt,
-                            media: partial.media.isEmpty ? nil : partial.media,
-                            tools: partial.tools.isEmpty ? nil : partial.tools
+                            tools: partial.tools.isEmpty ? nil : partial.tools,
+                            media: partial.media.isEmpty ? nil : partial.media
                         )
                         self.appendOrUpdateMessage(botId: botId, message: msg)
                     }
@@ -2133,8 +2133,8 @@ public final class BotLoftStore {
                     role: "bot",
                     text: finalUpdate.text,
                     createdAt: placeholderReply.createdAt,
-                    media: finalUpdate.media.isEmpty ? nil : finalUpdate.media,
-                    tools: finalUpdate.tools.isEmpty ? nil : finalUpdate.tools
+                    tools: finalUpdate.tools.isEmpty ? nil : finalUpdate.tools,
+                    media: finalUpdate.media.isEmpty ? nil : finalUpdate.media
                 )
                 self.appendOrUpdateMessage(botId: botId, message: finalMsg)
                 if let idx = self.snapshot.bots.firstIndex(where: { $0.id == botId }) {
