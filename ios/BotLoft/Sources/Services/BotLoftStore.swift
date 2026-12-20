@@ -132,6 +132,9 @@ public final class BotLoftStore {
     public static let hiddenBotIdsDefaultsKey = "botloft.hiddenBotIds"
     public private(set) var hiddenBotIds: Set<String> = []
 
+    // MARK: - Roundtable (shared board across native direct agents)
+    public let roundtables = RoundtableStore()
+
     // MARK: - Local Bot Renames (display-only, this device)
     public private(set) var customBotNames: [String: String] = BotNameOverrides.load()
 
@@ -3440,6 +3443,11 @@ public final class BotLoftStore {
         if let data = try? JSONEncoder().encode(localRoomSessionMap) {
             UserDefaults.standard.set(data, forKey: LocalRoomOrchestrator.sessionMapDefaultsKey)
         }
+    }
+
+    /// Credentials & model preferences snapshot for invoking native direct agents outside single chats.
+    public func makeLocalRoomDirectContext() -> LocalRoomDirectContext {
+        buildLocalRoomDirectContext()
     }
 
     private func buildLocalRoomDirectContext() -> LocalRoomDirectContext {

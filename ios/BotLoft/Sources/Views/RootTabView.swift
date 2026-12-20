@@ -144,6 +144,9 @@ struct RootTabView: View {
                         present(.directLogin(platform))
                     }
                 }
+            case .roundtable:
+                RoundtableView(store: store)
+                    .presentationDragIndicator(.visible)
             case .approvals:
                 ApprovalsView(store: store)
                     .presentationDragIndicator(.visible)
@@ -359,10 +362,10 @@ struct RootTabView: View {
                 }
             } else {
                 primaryPill(
-                    title: String(localized: "Drawer.AddAgent", defaultValue: "Add Agent"),
-                    icon: "square.and.pencil"
+                    title: String(localized: "Drawer.Roundtable", defaultValue: "Roundtable"),
+                    icon: "person.3"
                 ) {
-                    present(.addPicker)
+                    present(.roundtable)
                 }
             }
 
@@ -375,6 +378,14 @@ struct RootTabView: View {
                 if store.pairedDesktop != nil || !store.pendingApprovals.isEmpty {
                     drawerCircleButton(tab: .approvals, badge: store.pendingApprovals.count) {
                         present(.approvals)
+                    }
+                }
+                if drawerSegment != .rooms {
+                    drawerPlainCircleButton(
+                        icon: "plus",
+                        label: String(localized: "Drawer.AddAgent", defaultValue: "Add Agent")
+                    ) {
+                        present(.addPicker)
                     }
                 }
                 drawerCircleButton(tab: .sync, badge: 0) {
@@ -406,6 +417,23 @@ struct RootTabView: View {
             .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
         }
         .buttonStyle(.plain)
+    }
+
+    private func drawerPlainCircleButton(icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 46, height: 46)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(ArkTheme.glassBorder, lineWidth: 0.75))
+                .contentShape(Circle())
+        }
+        .buttonStyle(DrawerPressStyle())
+        .accessibilityLabel(label)
     }
 
     private func drawerCircleButton(tab: BotLoftTab, badge: Int, action: @escaping () -> Void) -> some View {
@@ -543,6 +571,7 @@ struct RootTabView: View {
 private enum RootSheet: Identifiable, Equatable {
     case qrScanner
     case addPicker
+    case roundtable
     case approvals
     case settings
     case connectionChoice(PlatformId)
@@ -553,6 +582,7 @@ private enum RootSheet: Identifiable, Equatable {
         switch self {
         case .qrScanner: return "qr"
         case .addPicker: return "add"
+        case .roundtable: return "roundtable"
         case .approvals: return "approvals"
         case .settings: return "settings"
         case .connectionChoice(let platform): return "connection-\(platform.rawValue)"
