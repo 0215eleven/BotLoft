@@ -22,19 +22,6 @@ public struct PendingApprovalItem: Identifiable, Equatable {
     public let approval: SyncedApproval
 }
 
-/// Serializes workspace cache JSON encoding and atomic file writes off the main actor.
-private actor DiskCacheWriter {
-    func write(_ snapshot: WorkspaceSnapshot, to url: URL) {
-        if let data = try? JSONEncoder().encode(snapshot) {
-            try? data.write(to: url, options: [.atomic, .completeFileProtection])
-        }
-    }
-
-    func remove(at url: URL) {
-        try? FileManager.default.removeItem(at: url)
-    }
-}
-
 @Observable
 @MainActor
 public final class BotLoftStore {
@@ -136,7 +123,13 @@ public final class BotLoftStore {
     public private(set) var customBotNames: [String: String] = BotNameOverrides.load()
 
     private let bridge = DesktopBridgeClient()
-    private let cacheWriter = DiskCacheWriter()
+    private let diskStore = WorkspaceDiskStore(
+        directory: BotLoftStore.workspaceDirectory,
+        legacyFile: BotLoftStore.cacheUrl
+    )
+    private var cacheSaveRevision: UInt64 = 0
+    /// False until the cache has been read from disk; the app shows a placeholder until then.
+    public private(set) var isWorkspaceLoaded = false
     private var reconnectTask: Task<Void, Never>?
     private var reconnectAttempt: Int = 0
     private var cacheSaveTask: Task<Void, Never>?
@@ -170,6 +163,10 @@ public final class BotLoftStore {
         return dir.appendingPathComponent("workspace-cache.json")
     }
 
+    private static var workspaceDirectory: URL {
+        cacheUrl.deletingLastPathComponent().appendingPathComponent("workspace-v2", isDirectory: true)
+    }
+
     public init() {
         self.roundtables = RoundtableStore()
         // Desktop pairing is retired: the app works on its own and never reconnects to a computer.
@@ -192,8 +189,11 @@ public final class BotLoftStore {
            let decoded = try? JSONDecoder().decode([String: [String: String]].self, from: rawData) {
             self.localRoomSessionMap = decoded
         }
-        loadCacheFromDisk()
-        cleanUpRetiredGeminiOAuth()
+        let store = diskStore
+        Task { @MainActor [weak self] in
+            let loaded = await store.load()
+            self?.finishLoadingWorkspace(loaded)
+        }
         Task { [weak self] in
             await DotDirectClient.shared.setRefreshedCredentialsHandler { [weak self] refreshed in
                 await MainActor.run {
@@ -597,12 +597,11 @@ public final class BotLoftStore {
         BotNameOverrides.save([:])
         dotNativeThreadByBotId = [:]
         roundtables.wipeAll()
-        let url = Self.cacheUrl
-        let unreadableUrl = Self.unreadableCacheUrl
-        let writer = cacheWriter
+        cacheSaveRevision &+= 1
+        let wipeRevision = cacheSaveRevision
+        let store = diskStore
         Task.detached(priority: .utility) {
-            await writer.remove(at: url)
-            await writer.remove(at: unreadableUrl)
+            await store.removeAll(revision: wipeRevision)
         }
         Task {
             await WebBotSessionPool.shared.purgeAllWebData(botIds: standaloneWebBotIds)
@@ -612,6 +611,8 @@ public final class BotLoftStore {
     #if DEBUG
     /// Populates a realistic offline workspace snapshot for iOS Simulator UI verification / screenshots.
     public func loadSimulatorDemoFixture(activeHarkProjectId: String? = nil) {
+        // The fixture replaces whatever is on disk, so the pending disk load must not overwrite it.
+        isWorkspaceLoaded = true
         let now = Date().timeIntervalSince1970 * 1000
         let grp = SyncedGroup(id: "grp_demo", name: "Workspace")
         var harkBot = SyncedBot(
@@ -4126,43 +4127,41 @@ public final class BotLoftStore {
     }
 
     private func scheduleCacheSave(immediate: Bool = false) {
+        // Nothing may be written before the cache has been read, or it would be overwritten.
+        guard isWorkspaceLoaded else { return }
         cacheSaveTask?.cancel()
-        let url = Self.cacheUrl
-        let writer = cacheWriter
         if immediate {
             cacheSaveTask = nil
-            let payload = snapshot.withoutLocalRelayMessages
-            Task.detached(priority: .utility) {
-                await writer.write(payload, to: url)
-            }
+            writeWorkspaceToDisk()
             return
         }
         cacheSaveTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             guard let self, !Task.isCancelled else { return }
-            let payload = self.snapshot.withoutLocalRelayMessages
             self.cacheSaveTask = nil
-            Task.detached(priority: .utility) {
-                await writer.write(payload, to: url)
-            }
+            self.writeWorkspaceToDisk()
         }
     }
 
-    private static var unreadableCacheUrl: URL {
-        cacheUrl.deletingLastPathComponent().appendingPathComponent("workspace-cache.unreadable.json")
+    /// Hands the current snapshot to the disk store, which writes only the conversations that changed.
+    private func writeWorkspaceToDisk() {
+        cacheSaveRevision &+= 1
+        let revision = cacheSaveRevision
+        let payload = snapshot.withoutLocalRelayMessages
+        let store = diskStore
+        Task.detached(priority: .utility) {
+            await store.save(payload, revision: revision)
+        }
     }
 
-    private func loadCacheFromDisk() {
-        let url = Self.cacheUrl
-        guard let data = try? Data(contentsOf: url) else { return }
-        if let cached = try? JSONDecoder().decode(WorkspaceSnapshot.self, from: data) {
-            self.snapshot = cached
-            return
+    /// Called once when the disk store has read the cache off the main thread.
+    private func finishLoadingWorkspace(_ loaded: WorkspaceSnapshot?) {
+        guard !isWorkspaceLoaded else { return }
+        if let loaded {
+            snapshot = loaded
         }
-        // Keep the unreadable cache next to the live file so the next save cannot destroy it.
-        let backupUrl = Self.unreadableCacheUrl
-        try? FileManager.default.removeItem(at: backupUrl)
-        try? FileManager.default.copyItem(at: url, to: backupUrl)
+        isWorkspaceLoaded = true
+        cleanUpRetiredGeminiOAuth()
     }
 
     private func requestNotificationPermission() {

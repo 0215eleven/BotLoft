@@ -612,8 +612,13 @@ public struct WorkspaceSnapshot: Codable, Equatable, Sendable {
 
     var withoutLocalRelayMessages: WorkspaceSnapshot {
         var result = self
-        result.messages = messages.mapValues { $0.filter { !$0.isLocalRelayMessage } }
+        // Lists without relay messages are passed through untouched, so the disk store can tell
+        // cheaply that a conversation did not change.
+        result.messages = messages.mapValues { list in
+            list.contains(where: \.isLocalRelayMessage) ? list.filter { !$0.isLocalRelayMessage } : list
+        }
         result.rooms = rooms?.map { room in
+            guard room.messages.contains(where: \.isLocalRelayMessage) else { return room }
             var copy = room
             copy.messages = room.messages.filter { !$0.isLocalRelayMessage }
             return copy
