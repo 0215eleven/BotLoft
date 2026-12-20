@@ -54,7 +54,7 @@ public actor GeminiOAuthClient {
         config.httpCookieStorage = nil
         config.httpCookieAcceptPolicy = .never
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForRequest = 120  // long roundtable prompts: Gemini can take >30s before first byte
         config.timeoutIntervalForResource = 300
         self.session = URLSession(configuration: config)
     }
