@@ -369,9 +369,13 @@
 "More platforms" = "More platforms";
 
 /* Web-First Native Shell */
-"Platform.Tag.WebShell" = "Web Shell";
 "Platform.Tag.Added" = "Added";
-"AddAgent.Sheet.WebFirstSubtitle" = "Opens each AI in a native-feel full-screen web shell with isolated cookies and instant switching.";
+"AddAgent.Sheet.ChoiceSubtitle" = "Pick a platform, then choose Native Direct or a Web Session. Platforms without Native Direct open a Web Session.";
+"AddAgent.Connection.Title" = "Choose connection method";
+"AddAgent.Connection.Direct" = "Native Direct";
+"AddAgent.Connection.DirectSubtitle" = "Talks to the service directly, with no web page. Can join rooms and the roundtable.";
+"AddAgent.Connection.Web" = "Web Session";
+"AddAgent.Connection.WebSubtitle" = "Opens the official website inside the app, with its own sign-in.";
 "WebShell.NewChat" = "New Chat";
 "WebShell.MoreActions" = "More Actions";
 "WebShell.ShowTopBar" = "Show Top Bar";

@@ -338,6 +338,11 @@ public final class BotLoftStore {
         return count
     }
 
+    /// Returns `true` when the chat list shows an agent for `platform`, web session or direct.
+    public func hasVisibleBot(for platform: PlatformId) -> Bool {
+        visibleBots.contains { $0.platformId == platform }
+    }
+
     /// Returns `true` when at least one standalone Web Shell bot exists for `platform`.
     public func hasStandaloneWebBot(for platform: PlatformId) -> Bool {
         snapshot.bots.contains { $0.platformId == platform && $0.isStandaloneWeb && !hiddenBotIds.contains($0.id) }

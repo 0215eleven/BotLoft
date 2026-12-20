@@ -14,6 +14,13 @@ final class WebSiteProfileTests: XCTestCase {
         XCTAssertTrue(PlatformId.pickerOrder.contains(.grok))
     }
 
+    func testOnlyPlatformsWithNativeDirectAskForAConnectionMethod() {
+        let asksForConnection = PlatformId.pickerOrder.filter(\.supportsNativeMobileDirect)
+        let webOnly = PlatformId.pickerOrder.filter { !$0.supportsNativeMobileDirect }
+        XCTAssertEqual(asksForConnection, [.hark, .metaMuse, .geminiWeb, .dot])
+        XCTAssertEqual(webOnly, [.grok, .antigravity, .cue])
+    }
+
     func testHarkProfileBuildsValidNativeShellScriptWithPolishToggle() {
         let profile = WebSiteProfile.profile(for: .hark)
         XCTAssertEqual(profile.homeURL.host, "app.hark.com")

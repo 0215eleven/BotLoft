@@ -95,11 +95,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    public var standaloneTag: String {
-        return String(localized: "Platform.Tag.WebShell", defaultValue: "Web Shell")
-    }
-
-    /// Platform picker order: Web-First with Hark prioritized first, followed by personal AI agents.
+    /// Platform picker order: Hark first, followed by personal AI agents.
     public static let pickerOrder: [PlatformId] = [
         .hark, .metaMuse, .geminiWeb, .dot, .grok, .antigravity, .cue
     ]

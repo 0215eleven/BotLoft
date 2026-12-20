@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Tactile platform picker sheet triggered from the workspace `+` button so users can
-/// add standalone web bots (Antigravity, Muse, Grok, Dot, Hark, Cue) anytime.
+/// Tactile platform picker sheet triggered from the workspace `+` button. Picking a platform
+/// that also connects directly asks how to connect; the others open a web session.
 struct AddBotPickerSheet: View {
     @Bindable var store: BotLoftStore
     let onPickPlatform: (PlatformId) -> Void
@@ -24,7 +24,7 @@ struct AddBotPickerSheet: View {
                             Text(String(localized: "AddAgent.Sheet.Title", defaultValue: "Add AI Agent"))
                                 .font(ArkFont.bold(20))
                                 .tracking(-0.4)
-                            Text(String(localized: "AddAgent.Sheet.WebFirstSubtitle", defaultValue: "Opens each AI in a native-feel full-screen web shell with isolated cookies and instant switching."))
+                            Text(String(localized: "AddAgent.Sheet.ChoiceSubtitle", defaultValue: "Pick a platform, then choose Native Direct or a Web Session. Platforms without Native Direct open a Web Session."))
                                 .font(ArkFont.regular(12.5))
                                 .foregroundStyle(.secondary)
                         }
@@ -34,7 +34,7 @@ struct AddBotPickerSheet: View {
                             ForEach(PlatformId.pickerOrder) { platform in
                                 PlatformPickerCard(
                                     platform: platform,
-                                    isAdded: store.hasStandaloneWebBot(for: platform)
+                                    isAdded: store.hasVisibleBot(for: platform)
                                 ) {
                                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                     dismiss()
@@ -81,13 +81,6 @@ struct PlatformPickerCard: View {
                             .padding(.horizontal, 6.5)
                             .padding(.vertical, 2.5)
                             .background(ArkTheme.emerald.opacity(0.12), in: Capsule())
-                    } else {
-                        Text(platform.standaloneTag)
-                            .font(ArkFont.medium(9.5))
-                            .foregroundStyle(platform.brandColor)
-                            .padding(.horizontal, 6.5)
-                            .padding(.vertical, 2.5)
-                            .background(platform.brandColor.opacity(0.10), in: Capsule())
                     }
                 }
 

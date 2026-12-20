@@ -369,9 +369,13 @@
 "More platforms" = "更多平台";
 
 /* Web-First Native Shell */
-"Platform.Tag.WebShell" = "原生网页";
 "Platform.Tag.Added" = "已添加";
-"AddAgent.Sheet.WebFirstSubtitle" = "以类原生沉浸网页壳打开各平台 AI，登录态独立隔离、切换秒开。";
+"AddAgent.Sheet.ChoiceSubtitle" = "选好平台后再选连接方式：原生直连或网页会话。只支持网页的平台会直接打开网页会话。";
+"AddAgent.Connection.Title" = "选择连接方式";
+"AddAgent.Connection.Direct" = "原生直连";
+"AddAgent.Connection.DirectSubtitle" = "不加载网页，App 直接与服务通信，可加入群聊和圆桌。";
+"AddAgent.Connection.Web" = "网页会话";
+"AddAgent.Connection.WebSubtitle" = "在 App 内打开官方网站，登录态单独保存。";
 "WebShell.NewChat" = "新建对话";
 "WebShell.MoreActions" = "更多操作";
 "WebShell.ShowTopBar" = "显示顶部栏";
