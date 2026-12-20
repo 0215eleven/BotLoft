@@ -346,6 +346,31 @@
 "Dot.Direct.ModeRoom" = "Dot 房间";
 "Dot.Direct.ModeRoomDefault" = "Dot 房间（默认）";
 "Dot.Direct.ProfilesSection" = "Dot 会话 / 实例";
+"Dot.OAuth.Cancelled" = "已取消授权登录。";
+"Dot.OAuth.StateMismatch" = "OAuth 状态校验不匹配，请重新发起登录。";
+"Dot.OAuth.EmptyManualInput" = "请粘贴回调链接（含 ?code=...）或 OpenAI Access Token。";
+"Dot.OAuth.InvalidManualInput" = "未识别到有效的回调链接（含 ?code=...）或 OpenAI Access Token。";
+"Dot.OAuth.SessionStartFailed" = "无法拉起系统授权浏览器。";
+"Dot.OAuth.NoPendingSession" = "请先点击发起登录生成 PKCE 会话，再粘贴回调链接。";
+"Dot.OAuth.SigningIn" = "等待 OpenAI 授权回调…";
+"Dot.OAuth.ContinueWithOpenAI" = "使用 OpenAI 官方 OAuth 登录";
+"Dot.OAuth.HeroTitle" = "OpenAI 官方 OAuth PKCE 登录";
+"Dot.OAuth.HeroSubtitle" = "通过 iOS 系统安全浏览器登录，原生支持通行密钥（Passkey）/ 面容 ID；令牌仅存入 iOS 钥匙串并自动刷新。";
+"Dot.OAuth.FeaturePasskey" = "支持通行密钥（Passkey）、面容 ID 与 OpenAI 双重验证";
+"Dot.OAuth.FeatureLoopback" = "仅在 App 内临时监听 127.0.0.1 回调，令牌不离机";
+"Dot.OAuth.FeatureSafe" = "不改写官方 ChatGPT App 中 Dot 线程设置";
+"Dot.OAuth.ManualInstructions" = "若自动回调受阻，可点下方按钮在 Safari 中完成 OpenAI 登录，随后复制地址栏里的 http://localhost:1455/auth/callback?code=... 链接粘贴到下方。";
+"Dot.OAuth.OpenInSafari" = "在 Safari 中打开 OpenAI 登录";
+"Dot.OAuth.ManualPlaceholder" = "粘贴回调链接（?code=...）或 JWT Access Token";
+"Dot.OAuth.CompleteManual" = "完成登录";
+"Dot.OAuth.ManualFallbackTitle" = "手动粘贴回调链接 / Token 兜底";
+"Dot.OAuth.StartingLoopback" = "正在监听 127.0.0.1:1455 并打开 OpenAI 授权…";
+"Dot.Quota.ResetSoon" = "即将重置";
+"Dot.Quota.SectionTitle" = "Dot 限额与用量";
+"Dot.Quota.CreditsUnlimited" = "Credits：无限";
+"Dot.Quota.CreditsBalance" = "Credits 余额";
+"Dot.Quota.Loading" = "正在同步 Dot 限额…";
+"Dot.Quota.ResetsIn" = "重置倒计时";
 
 /* Meta Muse Direct (Mobile Native Direct Chat) */
 "Muse.Direct.SettingsSection" = "Meta Muse 手机直连（本机）";

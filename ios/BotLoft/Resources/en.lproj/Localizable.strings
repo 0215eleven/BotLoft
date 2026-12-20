@@ -346,6 +346,31 @@
 "Dot.Direct.ModeRoom" = "Dot Room";
 "Dot.Direct.ModeRoomDefault" = "Dot Room (Default)";
 "Dot.Direct.ProfilesSection" = "Dot Profiles";
+"Dot.OAuth.Cancelled" = "Sign-in was cancelled.";
+"Dot.OAuth.StateMismatch" = "OAuth state mismatch. Please restart sign-in.";
+"Dot.OAuth.EmptyManualInput" = "Paste the callback URL (?code=...) or an OpenAI Access Token.";
+"Dot.OAuth.InvalidManualInput" = "Unrecognized callback URL (?code=...) or OpenAI Access Token.";
+"Dot.OAuth.SessionStartFailed" = "Could not start the system sign-in sheet.";
+"Dot.OAuth.NoPendingSession" = "Start sign-in first so the PKCE session is active, then paste the callback URL.";
+"Dot.OAuth.SigningIn" = "Waiting for OpenAI Authorization…";
+"Dot.OAuth.ContinueWithOpenAI" = "Continue with OpenAI (Official OAuth)";
+"Dot.OAuth.HeroTitle" = "Official OpenAI OAuth PKCE";
+"Dot.OAuth.HeroSubtitle" = "Signs in through Apple's secure system browser with Passkey / Face ID support. Tokens are stored exclusively in iOS Keychain and refresh automatically.";
+"Dot.OAuth.FeaturePasskey" = "Supports Passkeys, Face ID, and OpenAI MFA";
+"Dot.OAuth.FeatureLoopback" = "Local 127.0.0.1 callback only; never leaves this device";
+"Dot.OAuth.FeatureSafe" = "Does not modify official ChatGPT App Dot thread settings";
+"Dot.OAuth.ManualInstructions" = "If automatic callback fails, open OpenAI sign-in in Safari, complete login, then copy the http://localhost:1455/auth/callback?code=... URL from Safari's address bar and paste it below.";
+"Dot.OAuth.OpenInSafari" = "Open OpenAI Sign-In in Safari";
+"Dot.OAuth.ManualPlaceholder" = "Paste callback URL (?code=...) or JWT Access Token";
+"Dot.OAuth.CompleteManual" = "Complete Sign-In";
+"Dot.OAuth.ManualFallbackTitle" = "Manual Callback URL / Token Fallback";
+"Dot.OAuth.StartingLoopback" = "Listening on 127.0.0.1:1455 and opening OpenAI sign-in…";
+"Dot.Quota.ResetSoon" = "Resets soon";
+"Dot.Quota.SectionTitle" = "Usage & Quota";
+"Dot.Quota.CreditsUnlimited" = "Credits: Unlimited";
+"Dot.Quota.CreditsBalance" = "Credits";
+"Dot.Quota.Loading" = "Syncing Dot quota…";
+"Dot.Quota.ResetsIn" = "Resets";
 
 /* Meta Muse Direct (Mobile Native Direct Chat) */
 "Muse.Direct.SettingsSection" = "Meta Muse Direct (On-Device)";

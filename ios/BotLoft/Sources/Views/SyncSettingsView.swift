@@ -783,7 +783,11 @@ struct SyncSettingsView: View {
                                 .font(ArkFont.semibold(14))
                                 .foregroundStyle(.primary)
                             if signedIn {
-                                Text(String(localized: "Hark.Direct.Badge", defaultValue: "Direct"))
+                                Text(
+                                    (store.dotDirectCredentials?.isOAuthSession == true)
+                                        ? "OAuth"
+                                        : String(localized: "Hark.Direct.Badge", defaultValue: "Direct")
+                                )
                                     .font(ArkFont.mono(9.5))
                                     .foregroundStyle(ArkTheme.emerald)
                                     .padding(.horizontal, 7)
@@ -810,6 +814,10 @@ struct SyncSettingsView: View {
                         .lineLimit(2)
                     }
                     Spacer(minLength: 4)
+                }
+
+                if signedIn {
+                    dotQuotaBlock
                 }
 
                 if store.pairedDesktop != nil {
@@ -865,6 +873,103 @@ struct SyncSettingsView: View {
             }
             .padding(14)
             .liquidGlassCard(cornerRadius: 20)
+            .task(id: signedIn) {
+                if signedIn {
+                    await store.refreshDotQuota()
+                }
+            }
+        }
+    }
+
+    private var dotQuotaBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text(String(localized: "Dot.Quota.SectionTitle", defaultValue: "Usage & Quota"))
+                    .font(ArkFont.semibold(11.5))
+                    .foregroundStyle(.secondary)
+                if let summary = store.dotQuota?.summary, !summary.isEmpty {
+                    Text(summary)
+                        .font(ArkFont.mono(10.5))
+                        .foregroundStyle(store.dotQuota?.isRateLimited == true ? ArkTheme.rose : .primary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Button {
+                    Task { await store.refreshDotQuota(force: true) }
+                } label: {
+                    if store.dotQuotaLoading {
+                        ProgressView()
+                            .controlSize(.mini)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(store.dotQuotaLoading)
+            }
+
+            if let quota = store.dotQuota {
+                if let primary = quota.primaryWindow {
+                    dotQuotaWindowRow(window: primary)
+                }
+                if let secondary = quota.secondaryWindow {
+                    dotQuotaWindowRow(window: secondary)
+                }
+                if quota.creditsUnlimited {
+                    Text(String(localized: "Dot.Quota.CreditsUnlimited", defaultValue: "Credits: Unlimited"))
+                        .font(ArkFont.regular(11))
+                        .foregroundStyle(ArkTheme.emerald)
+                } else if let balance = quota.creditsBalance,
+                          quota.hasCredits || (balance != "0" && balance != "0.00") {
+                    Text("\(String(localized: "Dot.Quota.CreditsBalance", defaultValue: "Credits")): \(balance)")
+                        .font(ArkFont.regular(11))
+                        .foregroundStyle(.secondary)
+                }
+            } else if let err = store.dotQuotaError, !err.isEmpty {
+                Text(err)
+                    .font(ArkFont.regular(11))
+                    .foregroundStyle(ArkTheme.amber)
+                    .lineLimit(2)
+            } else if store.dotQuotaLoading {
+                Text(String(localized: "Dot.Quota.Loading", defaultValue: "Syncing Dot quota…"))
+                    .font(ArkFont.regular(11))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(10)
+        .background(ArkTheme.subtleFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func dotQuotaWindowRow(window: DotQuotaWindow) -> some View {
+        let clamped = min(100, max(0, window.usedPercent))
+        let barColor: Color = clamped >= 95 ? ArkTheme.rose : (clamped >= 75 ? ArkTheme.amber : PlatformId.dot.brandColor)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(window.label)
+                    .font(ArkFont.medium(11))
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 4)
+                if let reset = window.resetText, !reset.isEmpty {
+                    Text("\(String(localized: "Dot.Quota.ResetsIn", defaultValue: "Resets")) \(reset)")
+                        .font(ArkFont.regular(10.5))
+                        .foregroundStyle(.secondary)
+                }
+                Text("\(clamped)%")
+                    .font(ArkFont.mono(10.5))
+                    .foregroundStyle(barColor)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.08))
+                    Capsule()
+                        .fill(barColor)
+                        .frame(width: max(4, geo.size.width * CGFloat(clamped) / 100.0))
+                }
+            }
+            .frame(height: 5)
         }
     }
 

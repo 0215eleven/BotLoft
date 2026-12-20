@@ -57,6 +57,7 @@
 		E1F2A3B4C5D6071829307003 /* DotDirectProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D6071829307004 /* DotDirectProtocol.swift */; };
 		E1F2A3B4C5D6071829307005 /* DotDirectClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D6071829307006 /* DotDirectClient.swift */; };
 		E1F2A3B4C5D6071829307007 /* DotDirectLoginSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D6071829307008 /* DotDirectLoginSheet.swift */; };
+		E1F2A3B4C5D6071829307011 /* DotOAuthSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D6071829307012 /* DotOAuthSession.swift */; };
 		E1F2A3B4C5D6071829307009 /* DotDirectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D607182930700A /* DotDirectTests.swift */; };
 		F1A2B3C4D5E6071829308001 /* MuseDirectAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E6071829308002 /* MuseDirectAuth.swift */; };
 		F1A2B3C4D5E6071829308003 /* MuseDirectNoise.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E6071829308004 /* MuseDirectNoise.swift */; };
@@ -138,6 +139,7 @@
 		E1F2A3B4C5D6071829307004 /* DotDirectProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DotDirectProtocol.swift; sourceTree = "<group>"; };
 		E1F2A3B4C5D6071829307006 /* DotDirectClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DotDirectClient.swift; sourceTree = "<group>"; };
 		E1F2A3B4C5D6071829307008 /* DotDirectLoginSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DotDirectLoginSheet.swift; sourceTree = "<group>"; };
+		E1F2A3B4C5D6071829307012 /* DotOAuthSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DotOAuthSession.swift; sourceTree = "<group>"; };
 		E1F2A3B4C5D607182930700A /* DotDirectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DotDirectTests.swift; sourceTree = "<group>"; };
 		F1A2B3C4D5E6071829308002 /* MuseDirectAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuseDirectAuth.swift; sourceTree = "<group>"; };
 		F1A2B3C4D5E6071829308004 /* MuseDirectNoise.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuseDirectNoise.swift; sourceTree = "<group>"; };
@@ -162,6 +164,7 @@
 				E1F2A3B4C5D6071829307002 /* DotDirectAuth.swift */,
 				E1F2A3B4C5D6071829307006 /* DotDirectClient.swift */,
 				E1F2A3B4C5D6071829307004 /* DotDirectProtocol.swift */,
+				E1F2A3B4C5D6071829307012 /* DotOAuthSession.swift */,
 				D1E2F3A4B5C6071829306002 /* GeminiWebDirectAuth.swift */,
 				D1E2F3A4B5C6071829306006 /* GeminiWebDirectClient.swift */,
 				D1E2F3A4B5C6071829306004 /* GeminiWebDirectProtocol.swift */,
@@ -422,6 +425,7 @@
 				E1F2A3B4C5D6071829307003 /* DotDirectProtocol.swift in Sources */,
 				E1F2A3B4C5D6071829307005 /* DotDirectClient.swift in Sources */,
 				E1F2A3B4C5D6071829307007 /* DotDirectLoginSheet.swift in Sources */,
+				E1F2A3B4C5D6071829307011 /* DotOAuthSession.swift in Sources */,
 				F1A2B3C4D5E6071829308001 /* MuseDirectAuth.swift in Sources */,
 				F1A2B3C4D5E6071829308003 /* MuseDirectNoise.swift in Sources */,
 				F1A2B3C4D5E6071829308005 /* MuseDirectProtocol.swift in Sources */,
