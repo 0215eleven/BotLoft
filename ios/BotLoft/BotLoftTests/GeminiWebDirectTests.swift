@@ -217,6 +217,86 @@ final class GeminiWebDirectTests: XCTestCase {
         )
     }
 
+    func testRotateCookiesOutcomeAndMerge() {
+        let headers: [AnyHashable: Any] = [
+            "Set-Cookie": "__Secure-1PSIDTS=ts_new; Domain=.google.com; Path=/; Secure; HttpOnly, __Secure-3PSIDTS=ts3_new; Domain=.google.com; Path=/; Secure; HttpOnly, NID=other; Domain=.google.com; Path=/"
+        ]
+        guard case .rotated(let rotated) = GeminiWebDirectAuth.rotateOutcome(statusCode: 200, headerFields: headers) else {
+            return XCTFail("Expected rotated cookies")
+        }
+        XCTAssertEqual(Set(rotated.map(\.name)), ["__Secure-1PSIDTS", "__Secure-3PSIDTS"])
+        XCTAssertEqual(rotated.first { $0.name == "__Secure-1PSIDTS" }?.value, "ts_new")
+
+        XCTAssertEqual(GeminiWebDirectAuth.rotateOutcome(statusCode: 200, headerFields: [:]), .unchanged)
+        XCTAssertEqual(GeminiWebDirectAuth.rotateOutcome(statusCode: 401, headerFields: headers), .authFailed)
+        XCTAssertEqual(GeminiWebDirectAuth.rotateOutcome(statusCode: 403, headerFields: [:]), .authFailed)
+        XCTAssertEqual(GeminiWebDirectAuth.rotateOutcome(statusCode: 429, headerFields: [:]), .rateLimited)
+        XCTAssertEqual(
+            GeminiWebDirectAuth.rotateOutcome(statusCode: 500, headerFields: [:]),
+            .transientError("RotateCookies HTTP 500")
+        )
+
+        let credentials = GeminiWebDirectCredentials(cookies: [
+            GeminiWebDirectCookie(name: "__Secure-1PSID", value: "psid_alpha", domain: ".google.com"),
+            GeminiWebDirectCookie(name: "__Secure-1PSIDTS", value: "ts_old", domain: ".google.com"),
+            GeminiWebDirectCookie(name: "SAPISID", value: "sap", domain: ".google.com")
+        ])
+        let updated = GeminiWebDirectAuth.applyingRotatedCookies(rotated, to: credentials)
+        let header = updated.cookieHeaderValue(forHost: "accounts.google.com")
+        XCTAssertTrue(header.contains("__Secure-1PSIDTS=ts_new"))
+        XCTAssertFalse(header.contains("ts_old"))
+        XCTAssertTrue(header.contains("__Secure-1PSID=psid_alpha"))
+        XCTAssertTrue(header.contains("SAPISID=sap"))
+
+        // A cookie that is not part of rotation is never taken from the response.
+        let unrelated = [GeminiWebDirectCookie(name: "SAPISID", value: "replaced", domain: ".google.com")]
+        XCTAssertEqual(GeminiWebDirectAuth.applyingRotatedCookies(unrelated, to: credentials), credentials)
+    }
+
+    func testRotationSessionKeyFollowsTheSignIn() {
+        func credentials(psid: String?) -> GeminiWebDirectCredentials {
+            var cookies = [GeminiWebDirectCookie(name: "SAPISID", value: "sap", domain: ".google.com")]
+            if let psid {
+                cookies.append(GeminiWebDirectCookie(name: "__Secure-1PSID", value: psid, domain: ".google.com"))
+            }
+            return GeminiWebDirectCredentials(cookies: cookies)
+        }
+        let alpha = GeminiWebDirectAuth.rotationSessionKey(for: credentials(psid: "psid_alpha"))
+        XCTAssertNotNil(alpha)
+        XCTAssertEqual(alpha, GeminiWebDirectAuth.rotationSessionKey(for: credentials(psid: "psid_alpha")))
+        XCTAssertNotEqual(alpha, GeminiWebDirectAuth.rotationSessionKey(for: credentials(psid: "psid_beta")))
+        XCTAssertFalse(alpha?.contains("psid_alpha") ?? true)
+        XCTAssertNil(GeminiWebDirectAuth.rotationSessionKey(for: credentials(psid: nil)))
+    }
+
+    func testSecondGoogleAccountIsSelectedByPath() {
+        let bootstrap = GeminiWebBootstrap(
+            signedIn: true,
+            atToken: "at",
+            buildLabel: "bl",
+            sessionId: "sid",
+            authUser: nil,
+            uploadPushId: nil,
+            uploadClientPctx: nil,
+            email: nil,
+            displayName: nil,
+            planDisplayName: nil,
+            conversations: [],
+            initDataRaw: []
+        )
+        XCTAssertEqual(GeminiWebDirectProtocol.accountPathPrefix(authUser: "0"), "")
+        XCTAssertEqual(GeminiWebDirectProtocol.accountPathPrefix(authUser: "x"), "")
+        XCTAssertEqual(GeminiWebDirectProtocol.accountPathPrefix(authUser: "2"), "/u/2")
+        XCTAssertEqual(GeminiWebDirectProtocol.appURL(authUser: "1").path, "/u/1/app")
+
+        let stream = GeminiWebDirectProtocol.buildStreamGenerateURL(bootstrap: bootstrap, authUser: "1", requestId: 100_000)
+        XCTAssertEqual(stream.path, "/u/1" + GeminiWebDirectProtocol.streamGeneratePath)
+        let rpc = GeminiWebDirectProtocol.buildBatchexecuteURL(rpcId: "abc", bootstrap: bootstrap, authUser: "2", requestId: 100_000)
+        XCTAssertEqual(rpc.path, "/u/2" + GeminiWebDirectProtocol.batchexecutePath)
+        let first = GeminiWebDirectProtocol.buildStreamGenerateURL(bootstrap: bootstrap, authUser: "0", requestId: 100_000)
+        XCTAssertEqual(first.path, GeminiWebDirectProtocol.streamGeneratePath)
+    }
+
     func testPlatformIdDecodesGeminiWeb() throws {
         let decoded = try JSONDecoder().decode(PlatformId.self, from: Data("\"gemini-web\"".utf8))
         XCTAssertEqual(decoded, .geminiWeb)

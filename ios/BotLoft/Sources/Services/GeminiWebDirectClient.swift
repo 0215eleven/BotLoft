@@ -55,6 +55,15 @@ public actor GeminiWebDirectClient {
     private var sessionCursors: [String: GeminiWebTurnCursor] = [:]
     private var mediaDataURLCache: [String: SyncedMediaPart] = [:]
 
+    private struct CookieRotation {
+        let sessionKey: String
+        var cookies: [GeminiWebDirectCookie] = []
+        var lastAttemptAt: Date?
+        var pausedUntil: Date?
+    }
+    private var rotation: CookieRotation?
+    private var rotatedCookiesHandler: (@Sendable (String, [GeminiWebDirectCookie]) async -> Void)?
+
     private let bootstrapTTL: TimeInterval = 5 * 60
     private let modelsTTL: TimeInterval = 10 * 60
     private let maxMediaBytes = 15 * 1024 * 1024
@@ -90,6 +99,93 @@ public actor GeminiWebDirectClient {
         sessionCursors[key] = cursor
     }
 
+    // MARK: - Cookie Rotation (accounts.google.com/RotateCookies)
+    //
+    // Adapted from ldjx7/multi-agent-account-manager (src-tauri/src/protocol_gemini.rs), Apache-2.0.
+
+    public func setRotatedCookiesHandler(
+        _ handler: (@Sendable (_ sessionKey: String, _ rotated: [GeminiWebDirectCookie]) async -> Void)?
+    ) {
+        rotatedCookiesHandler = handler
+    }
+
+    /// Asks Google for fresh short-lived cookies when the last attempt for this sign-in is at
+    /// least eight minutes old. Never throws: a failed rotation leaves the stored cookies as
+    /// they are, and the next real request decides whether the sign-in still works.
+    @discardableResult
+    public func rotateCookiesIfDue(
+        credentials: GeminiWebDirectCredentials,
+        now: Date = Date()
+    ) async -> GeminiWebRotateOutcome {
+        guard let sessionKey = GeminiWebDirectAuth.rotationSessionKey(for: credentials) else { return .skipped }
+        if rotation?.sessionKey != sessionKey {
+            rotation = CookieRotation(sessionKey: sessionKey)
+        }
+        if let pausedUntil = rotation?.pausedUntil, now < pausedUntil { return .skipped }
+        if let lastAttemptAt = rotation?.lastAttemptAt,
+           now.timeIntervalSince(lastAttemptAt) < GeminiWebDirectAuth.rotateIntervalSeconds {
+            return .skipped
+        }
+        // Recorded before the request so a second caller arriving meanwhile does not rotate too.
+        rotation?.lastAttemptAt = now
+
+        let outcome = await requestRotatedCookies(credentials: effectiveCredentials(credentials))
+        guard rotation?.sessionKey == sessionKey else { return outcome }
+        switch outcome {
+        case .rotated(let cookies):
+            for cookie in cookies {
+                rotation?.cookies.removeAll { $0.name == cookie.name }
+                rotation?.cookies.append(cookie)
+            }
+            await rotatedCookiesHandler?(sessionKey, cookies)
+        case .rateLimited:
+            rotation?.pausedUntil = now.addingTimeInterval(GeminiWebDirectAuth.rotateRateLimitBackoffSeconds)
+        case .authFailed:
+            // Stop asking until the user signs in again; a new sign-in has a new session key.
+            rotation?.pausedUntil = Date.distantFuture
+        case .unchanged, .transientError, .skipped:
+            break
+        }
+        return outcome
+    }
+
+    private func requestRotatedCookies(credentials: GeminiWebDirectCredentials) async -> GeminiWebRotateOutcome {
+        let url = GeminiWebDirectAuth.rotateCookiesURL
+        let cookieHeader = credentials.cookieHeaderValue(forHost: url.host ?? "accounts.google.com")
+        guard !cookieHeader.isEmpty else { return .skipped }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 20
+        req.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("https://accounts.google.com", forHTTPHeaderField: "Origin")
+        req.setValue("https://accounts.google.com/", forHTTPHeaderField: "Referer")
+        req.setValue(GeminiWebDirectAuth.safariUserAgent, forHTTPHeaderField: "User-Agent")
+        req.httpBody = Data(#"[000,"-0000000000000000000"]"#.utf8)
+        do {
+            let (_, response) = try await session.data(for: req)
+            guard let http = response as? HTTPURLResponse else {
+                return .transientError("RotateCookies returned no HTTP response")
+            }
+            return GeminiWebDirectAuth.rotateOutcome(
+                statusCode: http.statusCode,
+                headerFields: http.allHeaderFields,
+                url: url
+            )
+        } catch {
+            return .transientError(error.localizedDescription)
+        }
+    }
+
+    /// The credentials with the newest rotated cookies of the same sign-in applied.
+    private func effectiveCredentials(_ credentials: GeminiWebDirectCredentials) -> GeminiWebDirectCredentials {
+        guard let rotation, !rotation.cookies.isEmpty,
+              rotation.sessionKey == GeminiWebDirectAuth.rotationSessionKey(for: credentials) else {
+            return credentials
+        }
+        return GeminiWebDirectAuth.applyingRotatedCookies(rotation.cookies, to: credentials)
+    }
+
     // MARK: - Session Verification & Bootstrap
 
     public func verifySession(credentials: GeminiWebDirectCredentials) async throws -> GeminiWebVerifiedSession {
@@ -111,7 +207,14 @@ public actor GeminiWebDirectClient {
             var trial = credentials
             trial.authUser = authUser
             do {
-                let boot = try await fetchBootstrap(credentials: trial, conversationId: nil, forceRefresh: true)
+                // No rotation while signing in: the credentials are not saved yet, so a rotated
+                // cookie could not be stored with them.
+                let boot = try await fetchBootstrap(
+                    credentials: trial,
+                    conversationId: nil,
+                    forceRefresh: true,
+                    rotateCookies: false
+                )
                 return GeminiWebVerifiedSession(
                     authUser: authUser,
                     email: boot.email,
@@ -132,8 +235,12 @@ public actor GeminiWebDirectClient {
     public func fetchBootstrap(
         credentials: GeminiWebDirectCredentials,
         conversationId: String? = nil,
-        forceRefresh: Bool = false
+        forceRefresh: Bool = false,
+        rotateCookies: Bool = true
     ) async throws -> GeminiWebBootstrap {
+        if rotateCookies {
+            await rotateCookiesIfDue(credentials: credentials)
+        }
         let authUser = GeminiWebDirectAuth.parseAuthUser(credentials.authUser) ?? "0"
         let cacheKey = "\(authUser):\(conversationId ?? "app")"
         if !forceRefresh, conversationId == nil,
@@ -703,6 +810,7 @@ public actor GeminiWebDirectClient {
         includeSapisid: Bool = true
     ) throws -> URLRequest {
         let host = url.host ?? "gemini.google.com"
+        let credentials = effectiveCredentials(credentials)
         let cookieHeader = credentials.cookieHeaderValue(forHost: host)
         guard !cookieHeader.isEmpty else {
             throw GeminiWebDirectError.unauthorized(
@@ -714,7 +822,11 @@ public actor GeminiWebDirectClient {
         req.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
         req.setValue("*/*", forHTTPHeaderField: "Accept")
         req.setValue("1", forHTTPHeaderField: "X-Same-Domain")
-        req.setValue(authUser, forHTTPHeaderField: "X-Goog-AuthUser")
+        // gemini.google.com picks the account from the /u/<n> path; only the upload hosts,
+        // which have no such path, still need the header.
+        if host != "gemini.google.com" {
+            req.setValue(authUser, forHTTPHeaderField: "X-Goog-AuthUser")
+        }
         req.setValue(GeminiWebDirectProtocol.origin, forHTTPHeaderField: "Origin")
         req.setValue("\(GeminiWebDirectProtocol.origin)/", forHTTPHeaderField: "Referer")
         req.setValue(GeminiWebDirectAuth.safariUserAgent, forHTTPHeaderField: "User-Agent")

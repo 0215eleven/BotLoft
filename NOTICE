@@ -69,6 +69,12 @@ Adapted components in BotLoft iOS:
 - Hark attachment upload flow (presigned upload, direct PUT, finalize) from
   `protocol_hark.rs`:
   - ios/BotLoft/Sources/Services/HarkDirectClient.swift
+- Gemini Web cookie rotation (`RotateCookies`, `__Secure-1PSIDTS`, pause
+  after HTTP 429 or a rejected sign-in) and `/u/<n>` account paths from
+  `protocol_gemini.rs`:
+  - ios/BotLoft/Sources/Services/GeminiWebDirectAuth.swift
+  - ios/BotLoft/Sources/Services/GeminiWebDirectClient.swift
+  - ios/BotLoft/Sources/Services/GeminiWebDirectProtocol.swift
 - Group chat peer-review stages and commander dispatch (prompt wording and
   plan parsing) from `group_orchestrator.rs` and
   `session_manager/group_execution.rs`:

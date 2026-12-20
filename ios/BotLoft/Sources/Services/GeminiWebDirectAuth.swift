@@ -81,6 +81,21 @@ public struct GeminiWebDirectCredentials: Codable, Equatable, Sendable {
     }
 }
 
+/// Result of one accounts.google.com/RotateCookies attempt.
+public enum GeminiWebRotateOutcome: Equatable, Sendable {
+    /// Google issued new short-lived cookies.
+    case rotated([GeminiWebDirectCookie])
+    /// The request succeeded and the current cookies stay valid.
+    case unchanged
+    /// Google rejected the sign-in cookies (HTTP 401 / 403).
+    case authFailed
+    /// HTTP 429: rotation pauses for an hour.
+    case rateLimited
+    case transientError(String)
+    /// Not due yet, paused, or no rotatable sign-in.
+    case skipped
+}
+
 /// Cookie domain filter and Google `SAPISIDHASH` signer mirrored from
 /// desktop `src/main/googleFirstPartyAuth.ts` and `src/main/gemini-web/geminiWebProtocol.ts`.
 public enum GeminiWebDirectAuth {
@@ -236,6 +251,73 @@ public enum GeminiWebDirectAuth {
             savedAt: now.timeIntervalSince1970
         )
         return creds.hasSigningCookie ? creds : nil
+    }
+
+    // MARK: - Cookie Rotation
+    //
+    // Adapted from ldjx7/multi-agent-account-manager (src-tauri/src/protocol_gemini.rs),
+    // Apache-2.0: Google replaces the short-lived __Secure-1PSIDTS cookie through
+    // accounts.google.com/RotateCookies, and a session that never rotates it signs out early.
+
+    public static let rotateCookiesURL = URL(string: "https://accounts.google.com/RotateCookies")!
+    /// Minimum time between two rotation attempts for one sign-in.
+    public static let rotateIntervalSeconds: TimeInterval = 480
+    /// How long rotation stays paused after Google answers HTTP 429.
+    public static let rotateRateLimitBackoffSeconds: TimeInterval = 3600
+
+    public static func isRotatingCookie(_ name: String) -> Bool {
+        name == "__Secure-1PSIDTS" || name == "__Secure-3PSIDTS"
+    }
+
+    /// Identifies one Google sign-in without keeping its cookie value: a hash of __Secure-1PSID.
+    public static func rotationSessionKey(for credentials: GeminiWebDirectCredentials) -> String? {
+        guard let psid = credentials.activeCookies().first(where: { $0.name == "__Secure-1PSID" })?.value,
+              !psid.isEmpty else { return nil }
+        return SHA256.hash(data: Data(psid.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Reads the outcome of a RotateCookies response from its status and Set-Cookie headers.
+    public static func rotateOutcome(
+        statusCode: Int,
+        headerFields: [AnyHashable: Any],
+        url: URL = GeminiWebDirectAuth.rotateCookiesURL
+    ) -> GeminiWebRotateOutcome {
+        if statusCode == 401 || statusCode == 403 { return .authFailed }
+        if statusCode == 429 { return .rateLimited }
+        guard (200...299).contains(statusCode) else {
+            return .transientError("RotateCookies HTTP \(statusCode)")
+        }
+        var fields: [String: String] = [:]
+        for (key, value) in headerFields {
+            if let name = key as? String, let text = value as? String {
+                fields[name] = text
+            }
+        }
+        let rotated = HTTPCookie.cookies(withResponseHeaderFields: fields, for: url)
+            .filter { isRotatingCookie($0.name) && !$0.value.isEmpty }
+            .map { cookie in
+                GeminiWebDirectCookie(
+                    name: cookie.name,
+                    value: cookie.value,
+                    domain: cookie.domain,
+                    path: cookie.path.isEmpty ? "/" : cookie.path,
+                    expiresAt: cookie.expiresDate?.timeIntervalSince1970
+                )
+            }
+        return rotated.isEmpty ? .unchanged : .rotated(rotated)
+    }
+
+    /// Returns the credentials with each rotated cookie replacing the stored one of that name.
+    public static func applyingRotatedCookies(
+        _ rotated: [GeminiWebDirectCookie],
+        to credentials: GeminiWebDirectCredentials
+    ) -> GeminiWebDirectCredentials {
+        var updated = credentials
+        for cookie in rotated where isRotatingCookie(cookie.name) && !cookie.value.isEmpty {
+            updated.cookies.removeAll { $0.name == cookie.name }
+            updated.cookies.append(cookie)
+        }
+        return updated
     }
 
     private static func sha1Hex(_ input: String) -> String {
