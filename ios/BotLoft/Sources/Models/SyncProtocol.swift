@@ -96,15 +96,12 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 
     public var standaloneTag: String {
-        if supportsNativeMobileDirect {
-            return String(localized: "Platform.Tag.NativeDirect", defaultValue: "Native Direct")
-        }
-        return String(localized: "Platform.Tag.WebSession", defaultValue: "Web Session")
+        String(localized: "Platform.Tag.WebShell", defaultValue: "Web Shell")
     }
 
-    /// Platform picker order: on-device native direct agents first, followed by isolated web agents.
+    /// Platform picker order: Web-First with Hark prioritized first, followed by personal AI agents.
     public static let pickerOrder: [PlatformId] = [
-        .geminiWeb, .dot, .metaMuse, .hark, .grok, .antigravity, .cue
+        .hark, .metaMuse, .geminiWeb, .dot, .grok, .antigravity, .cue
     ]
 }
 

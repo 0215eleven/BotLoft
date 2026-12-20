@@ -388,3 +388,15 @@
 "Room.Local.UnsupportedPlatform" = "%@ 暂不支持手机端原生直连群聊。";
 "Room.Local.NotSignedIn" = "请先在设置中登录 %@ 才能在群聊中调用。";
 "Room.Local.EmptyReply" = "%@ 返回了空内容。";
+
+/* Web-First Native Shell */
+"Platform.Tag.WebShell" = "原生网页";
+"Platform.Tag.Added" = "已添加";
+"AddAgent.Sheet.WebFirstSubtitle" = "以类原生沉浸网页壳打开各平台 AI，登录态独立隔离、切换秒开。";
+"WebShell.NewChat" = "新建对话";
+"WebShell.MoreActions" = "更多操作";
+"WebShell.ShowTopBar" = "显示顶部栏";
+"WebShell.ImmersiveFullscreen" = "隐藏顶部栏（全屏沉浸）";
+"WebShell.PolishOn" = "原生体验优化：开";
+"WebShell.PolishOff" = "原生体验优化：关（原始网页）";
+"WebShell.UseNativeDirectOptional" = "或切换为原生直连（测试版）";
