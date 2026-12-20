@@ -1016,7 +1016,8 @@ public enum LocalRoomOrchestrator {
             }
         }
         var text = (result.reply?.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.isEmpty {
+        var mediaItems = result.reply?.mediaItems ?? []
+        if text.isEmpty, mediaItems.isEmpty {
             for _ in 0..<40 {
                 if Task.isCancelled { break }
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
@@ -1027,20 +1028,27 @@ public enum LocalRoomOrchestrator {
                         && msg.id != ack.userMessageId
                         && msg.role != "user"
                         && msg.isStreaming != true
-                        && !msg.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        && (!msg.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            || !msg.mediaItems.isEmpty)
                 }) {
                     text = found.content.trimmingCharacters(in: .whitespacesAndNewlines)
-                    await onPartial(text)
+                    mediaItems = found.mediaItems
+                    if !text.isEmpty {
+                        await onPartial(text)
+                    }
                     break
                 }
             }
         }
-        guard !text.isEmpty else {
+        let media = mediaItems.isEmpty
+            ? []
+            : await client.resolveMediaItems(credentials: credentials, items: mediaItems)
+        guard !text.isEmpty || !media.isEmpty else {
             if let err = result.errorMessage, !err.isEmpty {
                 throw NSError(domain: "LocalRoom", code: 1, userInfo: [NSLocalizedDescriptionKey: "\(name): \(err)"])
             }
             throw LocalRoomError.emptyReply(name)
         }
-        return LocalRoomMemberReply(text: text, media: [], updatedSessionId: conversationId)
+        return LocalRoomMemberReply(text: text, media: media, updatedSessionId: conversationId)
     }
 }

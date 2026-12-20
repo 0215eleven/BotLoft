@@ -189,6 +189,101 @@ public struct HarkToolCall: Equatable, Sendable {
     }
 }
 
+/// An image or file listed on a Hark message (in its artifacts or attachments), before it
+/// is downloaded. Field names and the rules for picking a link and a kind follow
+/// ldjx7/multi-agent-account-manager protocol_hark.rs (Apache-2.0).
+public struct HarkMediaItem: Equatable, Sendable {
+    public let url: String?
+    public let storageKey: String?
+    public let previewUrl: String?
+    public let mimeType: String?
+    public let name: String?
+
+    public init(
+        url: String? = nil,
+        storageKey: String? = nil,
+        previewUrl: String? = nil,
+        mimeType: String? = nil,
+        name: String? = nil
+    ) {
+        self.url = url
+        self.storageKey = storageKey
+        self.previewUrl = previewUrl
+        self.mimeType = mimeType
+        self.name = name
+    }
+
+    public static func parseList(_ raw: Any?) -> [HarkMediaItem] {
+        guard let list = raw as? [[String: Any]] else { return [] }
+        return list.compactMap(parse)
+    }
+
+    static func parse(_ raw: [String: Any]) -> HarkMediaItem? {
+        let item = HarkMediaItem(
+            url: firstNonEmptyString(raw, keys: ["downloadUrl", "url"]),
+            storageKey: firstNonEmptyString(raw, keys: ["s3Key", "s3_key"]),
+            previewUrl: firstNonEmptyString(raw, keys: ["previewUrl", "preview_url"]),
+            mimeType: firstNonEmptyString(raw, keys: ["mediaType", "mimeType", "contentType", "mime_type"]),
+            name: firstNonEmptyString(raw, keys: ["name", "filename", "path"])
+        )
+        if item.url == nil, item.storageKey == nil, item.previewUrl == nil { return nil }
+        return item
+    }
+
+    /// The given name, else the last path component of the storage key.
+    public var displayName: String? {
+        if let name { return name }
+        guard let last = storageKey?.split(separator: "/").last else { return nil }
+        return String(last)
+    }
+
+    /// "image", "video" or "file", from the MIME type, else from the file extension.
+    public var kind: String {
+        let lowerMime = mimeType?.lowercased()
+        if let lowerMime {
+            if lowerMime.hasPrefix("image/") { return "image" }
+            if lowerMime.hasPrefix("video/") { return "video" }
+        }
+        let hint = (displayName ?? url ?? "").lowercased()
+        if [".png", ".jpg", ".jpeg", ".webp", ".gif"].contains(where: { hint.hasSuffix($0) }) { return "image" }
+        if [".mp4", ".webm", ".mov"].contains(where: { hint.hasSuffix($0) }) { return "video" }
+        // A stored file with neither a type nor a known document extension is a generated image.
+        if storageKey != nil, lowerMime == nil {
+            let documentExtensions = [
+                ".pdf", ".txt", ".md", ".csv", ".json", ".zip", ".doc", ".docx", ".xls", ".xlsx",
+                ".mp3", ".wav", ".ogg"
+            ]
+            if !documentExtensions.contains(where: { hint.hasSuffix($0) }) { return "image" }
+        }
+        return "file"
+    }
+
+    /// Identifies the file so one listed twice is shown once.
+    public func dedupKey(link: String) -> String {
+        storageKey.map { "s3:" + $0 } ?? "url:" + link
+    }
+
+    /// Absolute link to download from: the item's own link, else the presigned link for its
+    /// storage key, else an absolute preview link. Relative links belong to app.hark.com.
+    public func downloadLink(presigned: [String: String]) -> String? {
+        func isAbsolute(_ link: String) -> Bool {
+            link.hasPrefix("https://") || link.hasPrefix("http://") || link.hasPrefix("data:")
+        }
+        let raw: String
+        if let url {
+            raw = url
+        } else if let storageKey, let signed = presigned[storageKey] {
+            raw = signed
+        } else if let previewUrl, isAbsolute(previewUrl) {
+            raw = previewUrl
+        } else {
+            return nil
+        }
+        if isAbsolute(raw) { return raw }
+        return HarkDirectAuth.origin + (raw.hasPrefix("/") ? raw : "/" + raw)
+    }
+}
+
 public struct HarkChatMessage: Equatable, Sendable {
     public let id: String
     public var role: String
@@ -201,6 +296,11 @@ public struct HarkChatMessage: Equatable, Sendable {
     public var narration: String?
     public var createdAtMs: Double?
     public var toolCalls: [HarkToolCall]
+    public var artifacts: [HarkMediaItem]
+    public var attachments: [HarkMediaItem]
+
+    /// Everything the message carries besides its text: generated files first, then attachments.
+    public var mediaItems: [HarkMediaItem] { artifacts + attachments }
 
     public init(
         id: String,
@@ -213,7 +313,9 @@ public struct HarkChatMessage: Equatable, Sendable {
         thought: String? = nil,
         narration: String? = nil,
         createdAtMs: Double? = nil,
-        toolCalls: [HarkToolCall] = []
+        toolCalls: [HarkToolCall] = [],
+        artifacts: [HarkMediaItem] = [],
+        attachments: [HarkMediaItem] = []
     ) {
         self.id = id
         self.role = role
@@ -226,6 +328,8 @@ public struct HarkChatMessage: Equatable, Sendable {
         self.narration = narration
         self.createdAtMs = createdAtMs
         self.toolCalls = toolCalls
+        self.artifacts = artifacts
+        self.attachments = attachments
     }
 
     public var isAssistantRole: Bool {
@@ -240,6 +344,7 @@ public struct HarkChatMessage: Equatable, Sendable {
         if let thought, !thought.isEmpty { return true }
         if let narration, !narration.isEmpty { return true }
         if !toolCalls.isEmpty { return true }
+        if !artifacts.isEmpty || !attachments.isEmpty { return true }
         if let error, !error.isEmpty { return true }
         return false
     }
@@ -414,6 +519,12 @@ public final class HarkConversationSyncState {
                         if !patched.toolCalls.isEmpty {
                             existing.toolCalls = patched.toolCalls
                         }
+                        if fields["artifacts"] is [Any] {
+                            existing.artifacts = patched.artifacts
+                        }
+                        if fields["attachments"] is [Any] {
+                            existing.attachments = patched.attachments
+                        }
                         if nextStreaming == false {
                             existing.thought = nil
                             existing.narration = nil
@@ -517,12 +628,14 @@ public final class HarkConversationSyncState {
         if let err = msg.error, !err.isEmpty {
             return .failed
         }
-        let hasText = !msg.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // A reply can be an image with no text at all.
+        let hasContent = !msg.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !msg.mediaItems.isEmpty
         let allToolsSettled = !msg.toolCalls.isEmpty && msg.toolCalls.allSatisfy { tc in
             let lower = tc.status.lowercased()
             return !["running", "pending", "active", "started", "waiting_for_input", "awaiting_input"].contains(lower)
         }
-        if hasText || allToolsSettled {
+        if hasContent || allToolsSettled {
             return .completed
         }
         return nil
@@ -580,7 +693,9 @@ public final class HarkConversationSyncState {
             thought: raw["thought"] as? String,
             narration: raw["narration"] as? String,
             createdAtMs: parseTimestampMs(raw["timestamp"] ?? raw["createdAt"] ?? raw["created_at"] ?? raw["createdAtMs"]),
-            toolCalls: toolCalls
+            toolCalls: toolCalls,
+            artifacts: HarkMediaItem.parseList(raw["artifacts"]),
+            attachments: HarkMediaItem.parseList(raw["attachments"])
         )
     }
 

@@ -65,6 +65,7 @@ public actor HarkDirectClient {
 
     private let session: URLSession
     private let streamSession: URLSession
+    private var replyMediaCache: [String: SyncedMediaPart] = [:]
 
     public init() {
         let restConfig = URLSessionConfiguration.ephemeral
@@ -303,6 +304,138 @@ public actor HarkDirectClient {
             ])
         }
         return uploaded
+    }
+
+    // MARK: - Reply Media (artifacts & attachments)
+    //
+    // Adapted from ldjx7/multi-agent-account-manager protocol_hark.rs (Apache-2.0):
+    // resolve_hark_media_items and presign_hark_image_keys.
+
+    private static let maxReplyMediaItems = 12
+    private static let maxReplyMediaBytes = 12 * 1024 * 1024
+    private static let maxCachedReplyMedia = 40
+
+    /// Downloads the images a Hark reply carries so the chat can show them. Best effort: an
+    /// image that cannot be fetched is left out, and nothing here ever fails the reply itself.
+    /// Videos and other files are not downloaded.
+    public func resolveMediaItems(
+        credentials: HarkDirectCredentials,
+        items: [HarkMediaItem]
+    ) async -> [SyncedMediaPart] {
+        let images = items.filter { $0.kind == "image" }
+        guard !images.isEmpty else { return [] }
+
+        let keysToSign = Set(images.filter { $0.url == nil }.compactMap(\.storageKey))
+        let presigned = await presignImageKeys(Array(keysToSign), credentials: credentials)
+
+        var parts: [SyncedMediaPart] = []
+        var seen = Set<String>()
+        for item in images {
+            if parts.count >= Self.maxReplyMediaItems { break }
+            guard let link = item.downloadLink(presigned: presigned) else { continue }
+            let key = item.dedupKey(link: link)
+            guard seen.insert(key).inserted else { continue }
+            if let cached = replyMediaCache[key] {
+                parts.append(cached)
+                continue
+            }
+            let part: SyncedMediaPart
+            if link.hasPrefix("data:") {
+                part = SyncedMediaPart(kind: "image", path: link, name: item.displayName, mimeType: item.mimeType)
+            } else {
+                guard let downloaded = await downloadImage(
+                    from: link,
+                    declaredMime: item.mimeType,
+                    credentials: credentials
+                ) else { continue }
+                part = SyncedMediaPart(
+                    kind: "image",
+                    path: downloaded.dataURL,
+                    name: item.displayName,
+                    mimeType: downloaded.mime
+                )
+            }
+            if replyMediaCache.count >= Self.maxCachedReplyMedia {
+                replyMediaCache.removeAll()
+            }
+            replyMediaCache[key] = part
+            parts.append(part)
+        }
+        return parts
+    }
+
+    /// Exchanges storage keys for short-lived download links (POST /api/images/presign).
+    private func presignImageKeys(
+        _ keys: [String],
+        credentials: HarkDirectCredentials
+    ) async -> [String: String] {
+        guard !keys.isEmpty,
+              let body = try? JSONSerialization.data(withJSONObject: ["keys": keys]),
+              let data = try? await performRequest(
+                  path: "/images/presign",
+                  method: "POST",
+                  body: body,
+                  credentials: credentials
+              ),
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let urls = object["urls"] as? [String: Any] else { return [:] }
+        var links: [String: String] = [:]
+        for (key, value) in urls {
+            if let link = Self.nonEmptyString(value) {
+                links[key] = link
+            }
+        }
+        return links
+    }
+
+    private func downloadImage(
+        from link: String,
+        declaredMime: String?,
+        credentials: HarkDirectCredentials
+    ) async -> (dataURL: String, mime: String)? {
+        guard let url = URL(string: link), url.scheme?.lowercased() == "https" else { return nil }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.httpShouldHandleCookies = false
+        request.timeoutInterval = 60
+        request.setValue("image/*, */*;q=0.8", forHTTPHeaderField: "Accept")
+        // Hark's own links need the session. Presigned storage links carry their own
+        // authorization, so the Hark cookies are never sent to another host.
+        if Self.isHarkHost(url.host) {
+            let cookieHeader = credentials.cookieHeaderValue()
+            if !cookieHeader.isEmpty {
+                request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
+            }
+            request.setValue("\(HarkDirectAuth.origin)/", forHTTPHeaderField: "Referer")
+        }
+        guard let result = try? await session.data(for: request),
+              let http = result.1 as? HTTPURLResponse,
+              (200...299).contains(http.statusCode) else { return nil }
+        let data = result.0
+        guard !data.isEmpty, data.count <= Self.maxReplyMediaBytes else { return nil }
+        guard let mime = Self.imageMime(
+            contentType: http.value(forHTTPHeaderField: "Content-Type"),
+            declaredMime: declaredMime
+        ) else { return nil }
+        return ("data:\(mime);base64,\(data.base64EncodedString())", mime)
+    }
+
+    static func isHarkHost(_ host: String?) -> Bool {
+        guard let host = host?.lowercased() else { return false }
+        return host == "app.hark.com" || host.hasSuffix(".hark.com")
+    }
+
+    /// MIME type for a downloaded image: the response's when it names an image, the declared
+    /// one when storage answers with a generic binary type, nil when the response is not an image.
+    static func imageMime(contentType: String?, declaredMime: String?) -> String? {
+        let header = contentType?
+            .split(separator: ";").first
+            .map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? ""
+        if header.hasPrefix("image/") { return header }
+        let generic = header.isEmpty || header == "application/octet-stream" || header == "binary/octet-stream"
+        guard generic else { return nil }
+        let declared = declaredMime?.trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        return declared.hasPrefix("image/") ? declared : "image/png"
     }
 
     /// Raw bytes of a `data:<mime>;base64,<payload>` URL.

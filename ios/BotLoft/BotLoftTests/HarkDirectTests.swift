@@ -384,6 +384,78 @@ final class HarkDirectTests: XCTestCase {
         XCTAssertEqual(HarkProjectsMerge.prune(rows: merged, pending: pending, now: 1_010).count, 0)
     }
 
+    // MARK: - Reply Media
+
+    func testReplyMediaIsParsedFromArtifactsAndAttachments() {
+        let state = HarkConversationSyncState()
+        let snapshot = """
+        {"type":"snapshot","data":{"messages":[{"id":"a1","role":"assistant","content":"","isStreaming":true,"jobStatus":"running"}]}}
+        """
+        XCTAssertTrue(state.applyFrame(snapshot))
+        XCTAssertTrue(state.orderedMessages()[0].mediaItems.isEmpty)
+
+        let patch = """
+        {"type":"patches","data":[{"op":"message_update","id":"a1","fields":{"content":"画好了","isStreaming":false,"jobStatus":"completed","attachments":[{"s3Key":"gen/rainforest_01.png","name":"rainforest.png","mediaType":"image/png"}],"artifacts":[{"name":"output.png","downloadUrl":"/api/files/download/output.png","mimeType":"image/png"},{"name":"notes.pdf","downloadUrl":"/api/files/download/notes.pdf"}]}}]}
+        """
+        XCTAssertTrue(state.applyFrame(patch))
+        let message = state.orderedMessages()[0]
+        XCTAssertEqual(message.content, "画好了")
+        XCTAssertEqual(message.artifacts.count, 2)
+        XCTAssertEqual(message.attachments.count, 1)
+        XCTAssertEqual(message.mediaItems.map(\.kind), ["image", "file", "image"])
+
+        let stored = message.attachments[0]
+        XCTAssertEqual(stored.storageKey, "gen/rainforest_01.png")
+        XCTAssertNil(stored.downloadLink(presigned: [:]))
+        XCTAssertEqual(
+            stored.downloadLink(presigned: ["gen/rainforest_01.png": "https://cdn.example.com/signed"]),
+            "https://cdn.example.com/signed"
+        )
+        XCTAssertEqual(stored.dedupKey(link: "https://cdn.example.com/signed"), "s3:gen/rainforest_01.png")
+        XCTAssertEqual(
+            message.artifacts[0].downloadLink(presigned: [:]),
+            "https://app.hark.com/api/files/download/output.png"
+        )
+
+        XCTAssertEqual(HarkMediaItem(storageKey: "gen/abc").kind, "image")
+        XCTAssertEqual(HarkMediaItem(storageKey: "docs/report.pdf").kind, "file")
+        XCTAssertEqual(HarkMediaItem(storageKey: "gen/clip", mimeType: "video/mp4").kind, "video")
+        XCTAssertEqual(HarkMediaItem.parseList([["note": "nothing to download"]]), [])
+    }
+
+    func testImageOnlyReplyCountsAsFinished() {
+        let imageOnly = HarkChatMessage(
+            id: "a2",
+            role: "assistant",
+            content: "",
+            attachments: [HarkMediaItem(storageKey: "gen/only.png")]
+        )
+        XCTAssertTrue(imageOnly.hasPayloadOrActivity)
+        XCTAssertEqual(HarkConversationSyncState.replyOutcome(for: imageOnly), .completed)
+        XCTAssertNil(
+            HarkConversationSyncState.replyOutcome(for: HarkChatMessage(id: "a3", role: "assistant", content: ""))
+        )
+    }
+
+    func testReplyImageTypeAndCookieScope() {
+        XCTAssertEqual(
+            HarkDirectClient.imageMime(contentType: "image/webp; charset=binary", declaredMime: "image/png"),
+            "image/webp"
+        )
+        XCTAssertEqual(
+            HarkDirectClient.imageMime(contentType: "application/octet-stream", declaredMime: "image/jpeg"),
+            "image/jpeg"
+        )
+        XCTAssertEqual(HarkDirectClient.imageMime(contentType: nil, declaredMime: nil), "image/png")
+        XCTAssertNil(HarkDirectClient.imageMime(contentType: "text/html", declaredMime: "image/png"))
+
+        // Hark cookies go to Hark only, never to a storage host behind a presigned link.
+        XCTAssertTrue(HarkDirectClient.isHarkHost("app.hark.com"))
+        XCTAssertFalse(HarkDirectClient.isHarkHost("hark.com.evil.example"))
+        XCTAssertFalse(HarkDirectClient.isHarkHost("s3.amazonaws.com"))
+        XCTAssertFalse(HarkDirectClient.isHarkHost(nil))
+    }
+
     // MARK: - Hidden Bots Local Persistence Tests
 
     @MainActor
