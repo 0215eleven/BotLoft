@@ -29,6 +29,15 @@ final class HarkDirectTests: XCTestCase {
         XCTAssertEqual(frames[1], HarkSseFrame(event: "message", data: "line1\nline2"))
     }
 
+    func testAttachmentBytesAreDecodedFromDataURL() {
+        XCTAssertEqual(
+            HarkDirectClient.attachmentBytes(fromDataURL: "data:image/png;base64,aGVsbG8="),
+            Data("hello".utf8)
+        )
+        XCTAssertNil(HarkDirectClient.attachmentBytes(fromDataURL: "https://example.com/a.png"))
+        XCTAssertNil(HarkDirectClient.attachmentBytes(fromDataURL: "data:image/png;base64"))
+    }
+
     func testSseParserIgnoresCommentKeepalivesSoHeartbeatsEmitNoFrames() throws {
         var parser = HarkSseParser()
 

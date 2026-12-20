@@ -271,7 +271,6 @@
 "Hark.Direct.Cancelled" = "已停止等待回复。";
 "Hark.Direct.InvalidResponse" = "Hark 返回了无效响应。";
 "Hark.Direct.RefreshHistory" = "刷新对话历史";
-"Hark.Direct.AttachmentsDesktopOnly" = "手机直连暂仅支持发送文字，发送图片或视频请连接电脑端。";
 "Hark.Direct.SignInBannerTitle" = "开启 Hark 手机直连";
 "Hark.Direct.SignInBannerSubtitle" = "在本机登录 Hark 后，电脑离线时也能在原生聊天页继续对话。";
 "Hark.Direct.ExpiredBannerTitle" = "Hark 直连登录已过期";
@@ -420,6 +419,7 @@
 "Room.Member.Remove" = "移出";
 "Room.Member.Add" = "添加成员";
 "Chat.Attach.Unsupported" = "这个对话暂时还不能发送图片或视频。";
+"Hark.Direct.UploadFailed" = "无法把 %@ 上传到 Hark。";
 "Room.Local.ClearMessages" = "清空聊天记录";
 "Room.Local.UnsupportedPlatform" = "%@ 暂不支持手机端原生直连群聊。";
 "Room.Local.NotSignedIn" = "请先在设置中登录 %@ 才能在群聊中调用。";

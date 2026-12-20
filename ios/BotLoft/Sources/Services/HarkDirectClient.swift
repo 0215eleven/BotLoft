@@ -195,17 +195,25 @@ public actor HarkDirectClient {
     public func sendMessage(
         credentials: HarkDirectCredentials,
         conversationId: String,
-        text: String
+        text: String,
+        attachments: [MobileOutboundAttachment] = []
     ) async throws -> HarkSendAck {
         let idempotencyKey = UUID().uuidString.lowercased()
         let responseMessageId = UUID().uuidString.lowercased()
-        let payload: [String: Any] = [
+        var payload: [String: Any] = [
             "timezone": TimeZone.current.identifier,
             "conversationId": conversationId,
             "message": text,
             "idempotencyKey": idempotencyKey,
             "responseMessageId": responseMessageId
         ]
+        if !attachments.isEmpty {
+            payload["attachments"] = try await uploadAttachments(
+                attachments,
+                conversationId: conversationId,
+                credentials: credentials
+            )
+        }
         let body = try JSONSerialization.data(withJSONObject: payload)
         let data = try await performRequest(
             path: "/messages/send",
@@ -219,6 +227,102 @@ public actor HarkDirectClient {
             responseJSON: json,
             clientIdempotencyKey: idempotencyKey,
             clientResponseMessageId: responseMessageId
+        )
+    }
+
+    /// Uploads attachments the way the Hark web app does: ask for a presigned upload, PUT the
+    /// bytes straight to storage, then finalize. Returns the attachment objects for `/messages/send`.
+    /// Flow adapted from ldjx7/multi-agent-account-manager `protocol_hark.rs` (Apache-2.0).
+    private func uploadAttachments(
+        _ attachments: [MobileOutboundAttachment],
+        conversationId: String,
+        credentials: HarkDirectCredentials
+    ) async throws -> [[String: Any]] {
+        var uploaded: [[String: Any]] = []
+        for attachment in attachments {
+            guard let bytes = Self.attachmentBytes(fromDataURL: attachment.dataUrl), !bytes.isEmpty else {
+                throw HarkDirectError.httpError(status: 0, message: Self.uploadFailedMessage(for: attachment.name))
+            }
+            let trimmedMime = attachment.mimeType.trimmingCharacters(in: .whitespacesAndNewlines)
+            let mime = trimmedMime.isEmpty ? "application/octet-stream" : trimmedMime
+
+            let presignBody = try JSONSerialization.data(withJSONObject: [
+                "filename": attachment.name,
+                "content_type": mime,
+                "size": bytes.count
+            ] as [String: Any])
+            let presignData = try await performRequest(
+                path: "/files/upload/\(conversationId)/presign",
+                method: "POST",
+                body: presignBody,
+                credentials: credentials
+            )
+            guard let presign = (try? JSONSerialization.jsonObject(with: presignData)) as? [String: Any],
+                  let uploadURLString = Self.nonEmptyString(presign["upload_url"]),
+                  let uploadURL = URL(string: uploadURLString),
+                  let attachmentId = Self.nonEmptyString(presign["attachment_id"]),
+                  let storageKey = Self.nonEmptyString(presign["s3_key"]) else {
+                throw HarkDirectError.invalidResponse
+            }
+            let storagePath = (presign["path"] as? String) ?? ""
+            let uploadContentType = Self.nonEmptyString(presign["content_type"]) ?? mime
+
+            // The presigned URL carries its own authorization, so no Hark cookies are sent to storage.
+            var uploadRequest = URLRequest(url: uploadURL)
+            uploadRequest.httpMethod = "PUT"
+            uploadRequest.setValue(uploadContentType, forHTTPHeaderField: "Content-Type")
+            uploadRequest.timeoutInterval = 120
+            let (_, uploadResponse) = try await URLSession.shared.upload(for: uploadRequest, from: bytes)
+            let uploadStatus = (uploadResponse as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200...299).contains(uploadStatus) else {
+                throw HarkDirectError.httpError(
+                    status: uploadStatus,
+                    message: Self.uploadFailedMessage(for: attachment.name)
+                )
+            }
+
+            let finalizeBody = try JSONSerialization.data(withJSONObject: [
+                "s3_key": storageKey,
+                "path": storagePath
+            ])
+            let finalizeData = try await performRequest(
+                path: "/files/\(conversationId)/\(attachmentId)/finalize",
+                method: "POST",
+                body: finalizeBody,
+                credentials: credentials
+            )
+            let finalized = ((try? JSONSerialization.jsonObject(with: finalizeData)) as? [String: Any]) ?? [:]
+            uploaded.append([
+                "attachment_id": Self.nonEmptyString(finalized["attachment_id"]) ?? attachmentId,
+                "name": Self.nonEmptyString(finalized["name"]) ?? attachment.name,
+                "media_type": Self.nonEmptyString(finalized["media_type"]) ?? uploadContentType,
+                "size": (finalized["size"] as? Int) ?? bytes.count,
+                "path": (finalized["path"] as? String) ?? storagePath,
+                "s3_key": Self.nonEmptyString(finalized["s3_key"]) ?? storageKey,
+                "kind": "file"
+            ])
+        }
+        return uploaded
+    }
+
+    /// Raw bytes of a `data:<mime>;base64,<payload>` URL.
+    static func attachmentBytes(fromDataURL dataURL: String) -> Data? {
+        guard dataURL.hasPrefix("data:"), let comma = dataURL.firstIndex(of: ",") else { return nil }
+        let payload = String(dataURL[dataURL.index(after: comma)...])
+        return Data(base64Encoded: payload, options: [.ignoreUnknownCharacters])
+    }
+
+    private static func nonEmptyString(_ value: Any?) -> String? {
+        guard let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+            return nil
+        }
+        return text
+    }
+
+    private static func uploadFailedMessage(for name: String) -> String {
+        String.localizedStringWithFormat(
+            String(localized: "Hark.Direct.UploadFailed", defaultValue: "Could not upload %@ to Hark."),
+            name
         )
     }
 

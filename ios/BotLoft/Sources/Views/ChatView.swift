@@ -152,6 +152,7 @@ struct ChatView: View {
         let isDirectMuse = store.isMuseDirectActive(for: bot)
         let canSend = store.canSend(to: bot)
         let canAttach = (store.connectionState.isBridgeConnected && !isDirectHark && !isDirectGeminiWeb && !isDirectDot && !isDirectMuse)
+            || (isDirectHark && store.isHarkDirectSignedIn)
             || (isDirectGeminiWeb && store.isGeminiWebDirectSignedIn)
             || (isDirectDot && store.isDotDirectSignedIn && store.selectedDotModelId.isEmpty)
             || (isDirectMuse && store.isMuseDirectSignedIn)
