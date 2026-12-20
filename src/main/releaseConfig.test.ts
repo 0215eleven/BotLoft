@@ -27,14 +27,11 @@ describe('cross-platform release & CI configuration', () => {
     expect(iosProjectYml).toContain('bundleIdPrefix: com.eleven0215')
     expect(iosProjectYml).toContain('PRODUCT_BUNDLE_IDENTIFIER: com.eleven0215.botloft.ios')
     expect(iosProjectYml).toContain('PRODUCT_BUNDLE_IDENTIFIER: com.eleven0215.botloft.ios.tests')
-    expect(iosProjectYml).toContain('CFBundleURLName: com.eleven0215.botloft.pair')
-    expect(iosProjectYml).toContain('- botloft')
-    expect(iosProjectYml).toContain('- botark')
+    // The iOS app is standalone now: the desktop pairing deep link is no longer registered.
+    expect(iosProjectYml).not.toContain('CFBundleURLTypes')
 
     const iosPlist = readRepoFile('ios/BotLoft/Resources/Info.plist')
-    expect(iosPlist).toContain('<string>com.eleven0215.botloft.pair</string>')
-    expect(iosPlist).toContain('<string>botloft</string>')
-    expect(iosPlist).toContain('<string>botark</string>')
+    expect(iosPlist).not.toContain('CFBundleURLTypes')
 
     const iosPbxproj = readRepoFile('ios/BotLoft/BotLoft.xcodeproj/project.pbxproj')
     expect(iosPbxproj).toContain('PRODUCT_BUNDLE_IDENTIFIER = com.eleven0215.botloft.ios;')
