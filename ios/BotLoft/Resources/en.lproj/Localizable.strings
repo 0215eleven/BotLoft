@@ -338,6 +338,7 @@
 "Dot.Direct.SessionIncomplete" = "Sign-in is not complete yet. Finish signing in on chatgpt.com/dots first.";
 "Dot.Direct.RateLimited" = "ChatGPT Dot rate limit reached (HTTP 429). Please try again shortly.";
 "Dot.Direct.Cancelled" = "Generation cancelled.";
+"Dot.Direct.TurnTimedOut" = "Dot is still working after 15 minutes, so BotLoft stopped waiting. The reply so far is kept and may be incomplete.";
 "Dot.Direct.NotEnabled" = "Dot is not enabled on this ChatGPT plan.";
 "Dot.Direct.SignInBannerTitle" = "Chat Directly with ChatGPT Dot";
 "Dot.Direct.SignInBannerSubtitle" = "Sign in on this iPhone to chat with ChatGPT Dot even when your computer is offline.";
@@ -458,6 +459,14 @@
 "Room.Local.UnsupportedPlatform" = "%@ does not support on-device direct chat yet.";
 "Room.Local.NotSignedIn" = "Sign in to %@ in Settings to use it in on-device rooms.";
 "Room.Local.EmptyReply" = "%@ returned an empty reply.";
+"Room.Local.WebMembersDisabled" = "%@ is a web session. Turn on web members for rooms (experimental) in Settings to use it here.";
+"Room.Local.HarkProjectUnavailable" = "Could not create a separate Hark project for %@, so nothing was sent to your main Hark chat.";
+"Room.Hark.Quote" = "%@ said: %@";
+"Room.Hark.AskOpinion" = "What do you think?";
+"Room.Hark.ProjectPrefix" = "Room";
+"Settings.Rooms.Section" = "Rooms";
+"Settings.Rooms.WebMembers.Title" = "Web Sessions in Rooms (Experimental)";
+"Settings.Rooms.WebMembers.Subtitle" = "Off by default, so rooms use direct agents only. Turn on to also add web sessions, which are driven through the page and are less reliable.";
 "Local Codex" = "Local Codex";
 "Desktop preview only" = "Desktop preview only";
 "Open Add Agent → Local Codex in BotLoft on your computer. This previews existing sessions there. iPhone chat and history sync are not available yet." = "Open Add Agent → Local Codex in BotLoft on your computer. This previews existing sessions there. iPhone chat and history sync are not available yet.";

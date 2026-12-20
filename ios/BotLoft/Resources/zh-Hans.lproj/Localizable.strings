@@ -338,6 +338,7 @@
 "Dot.Direct.SessionIncomplete" = "尚未检测到登录完成，请在 chatgpt.com/dots 完成登录后重试。";
 "Dot.Direct.RateLimited" = "ChatGPT Dot 请求过于频繁（HTTP 429），请稍后再试。";
 "Dot.Direct.Cancelled" = "已取消生成。";
+"Dot.Direct.TurnTimedOut" = "Dot 运行超过 15 分钟仍未结束，BotLoft 已停止等待。已收到的回复会保留，但可能不完整。";
 "Dot.Direct.NotEnabled" = "当前 ChatGPT 套餐未开通 Dot。";
 "Dot.Direct.SignInBannerTitle" = "开启 ChatGPT Dot 手机直连";
 "Dot.Direct.SignInBannerSubtitle" = "在本机登录 ChatGPT 后，电脑离线时也能在原生聊天页直连 Dot。";
@@ -458,6 +459,14 @@
 "Room.Local.UnsupportedPlatform" = "%@ 暂不支持手机端原生直连群聊。";
 "Room.Local.NotSignedIn" = "请先在设置中登录 %@ 才能在群聊中调用。";
 "Room.Local.EmptyReply" = "%@ 返回了空内容。";
+"Room.Local.WebMembersDisabled" = "%@ 是网页会话。请先在设置里打开「群聊使用网页会话（实验）」。";
+"Room.Local.HarkProjectUnavailable" = "无法为 %@ 创建独立的 Hark 项目，因此没有向 Hark 主会话发送任何内容。";
+"Room.Hark.Quote" = "%@ 说：%@";
+"Room.Hark.AskOpinion" = "你怎么看？";
+"Room.Hark.ProjectPrefix" = "群聊";
+"Settings.Rooms.Section" = "群聊";
+"Settings.Rooms.WebMembers.Title" = "群聊使用网页会话（实验）";
+"Settings.Rooms.WebMembers.Subtitle" = "默认关闭，群聊只用直连助手。打开后也能把网页会话拉进群，但它靠操作网页实现，稳定性较差。";
 "Local Codex" = "本机 Codex";
 "Desktop preview only" = "仅限电脑预览";
 "Open Add Agent → Local Codex in BotLoft on your computer. This previews existing sessions there. iPhone chat and history sync are not available yet." = "在电脑上的 BotLoft 打开「添加 Agent → 本机 Codex」，就能预览已有会话。iPhone 暂不支持续聊和同步历史。";

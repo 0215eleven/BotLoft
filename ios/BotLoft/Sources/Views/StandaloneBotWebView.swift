@@ -629,6 +629,28 @@ final class WebBotSessionPool {
         store.removeStandaloneBot(botId: botId)
     }
 
+    /// "Clear All Data": tears down every pooled web view, removes snapshots and last-visited URLs,
+    /// then wipes all per-bot website data stores, including ones orphaned by earlier deletions.
+    func purgeAllWebData(botIds: [String]) async {
+        for botId in Set(botIds).union(sessions.keys) {
+            remove(botId: botId)
+            WebSnapshotStore.shared.removeSnapshot(for: botId)
+            WebSnapshotStore.shared.removeLastVisitedURL(for: botId)
+        }
+        for identifier in await WKWebsiteDataStore.allDataStoreIdentifiers {
+            do {
+                try await WKWebsiteDataStore.remove(forIdentifier: identifier)
+            } catch {
+                // A store still held by a web view cannot be removed yet; empty it instead.
+                let dataStore = WKWebsiteDataStore(forIdentifier: identifier)
+                await dataStore.removeData(
+                    ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+                    modifiedSince: .distantPast
+                )
+            }
+        }
+    }
+
     private func touch(botId: String) {
         accessOrder.removeAll { $0 == botId }
         accessOrder.append(botId)

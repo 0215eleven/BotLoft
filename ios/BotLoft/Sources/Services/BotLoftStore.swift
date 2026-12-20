@@ -128,6 +128,15 @@ public final class BotLoftStore {
     public var museSessions: [MuseDirectSession] = []
     public var museSessionsLoading = false
 
+    // MARK: - Rooms: Web Session Members (experimental, off by default)
+    public static let webRoomMembersDefaultsKey = "botloft.rooms.webMembersExperimental"
+    /// When off, on-device rooms use native direct members only; web sessions stay single-chat.
+    public var webRoomMembersEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(webRoomMembersEnabled, forKey: Self.webRoomMembersDefaultsKey)
+        }
+    }
+
     // MARK: - Locally Hidden Bots (Desktop-synced & Native Direct only)
     public static let hiddenBotIdsDefaultsKey = "botloft.hiddenBotIds"
     public private(set) var hiddenBotIds: Set<String> = []
@@ -185,6 +194,7 @@ public final class BotLoftStore {
         self.selectedDotModelId = UserDefaults.standard.string(forKey: DotDirectAuth.selectedModelIdDefaultsKey) ?? ""
         self.museDirectCredentials = KeychainStore.loadMuseDirectCredentials()
         self.preferDirectMuse = UserDefaults.standard.bool(forKey: MuseDirectAuth.preferDirectDefaultsKey)
+        self.webRoomMembersEnabled = UserDefaults.standard.bool(forKey: Self.webRoomMembersDefaultsKey)
         let savedHidden = UserDefaults.standard.stringArray(forKey: Self.hiddenBotIdsDefaultsKey) ?? []
         self.hiddenBotIds = Set(savedHidden)
         if let rawData = UserDefaults.standard.data(forKey: LocalRoomOrchestrator.sessionMapDefaultsKey),
@@ -619,6 +629,7 @@ public final class BotLoftStore {
     }
 
     public func wipeAllLocalData() {
+        let standaloneWebBotIds = snapshot.bots.filter(\.isStandaloneWeb).map(\.id)
         unpairDesktop()
         signOutHarkDirect()
         signOutGeminiWebDirect()
@@ -642,10 +653,19 @@ public final class BotLoftStore {
         desktopCapabilities = []
         hiddenBotIds.removeAll()
         UserDefaults.standard.removeObject(forKey: Self.hiddenBotIdsDefaultsKey)
+        customBotNames = [:]
+        BotNameOverrides.save([:])
+        dotNativeThreadByBotId = [:]
+        roundtables.wipeAll()
         let url = Self.cacheUrl
+        let unreadableUrl = Self.unreadableCacheUrl
         let writer = cacheWriter
         Task.detached(priority: .utility) {
             await writer.remove(at: url)
+            await writer.remove(at: unreadableUrl)
+        }
+        Task {
+            await WebBotSessionPool.shared.purgeAllWebData(botIds: standaloneWebBotIds)
         }
     }
 
@@ -2746,6 +2766,11 @@ public final class BotLoftStore {
                 }
                 self.dotDirectStatusError = err.localizedDescription
                 self.snapshot.messages[botId]?.removeAll { $0.id == replyId && $0.text.isEmpty }
+                if case .turnTimedOut = err {
+                    self.markMessageDelivery(botId: botId, messageId: optimisticUserMsg.id, delivery: "sent", error: nil)
+                    self.scheduleCacheSave()
+                    return
+                }
                 self.markMessageDelivery(botId: botId, messageId: optimisticUserMsg.id, delivery: "failed", error: err.localizedDescription)
                 if let currentBot = self.snapshot.bots.first(where: { $0.id == botId }) {
                     await self.refreshDotDirectHistory(for: currentBot, force: true)
@@ -3133,8 +3158,10 @@ public final class BotLoftStore {
     }
 
     public func isLocalRoomMemberReady(botId: String, platform: PlatformId?) -> Bool {
-        if snapshot.bots.contains(where: { $0.id == botId && $0.isStandaloneWeb && $0.platformId.supportsCollabRooms }) {
-            return true
+        if snapshot.bots.contains(where: { $0.id == botId && $0.isStandaloneWeb }) {
+            return webRoomMembersEnabled && snapshot.bots.contains(where: {
+                $0.id == botId && $0.platformId.supportsCollabRooms
+            })
         }
         if let platform, isNativeDirectSignedIn(for: platform) {
             return true
@@ -3162,7 +3189,8 @@ public final class BotLoftStore {
     }
 
     /// Agents eligible for Collaboration Rooms:
-    /// 1. Visible standalone Web Shell bots (Hark & pinned first) driven via `WebRoomDOMBridge`
+    /// 1. Visible standalone Web Shell bots (Hark & pinned first) driven via `WebRoomDOMBridge`,
+    ///    only while the experimental `webRoomMembersEnabled` switch is on
     /// 2. Signed-in on-device native direct bots
     /// 3. Connected desktop bots when a desktop bridge is active
     public var eligibleRoomBots: [SyncedBot] {
@@ -3176,7 +3204,7 @@ public final class BotLoftStore {
                 if lHark != rHark { return lHark > rHark }
                 return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
             }
-        for bot in webBots {
+        for bot in webBots where webRoomMembersEnabled {
             if seen.insert(bot.id).inserted {
                 result.append(bot)
             }
@@ -3482,7 +3510,9 @@ public final class BotLoftStore {
             geminiOAuthCredentials: geminiOAuthCredentials,
             geminiOAuthModelId: selectedGeminiOAuthModel.id,
             dotCredentials: dotDirectCredentials,
-            dotModelId: selectedDotModelId,
+            // Group use always runs on a native Dot thread, so it never creates an extra Dot
+            // profile in the account or writes into the single-chat Dot room.
+            dotModelId: selectedDotModelId.isEmpty ? DotDirectProtocol.defaultNativeModel : selectedDotModelId,
             dotProfile: nil,
             excludedDotRoomIds: singleChatDotRoomIds,
             excludedDotThreadIds: singleChatDotThreadIds,
@@ -3549,6 +3579,7 @@ public final class BotLoftStore {
         }
 
         let context = buildLocalRoomDirectContext()
+        let webMembersEnabled = webRoomMembersEnabled
         let task = Task { [weak self] in
             guard let self else { return }
             defer {
@@ -3573,6 +3604,7 @@ public final class BotLoftStore {
                 // Manual / parallel fan-out: invoke all target members simultaneously.
                 guard let roomSnap = self.snapshot.collaborationRooms.first(where: { $0.id == roomId }) else { return }
                 let baseHistory = roomSnap.messages
+                await self.ensureHarkRoomProjects(roomId: roomId, roomTitle: roomSnap.title, members: plan.targets)
                 let speakerNames = plan.targets.map(\.name).joined(separator: ", ")
                 self.mutateRoom(roomId: roomId) { room in
                     room.speaker = speakerNames
@@ -3595,7 +3627,7 @@ public final class BotLoftStore {
                 var workItems: [ParallelRoomWorkItem] = []
                 for member in plan.targets {
                     let webBot = self.snapshot.bots.first { $0.id == member.botId && $0.isStandaloneWeb }
-                    let existingSid = self.localRoomSessionMap[roomId]?[member.botId]
+                    let existingSid = self.localRoomSessionId(roomId: roomId, member: member)
                     let prompt = LocalRoomOrchestrator.buildMemberPrompt(
                         room: roomSnap,
                         member: member,
@@ -3643,7 +3675,8 @@ public final class BotLoftStore {
                                     webBot: webBot,
                                     prompt: prompt,
                                     existingSessionId: existingSid,
-                                    context: context
+                                    context: context,
+                                    webMembersEnabled: webMembersEnabled
                                 ) { partial in
                                     await MainActor.run {
                                         guard (self.localRoomGeneration[roomId] ?? 0) == generation else { return }
@@ -3744,7 +3777,8 @@ public final class BotLoftStore {
                 }
 
                 let webBot = self.snapshot.bots.first { $0.id == member.botId && $0.isStandaloneWeb }
-                let existingSid = self.localRoomSessionMap[roomId]?[member.botId]
+                await self.ensureHarkRoomProjects(roomId: roomId, roomTitle: currentRoom.title, members: [member])
+                let existingSid = self.localRoomSessionId(roomId: roomId, member: member)
                 let prompt = LocalRoomOrchestrator.buildMemberPrompt(
                     room: currentRoom,
                     member: member,
@@ -3759,7 +3793,8 @@ public final class BotLoftStore {
                         webBot: webBot,
                         prompt: prompt,
                         existingSessionId: existingSid,
-                        context: context
+                        context: context,
+                        webMembersEnabled: webMembersEnabled
                     ) { partial in
                         await MainActor.run {
                             guard (self.localRoomGeneration[roomId] ?? 0) == generation else { return }
@@ -3852,12 +3887,17 @@ public final class BotLoftStore {
         prompt: String,
         existingSessionId: String?,
         context: LocalRoomDirectContext,
+        webMembersEnabled: Bool,
         onPartialText: @escaping @Sendable (String) async -> Void
     ) async throws -> LocalRoomMemberReply {
         if let webBot, webBot.isStandaloneWeb {
+            guard webMembersEnabled else {
+                throw LocalRoomError.webMembersDisabled(member.name)
+            }
             return try await WebRoomDOMBridge.shared.sendAndStream(
                 bot: webBot,
                 prompt: prompt,
+                timeoutSeconds: Self.webRoomReplyTimeoutSeconds,
                 onPartialText: onPartialText
             )
         }
@@ -3866,8 +3906,42 @@ public final class BotLoftStore {
             prompt: prompt,
             existingSessionId: existingSessionId,
             context: context,
+            allowHarkMainConversation: false,
             onPartialText: onPartialText
         )
+    }
+
+    /// Web session members can take minutes to finish (Hark especially), so rooms wait 5 minutes.
+    private nonisolated static let webRoomReplyTimeoutSeconds: TimeInterval = 300
+
+    /// Session a member last used in this room. Rooms created before group use moved to native
+    /// Dot threads may still hold a Dot messaging room id, which is not a valid thread id.
+    private func localRoomSessionId(roomId: String, member: SyncedRoomMember) -> String? {
+        guard let sessionId = localRoomSessionMap[roomId]?[member.botId], !sessionId.isEmpty else { return nil }
+        if member.platform == .dot, dotProfiles.contains(where: { $0.messagingRoomId == sessionId }) {
+            return nil
+        }
+        return sessionId
+    }
+
+    /// Gives each native Hark member its own Hark project per room, so room turns never land
+    /// in the user's main Hark conversation.
+    private func ensureHarkRoomProjects(roomId: String, roomTitle: String, members: [SyncedRoomMember]) async {
+        guard let credentials = harkDirectCredentials, isHarkDirectSignedIn else { return }
+        for member in members where member.platform == .hark {
+            if snapshot.bots.contains(where: { $0.id == member.botId && $0.isStandaloneWeb }) { continue }
+            if let existing = localRoomSessionMap[roomId]?[member.botId], !existing.isEmpty { continue }
+            let prefix = String(localized: "Room.Hark.ProjectPrefix", defaultValue: "Room")
+            let title = prefix + " · " + String(roomTitle.prefix(20))
+            guard let projectId = try? await HarkDirectClient.shared.createProject(
+                credentials: credentials,
+                title: title
+            ), !projectId.isEmpty else { continue }
+            var map = localRoomSessionMap[roomId] ?? [:]
+            map[member.botId] = projectId
+            localRoomSessionMap[roomId] = map
+            persistLocalRoomSessionMap()
+        }
     }
 
     private func upsertRoomMessage(roomId: String, message: SyncedRoomMessage) {
@@ -4189,10 +4263,21 @@ public final class BotLoftStore {
         }
     }
 
+    private static var unreadableCacheUrl: URL {
+        cacheUrl.deletingLastPathComponent().appendingPathComponent("workspace-cache.unreadable.json")
+    }
+
     private func loadCacheFromDisk() {
-        guard let data = try? Data(contentsOf: Self.cacheUrl),
-              let cached = try? JSONDecoder().decode(WorkspaceSnapshot.self, from: data) else { return }
-        self.snapshot = cached
+        let url = Self.cacheUrl
+        guard let data = try? Data(contentsOf: url) else { return }
+        if let cached = try? JSONDecoder().decode(WorkspaceSnapshot.self, from: data) {
+            self.snapshot = cached
+            return
+        }
+        // Keep the unreadable cache next to the live file so the next save cannot destroy it.
+        let backupUrl = Self.unreadableCacheUrl
+        try? FileManager.default.removeItem(at: backupUrl)
+        try? FileManager.default.copyItem(at: url, to: backupUrl)
     }
 
     private func requestNotificationPermission() {

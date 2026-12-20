@@ -60,6 +60,8 @@ public enum LocalRoomError: LocalizedError, Sendable {
     case unsupportedPlatform(String)
     case notSignedIn(String)
     case emptyReply(String)
+    case webMembersDisabled(String)
+    case harkProjectUnavailable(String)
 
     public var errorDescription: String? {
         switch self {
@@ -76,6 +78,16 @@ public enum LocalRoomError: LocalizedError, Sendable {
         case .emptyReply(let name):
             return String.localizedStringWithFormat(
                 String(localized: "Room.Local.EmptyReply", defaultValue: "%@ returned an empty reply."),
+                name
+            )
+        case .webMembersDisabled(let name):
+            return String.localizedStringWithFormat(
+                String(localized: "Room.Local.WebMembersDisabled", defaultValue: "%@ is a web session. Turn on web members for rooms (experimental) in Settings to use it here."),
+                name
+            )
+        case .harkProjectUnavailable(let name):
+            return String.localizedStringWithFormat(
+                String(localized: "Room.Local.HarkProjectUnavailable", defaultValue: "Could not create a separate Hark project for %@, so nothing was sent to your main Hark chat."),
                 name
             )
         }
@@ -215,6 +227,15 @@ public enum LocalRoomOrchestrator {
         triggerText: String,
         isFollowUpRelay: Bool
     ) -> String {
+        if member.platform == .hark {
+            return buildHarkPrompt(
+                member: member,
+                history: history,
+                triggerText: triggerText,
+                isFollowUpRelay: isFollowUpRelay
+            )
+        }
+
         let teammates = room.members
             .filter { $0.botId != member.botId }
             .map(\.name)
@@ -256,6 +277,52 @@ public enum LocalRoomOrchestrator {
         return lines.joined(separator: "\n")
     }
 
+    /// Hark only ever receives the user's own words. Replies other members posted since Hark
+    /// last spoke are quoted in plain language; no role, room or instruction wrapper is added.
+    public static func buildHarkPrompt(
+        member: SyncedRoomMember,
+        history: [SyncedRoomMessage],
+        triggerText: String,
+        isFollowUpRelay: Bool
+    ) -> String {
+        let visible = history.filter {
+            $0.notice != true && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        let lastOwnIndex = visible.lastIndex { $0.authorBotId == member.botId }
+        let lastUserIndex = visible.lastIndex { $0.isUser }
+        let unseen = lastOwnIndex.map { Array(visible[($0 + 1)...]) } ?? visible
+
+        let quotes = unseen
+            .filter { !$0.isUser && $0.authorBotId != member.botId }
+            .suffix(6)
+            .map { message -> String in
+                let clean = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let snippet = clean.count > 1200 ? String(clean.prefix(1200)) + "…" : clean
+                return String.localizedStringWithFormat(
+                    String(localized: "Room.Hark.Quote", defaultValue: "%@ said: %@"),
+                    message.author,
+                    snippet
+                )
+            }
+
+        let userWords = triggerText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !quotes.isEmpty else { return userWords }
+        let quoted = quotes.joined(separator: "\n\n")
+
+        guard isFollowUpRelay else {
+            return quoted + "\n\n" + userWords
+        }
+        let askOpinion = String(localized: "Room.Hark.AskOpinion", defaultValue: "What do you think?")
+        let hasSeenUserWords: Bool = {
+            guard let lastOwnIndex, let lastUserIndex else { return false }
+            return lastOwnIndex > lastUserIndex
+        }()
+        if hasSeenUserWords || userWords.isEmpty {
+            return quoted + "\n\n" + askOpinion
+        }
+        return userWords + "\n\n" + quoted + "\n\n" + askOpinion
+    }
+
     // MARK: - On-Device Direct Client Invocation
 
     public static func invokeDirectMember(
@@ -263,6 +330,7 @@ public enum LocalRoomOrchestrator {
         prompt: String,
         existingSessionId: String?,
         context: LocalRoomDirectContext,
+        allowHarkMainConversation: Bool = true,
         onPartialText: @escaping @Sendable (String) async -> Void
     ) async throws -> LocalRoomMemberReply {
         guard let platform = member.platform else {
@@ -465,34 +533,74 @@ public enum LocalRoomOrchestrator {
             let conversationId: String
             if let existing = existingSessionId, !existing.isEmpty {
                 conversationId = existing
-            } else {
+            } else if allowHarkMainConversation {
                 conversationId = try await HarkDirectClient.shared.resolveMainConversationId(credentials: creds)
+            } else {
+                throw LocalRoomError.harkProjectUnavailable(member.name)
             }
-            let beforeHistory = (try? await HarkDirectClient.shared.fetchHistory(credentials: creds, conversationId: conversationId)) ?? []
-            let beforeIds = Set(beforeHistory.map(\.id))
-            let ack = try await HarkDirectClient.shared.sendMessage(
+            return try await invokeHarkMember(
                 credentials: creds,
                 conversationId: conversationId,
-                text: prompt
+                prompt: prompt,
+                name: member.name,
+                onPartial: onPartialText
             )
-            let result = try await HarkDirectClient.shared.watchReply(
-                credentials: creds,
-                conversationId: conversationId,
-                sendAck: ack,
-                afterMessageIds: beforeIds
-            ) { partialMsg, _ in
-                if !partialMsg.content.isEmpty {
-                    await onPartialText(partialMsg.content)
-                }
-            }
-            let text = (result.reply?.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty else {
-                throw LocalRoomError.emptyReply(member.name)
-            }
-            return LocalRoomMemberReply(text: text, media: [], updatedSessionId: conversationId)
 
         default:
             throw LocalRoomError.unsupportedPlatform(member.name)
         }
+    }
+
+    /// Sends one prompt into a Hark conversation and waits for the reply. If the live watch ends
+    /// without text (common on a brand-new project), keeps polling that conversation's history
+    /// for the new assistant message.
+    public static func invokeHarkMember(
+        credentials: HarkDirectCredentials,
+        conversationId: String,
+        prompt: String,
+        name: String,
+        onPartial: @escaping @Sendable (String) async -> Void
+    ) async throws -> LocalRoomMemberReply {
+        let client = HarkDirectClient.shared
+        let before = (try? await client.fetchHistory(credentials: credentials, conversationId: conversationId)) ?? []
+        let beforeIds = Set(before.map(\.id))
+        let ack = try await client.sendMessage(credentials: credentials, conversationId: conversationId, text: prompt)
+        let result = try await client.watchReply(
+            credentials: credentials,
+            conversationId: conversationId,
+            sendAck: ack,
+            afterMessageIds: beforeIds
+        ) { partialMsg, _ in
+            if !partialMsg.content.isEmpty {
+                await onPartial(partialMsg.content)
+            }
+        }
+        var text = (result.reply?.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty {
+            for _ in 0..<40 {
+                if Task.isCancelled { break }
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                let history = (try? await client.fetchHistory(credentials: credentials, conversationId: conversationId)) ?? []
+                if let found = history.last(where: { msg in
+                    !beforeIds.contains(msg.id)
+                        && msg.id != ack.idempotencyKey
+                        && msg.id != ack.userMessageId
+                        && msg.role != "user"
+                        && msg.isStreaming != true
+                        && !msg.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                }) {
+                    text = found.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                    await onPartial(text)
+                    break
+                }
+            }
+        }
+        guard !text.isEmpty else {
+            if let err = result.errorMessage, !err.isEmpty {
+                throw NSError(domain: "LocalRoom", code: 1, userInfo: [NSLocalizedDescriptionKey: "\(name): \(err)"])
+            }
+            throw LocalRoomError.emptyReply(name)
+        }
+        return LocalRoomMemberReply(text: text, media: [], updatedSessionId: conversationId)
     }
 }

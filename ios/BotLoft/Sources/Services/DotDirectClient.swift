@@ -11,6 +11,7 @@ public enum DotDirectError: LocalizedError, Sendable {
     case network(String)
     case cancelled
     case uploadFailed(String)
+    case turnTimedOut
 
     public var isAuthFailure: Bool {
         switch self {
@@ -31,6 +32,8 @@ public enum DotDirectError: LocalizedError, Sendable {
         case .cancelled:
             return String(localized: "Dot.Direct.Cancelled", defaultValue: "Generation cancelled.")
         case .uploadFailed(let msg): return msg
+        case .turnTimedOut:
+            return String(localized: "Dot.Direct.TurnTimedOut", defaultValue: "Dot is still working after 15 minutes, so BotLoft stopped waiting. The reply so far is kept and may be incomplete.")
         }
     }
 }
@@ -41,6 +44,9 @@ public enum DotDirectError: LocalizedError, Sendable {
 /// `DotDirectCredentials`. Never prints or logs tokens or cookie values.
 public actor DotDirectClient {
     public static let shared = DotDirectClient()
+
+    /// How long one native turn is watched before giving up with `DotDirectError.turnTimedOut`.
+    private static let nativeTurnWatchLimitSeconds: TimeInterval = 900
 
     private struct ActiveNativeTurn {
         let ws: URLSessionWebSocketTask
@@ -902,7 +908,7 @@ public actor DotDirectClient {
             _ = await sendTask.value
         }
 
-        while Date().timeIntervalSince(startedAt) < 180 {
+        while Date().timeIntervalSince(startedAt) < Self.nativeTurnWatchLimitSeconds {
             if Task.isCancelled {
                 await sendUncancelledInterruptIfPossible()
                 throw DotDirectError.cancelled
@@ -958,7 +964,7 @@ public actor DotDirectClient {
             }
         }
 
-        return accumulator.makeSnapshot(done: true)
+        throw DotDirectError.turnTimedOut
     }
 
     private func performAppServerUnaryRPC(

@@ -115,6 +115,56 @@ final class LocalRoomOrchestratorTests: XCTestCase {
         XCTAssertTrue(prompt.contains("What are the top risks?"))
     }
 
+    func testHarkPromptCarriesOnlyUserWordsAndPlainQuotes() {
+        let hark = SyncedRoomMember(botId: "bot_ios_hark_direct", name: "Hark", platformId: PlatformId.hark.rawValue)
+        let gemini = SyncedRoomMember(
+            botId: "bot_ios_gemini_web_direct",
+            name: "Gemini Web",
+            platformId: PlatformId.geminiWeb.rawValue
+        )
+        let userMessage = SyncedRoomMessage(id: "u1", author: "User", text: "What are the top risks?", createdAt: 1000)
+        let geminiReply = SyncedRoomMessage(
+            id: "b1",
+            author: "Gemini Web",
+            authorBotId: gemini.botId,
+            text: "Keychain migration.",
+            createdAt: 2000
+        )
+        let room = SyncedRoom(
+            id: LocalRoomOrchestrator.makeLocalRoomId(),
+            title: "Launch War Room",
+            mode: "auto",
+            goal: "Ship iOS standalone release",
+            turnLimit: 6,
+            members: [hark, gemini],
+            messages: [userMessage, geminiReply],
+            updatedAtMs: 2000
+        )
+
+        let firstSpeaker = LocalRoomOrchestrator.buildMemberPrompt(
+            room: room,
+            member: hark,
+            history: [userMessage],
+            triggerText: "What are the top risks?",
+            isFollowUpRelay: false
+        )
+        XCTAssertEqual(firstSpeaker, "What are the top risks?")
+
+        let afterGemini = LocalRoomOrchestrator.buildMemberPrompt(
+            room: room,
+            member: hark,
+            history: room.messages,
+            triggerText: "What are the top risks?",
+            isFollowUpRelay: false
+        )
+        XCTAssertTrue(afterGemini.contains("Gemini Web"))
+        XCTAssertTrue(afterGemini.contains("Keychain migration."))
+        XCTAssertTrue(afterGemini.hasSuffix("What are the top risks?"))
+        for wrapper in ["You are", "Other agents", "[Group Chat", "Goal:", "Respond to"] {
+            XCTAssertFalse(afterGemini.contains(wrapper), "Hark prompt must not contain \(wrapper)")
+        }
+    }
+
     func testLocalRoomCodableRoundTrip() throws {
         var room = SyncedRoom(
             id: "room_ios_abc123",
