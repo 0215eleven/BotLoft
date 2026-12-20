@@ -44,8 +44,6 @@
 		D1E2F3A4B5C6071829306005 /* GeminiWebDirectClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C6071829306006 /* GeminiWebDirectClient.swift */; };
 		D1E2F3A4B5C6071829306007 /* GeminiWebDirectLoginSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C6071829306008 /* GeminiWebDirectLoginSheet.swift */; };
 		D1E2F3A4B5C6071829306009 /* GeminiWebDirectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C607182930600A /* GeminiWebDirectTests.swift */; };
-		B1C2D3E4F5A6071829300003 /* RoundtableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A6071829300004 /* RoundtableView.swift */; };
-		B1C2D3E4F5A6071829300001 /* RoundtableStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A6071829300002 /* RoundtableStore.swift */; };
 		C5D6E7F8091A2B3C4D5E0001 /* WorkspaceDiskStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5D6E7F8091A2B3C4D5E0002 /* WorkspaceDiskStore.swift */; };
 		D6E7F8091A2B3C4D5E6F0001 /* NotificationPermission.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6E7F8091A2B3C4D5E6F0002 /* NotificationPermission.swift */; };
 		E1F2A3B4C5D6071829307001 /* DotDirectAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D6071829307002 /* DotDirectAuth.swift */; };
@@ -123,8 +121,6 @@
 		D1E2F3A4B5C6071829306006 /* GeminiWebDirectClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiWebDirectClient.swift; sourceTree = "<group>"; };
 		D1E2F3A4B5C6071829306008 /* GeminiWebDirectLoginSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiWebDirectLoginSheet.swift; sourceTree = "<group>"; };
 		D1E2F3A4B5C607182930600A /* GeminiWebDirectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiWebDirectTests.swift; sourceTree = "<group>"; };
-		B1C2D3E4F5A6071829300004 /* RoundtableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoundtableView.swift; sourceTree = "<group>"; };
-		B1C2D3E4F5A6071829300002 /* RoundtableStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoundtableStore.swift; sourceTree = "<group>"; };
 		C5D6E7F8091A2B3C4D5E0002 /* WorkspaceDiskStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceDiskStore.swift; sourceTree = "<group>"; };
 		D6E7F8091A2B3C4D5E6F0002 /* NotificationPermission.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationPermission.swift; sourceTree = "<group>"; };
 		E1F2A3B4C5D6071829307002 /* DotDirectAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DotDirectAuth.swift; sourceTree = "<group>"; };
@@ -161,7 +157,6 @@
 				D1E2F3A4B5C6071829306002 /* GeminiWebDirectAuth.swift */,
 				D1E2F3A4B5C6071829306006 /* GeminiWebDirectClient.swift */,
 				D1E2F3A4B5C6071829306004 /* GeminiWebDirectProtocol.swift */,
-				B1C2D3E4F5A6071829300002 /* RoundtableStore.swift */,
 				C5D6E7F8091A2B3C4D5E0002 /* WorkspaceDiskStore.swift */,
 				D6E7F8091A2B3C4D5E6F0002 /* NotificationPermission.swift */,
 				C9D1E2F3A4B5061728395002 /* HarkDirectAuth.swift */,
@@ -219,7 +214,6 @@
 				B8C2D3E4F5A6071829304C22 /* SidebarDrawer.swift */,
 				C9D1E2F3A4B5061728395008 /* HarkDirectLoginSheet.swift */,
 				D1E2F3A4B5C6071829306008 /* GeminiWebDirectLoginSheet.swift */,
-				B1C2D3E4F5A6071829300004 /* RoundtableView.swift */,
 				E1F2A3B4C5D6071829307008 /* DotDirectLoginSheet.swift */,
 				F1A2B3C4D5E607182930800A /* MuseDirectLoginSheet.swift */,
 			);
@@ -404,8 +398,6 @@
 				D1E2F3A4B5C6071829306003 /* GeminiWebDirectProtocol.swift in Sources */,
 				D1E2F3A4B5C6071829306005 /* GeminiWebDirectClient.swift in Sources */,
 				D1E2F3A4B5C6071829306007 /* GeminiWebDirectLoginSheet.swift in Sources */,
-				B1C2D3E4F5A6071829300003 /* RoundtableView.swift in Sources */,
-				B1C2D3E4F5A6071829300001 /* RoundtableStore.swift in Sources */,
 				C5D6E7F8091A2B3C4D5E0001 /* WorkspaceDiskStore.swift in Sources */,
 				D6E7F8091A2B3C4D5E6F0001 /* NotificationPermission.swift in Sources */,
 				E1F2A3B4C5D6071829307001 /* DotDirectAuth.swift in Sources */,

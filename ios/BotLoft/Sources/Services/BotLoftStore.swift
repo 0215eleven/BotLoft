@@ -102,9 +102,6 @@ public final class BotLoftStore {
     public static let hiddenBotIdsDefaultsKey = "botloft.hiddenBotIds"
     public private(set) var hiddenBotIds: Set<String> = []
 
-    // MARK: - Roundtable (shared board across native direct agents)
-    public let roundtables: RoundtableStore
-
     // MARK: - Local Bot Renames (display-only, this device)
     public private(set) var customBotNames: [String: String] = BotNameOverrides.load()
 
@@ -161,7 +158,6 @@ public final class BotLoftStore {
     }
 
     public init() {
-        self.roundtables = RoundtableStore()
         // Desktop pairing is retired: the app works on its own and never reconnects to a computer.
         KeychainStore.clearPairedDesktop()
         self.harkDirectCredentials = KeychainStore.loadHarkDirectCredentials()
@@ -453,6 +449,13 @@ public final class BotLoftStore {
         return String(localized: "Offline")
     }
 
+    /// Where the retired Roundtable feature kept its records. An update leaves the file alone;
+    /// only "Clear All Data" removes it.
+    nonisolated static var legacyRoundtableFileURL: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("roundtables.json")
+    }
+
     public func wipeAllLocalData() {
         let standaloneWebBotIds = snapshot.bots.filter(\.isStandaloneWeb).map(\.id)
         signOutHarkDirect()
@@ -478,7 +481,10 @@ public final class BotLoftStore {
         customBotNames = [:]
         BotNameOverrides.save([:])
         dotNativeThreadByBotId = [:]
-        roundtables.wipeAll()
+        // The Roundtable feature is gone, but the records it left behind are still user data.
+        if let legacyRoundtables = Self.legacyRoundtableFileURL {
+            try? FileManager.default.removeItem(at: legacyRoundtables)
+        }
         cacheSaveRevision &+= 1
         let wipeRevision = cacheSaveRevision
         let store = diskStore
@@ -3127,11 +3133,6 @@ public final class BotLoftStore {
         if let data = try? JSONEncoder().encode(localRoomSessionMap) {
             UserDefaults.standard.set(data, forKey: LocalRoomOrchestrator.sessionMapDefaultsKey)
         }
-    }
-
-    /// Credentials & model preferences snapshot for invoking native direct agents outside single chats.
-    public func makeLocalRoomDirectContext() -> LocalRoomDirectContext {
-        buildLocalRoomDirectContext()
     }
 
     private func buildLocalRoomDirectContext() -> LocalRoomDirectContext {

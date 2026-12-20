@@ -115,7 +115,7 @@ struct RootTabView: View {
             case .connectionChoice(let platform):
                 ConnectionChoiceSheet(platform: platform) {
                     // A web session sits beside the direct agent; it never replaces it, so the
-                    // direct agent stays available to rooms and the roundtable.
+                    // direct agent stays available to rooms.
                     openWebSession(for: platform)
                 } onDirect: {
                     if let existing = store.ensureLocalNativeBot(for: platform) {
@@ -126,9 +126,6 @@ struct RootTabView: View {
                         present(.directLogin(platform))
                     }
                 }
-            case .roundtable:
-                RoundtableView(store: store)
-                    .presentationDragIndicator(.visible)
             case .settings:
                 SettingsSheetHost(store: store)
                     .presentationDragIndicator(.visible)
@@ -346,23 +343,11 @@ struct RootTabView: View {
 
             Spacer(minLength: 6)
 
-            // Plain HStack, no GlassEffectContainer / interactive glass: inside the drawer an
-            // interactive `.glassEffect` swallowed the tap (the button's hit area collapsed to the
-            // bare SF Symbol and the action never fired), so these two never opened anything.
-            HStack(spacing: 8) {
-                // Everything multi-agent lives under the Rooms segment: rooms in the list,
-                // the roundtable one tap away.
-                if drawerSegment == .rooms {
-                    drawerPlainCircleButton(
-                        icon: "person.3",
-                        label: String(localized: "Drawer.Roundtable", defaultValue: "Roundtable")
-                    ) {
-                        present(.roundtable)
-                    }
-                }
-                drawerCircleButton(tab: .sync, badge: 0) {
-                    present(.settings)
-                }
+            // No GlassEffectContainer / interactive glass: inside the drawer an interactive
+            // `.glassEffect` swallowed the tap (the button's hit area collapsed to the bare
+            // SF Symbol and the action never fired), so the button never opened anything.
+            drawerCircleButton(tab: .sync, badge: 0) {
+                present(.settings)
             }
         }
         .padding(.horizontal, 18)
@@ -389,23 +374,6 @@ struct RootTabView: View {
             .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
         }
         .buttonStyle(.plain)
-    }
-
-    private func drawerPlainCircleButton(icon: String, label: String, action: @escaping () -> Void) -> some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            action()
-        } label: {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.primary)
-                .frame(width: 46, height: 46)
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(ArkTheme.glassBorder, lineWidth: 0.75))
-                .contentShape(Circle())
-        }
-        .buttonStyle(DrawerPressStyle())
-        .accessibilityLabel(label)
     }
 
     private func drawerCircleButton(tab: BotLoftTab, badge: Int, action: @escaping () -> Void) -> some View {
@@ -543,7 +511,6 @@ struct RootTabView: View {
 
 private enum RootSheet: Identifiable, Equatable {
     case addPicker
-    case roundtable
     case settings
     case connectionChoice(PlatformId)
     case addWebBot(PlatformId)
@@ -552,7 +519,6 @@ private enum RootSheet: Identifiable, Equatable {
     var id: String {
         switch self {
         case .addPicker: return "add"
-        case .roundtable: return "roundtable"
         case .settings: return "settings"
         case .connectionChoice(let platform): return "connection-\(platform.rawValue)"
         case .addWebBot(let platform): return "web-\(platform.rawValue)"
@@ -589,7 +555,7 @@ private struct ConnectionChoiceSheet: View {
                 Button(action: onDirect) {
                     connectionChoiceRow(
                         title: String(localized: "AddAgent.Connection.Direct", defaultValue: "Native Direct"),
-                        subtitle: String(localized: "AddAgent.Connection.DirectSubtitle", defaultValue: "Talks to the service directly, with no web page. Can join rooms and the roundtable."),
+                        subtitle: String(localized: "AddAgent.Connection.DirectSubtitle", defaultValue: "Talks to the service directly, with no web page. Can join rooms."),
                         icon: "bolt.horizontal.fill"
                     )
                 }

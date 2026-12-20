@@ -366,37 +366,10 @@ final class SyncProtocolTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: BotNameOverrides.defaultsKey))
     }
 
-    // MARK: - Roundtable Prompts
-
-    func testRoundtableAnswerPromptPassesQuestionThroughOnFirstRound() {
-        XCTAssertEqual(RoundtablePrompts.answerPrompt(question: "明天要不要带伞", previousSummary: nil), "明天要不要带伞")
-        let followUp = RoundtablePrompts.answerPrompt(question: "那后天呢", previousSummary: "要带伞")
-        XCTAssertTrue(followUp.contains("要带伞"))
-        XCTAssertTrue(followUp.contains("那后天呢"))
-    }
-
-    func testRoundtableSummaryPromptUsesFeedbackWhenRevising() {
-        let first = RoundtablePrompts.summaryPrompt(
-            question: "Q", answers: [(name: "GPT", text: "A1"), (name: "Gemini", text: "A2")],
-            previousSummary: nil, feedback: []
-        )
-        XCTAssertTrue(first.contains("【GPT 的回答】"))
-        XCTAssertTrue(first.contains("A2"))
-        let revised = RoundtablePrompts.summaryPrompt(
-            question: "Q", answers: [(name: "GPT", text: "A1")],
-            previousSummary: "S1", feedback: [(name: "Gemini", text: "有异议：漏了风险")]
-        )
-        XCTAssertTrue(revised.contains("S1"))
-        XCTAssertTrue(revised.contains("漏了风险"))
-        XCTAssertFalse(revised.contains("【GPT 的回答】"))
-    }
-
-    func testRoundtableAgreementDetection() {
-        XCTAssertTrue(RoundtablePrompts.isAgreement("同意\n结论没问题"))
-        XCTAssertTrue(RoundtablePrompts.isAgreement("Agree."))
-        XCTAssertFalse(RoundtablePrompts.isAgreement("有异议\n漏了一点"))
-        XCTAssertFalse(RoundtablePrompts.isAgreement("不同意"))
-        XCTAssertFalse(RoundtablePrompts.isAgreement(""))
+    // The Roundtable feature is gone; its records file is left alone on update and removed
+    // only by "Clear All Data", so the name must keep matching what older versions wrote.
+    func testRetiredRoundtableRecordsFileNameIsUnchanged() {
+        XCTAssertEqual(BotLoftStore.legacyRoundtableFileURL?.lastPathComponent, "roundtables.json")
     }
 
     func testSnapshotDecodingSkipsOnlyUnreadableEntries() throws {
@@ -427,12 +400,5 @@ final class SyncProtocolTests: XCTestCase {
         XCTAssertEqual(decoded.messages["bot_ok"]?.map(\.id), ["m1"])
         XCTAssertEqual(decoded.hostName, "iPhone")
         XCTAssertNil(decoded.rooms)
-    }
-
-    func testRoundtableClipsLongQuotes() {
-        let long = String(repeating: "字", count: RoundtablePrompts.quoteLimit + 50)
-        let prompt = RoundtablePrompts.feedbackPrompt(question: "Q", summary: long, answers: [])
-        XCTAssertFalse(prompt.contains(long))
-        XCTAssertTrue(prompt.contains("…"))
     }
 }

@@ -74,7 +74,7 @@ public actor GeminiWebDirectClient {
         config.httpCookieStorage = nil
         config.httpCookieAcceptPolicy = .never
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        config.timeoutIntervalForRequest = 120  // long roundtable prompts: Gemini can take >30s before first byte
+        config.timeoutIntervalForRequest = 120  // long room prompts: Gemini can take >30s before first byte
         config.timeoutIntervalForResource = 300
         self.session = URLSession(configuration: config)
         self.reqIdCounter = Int.random(in: 100_000...899_999)
