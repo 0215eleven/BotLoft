@@ -280,12 +280,6 @@ struct ChatView: View {
                         .padding(.bottom, 6)
                 }
 
-                if isDirectMuse && store.isMuseDirectSignedIn {
-                    museDirectControlsBar(for: bot)
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 6)
-                }
-
                 if bot.platformId == .hark, let projErr = store.harkProjectError, !projErr.isEmpty {
                     Text(projErr)
                         .font(ArkFont.medium(11))
@@ -616,6 +610,9 @@ struct ChatView: View {
                     headerBackButton
                     headerAgentCapsule(for: bot, compact: false)
                     Spacer(minLength: 4)
+                    if store.isMuseDirectActive(for: bot) && store.isMuseDirectSignedIn {
+                        museDirectControlsBar(for: bot)
+                    }
                     if bot.platformId.supportsQuickNewSession {
                         Button {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()

@@ -356,6 +356,17 @@ public actor MuseDirectClient {
     // MARK: - Persistent Noise_XX WebSocket Gateway
 
     private func ensureConnected(credentials: MuseDirectCredentials, forceRefresh: Bool = false) async throws {
+        do {
+            try await ensureConnectedOnce(credentials: credentials, forceRefresh: forceRefresh)
+        } catch {
+            if forceRefresh { throw error }
+            // Stale lease/auth_token also surfaces as handshake rejection;
+            // retry once with freshly fetched gateway credentials.
+            try await ensureConnectedOnce(credentials: credentials, forceRefresh: true)
+        }
+    }
+
+    private func ensureConnectedOnce(credentials: MuseDirectCredentials, forceRefresh: Bool = false) async throws {
         let accountKey = credentials.viewerId ?? String(credentials.savedAt)
         if !forceRefresh,
            accountKey == activeCredsAccountKey,
@@ -388,7 +399,12 @@ public actor MuseDirectClient {
 
         var req = URLRequest(url: wsURL)
         req.setValue(MuseDirectAuth.origin, forHTTPHeaderField: "Origin")
-        req.setValue(MuseDirectAuth.safariUserAgent, forHTTPHeaderField: "User-Agent")
+        // Gateway upgrade rejects Safari UA without client hints (URLError
+        // -1011 "bad response"); desktop sends Chrome UA + Sec-Ch-Ua.
+        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/142.0.0.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
+        req.setValue("\"Chromium\";v=\"142\", \"Google Chrome\";v=\"142\", \"Not-A.Brand\";v=\"99\"", forHTTPHeaderField: "Sec-Ch-Ua")
+        req.setValue("?1", forHTTPHeaderField: "Sec-Ch-Ua-Mobile")
+        req.setValue("\"iOS\"", forHTTPHeaderField: "Sec-Ch-Ua-Platform")
 
         let ws = session.webSocketTask(with: req)
         ws.maximumMessageSize = 16 * 1024 * 1024
