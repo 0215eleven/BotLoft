@@ -43,7 +43,9 @@ public struct HarkSseParser: Sendable {
         var output: [HarkSseFrame] = []
         var start = chunk.startIndex
 
-        while let nl = chunk[start...].firstIndex(of: "\n") {
+        // Search by Unicode scalar: Swift treats "\r\n" as one Character, so a Character search
+        // for "\n" never matches CRLF line endings.
+        while let nl = chunk.unicodeScalars[start...].firstIndex(of: "\n") {
             let segment = chunk[start..<nl]
             try checkFrameLength(buffer.utf8.count + segment.utf8.count + 1)
             var line = buffer + segment
@@ -66,7 +68,7 @@ public struct HarkSseParser: Sendable {
                 currentData.append(String(trimmedLeading))
                 frameLength += line.utf8.count + 1
             }
-            start = chunk.index(after: nl)
+            start = chunk.unicodeScalars.index(after: nl)
         }
 
         if start < chunk.endIndex {

@@ -1199,7 +1199,7 @@ public final class GeminiWebBatchexecuteParser {
                 return events
             }
             if trimmed.hasPrefix(xssi) {
-                let after = trimmed.dropFirst(xssi.count).drop(while: { $0 == "\r" || $0 == "\n" })
+                let after = trimmed.dropFirst(xssi.count).drop(while: { $0 == "\r" || $0 == "\n" || $0 == "\r\n" })
                 buffer = String(after)
             } else {
                 buffer = String(trimmed)
@@ -1211,7 +1211,8 @@ public final class GeminiWebBatchexecuteParser {
             buffer = String(buffer.drop(while: \.isWhitespace))
             if buffer.isEmpty { break }
 
-            guard let newlineIdx = buffer.firstIndex(where: { $0 == "\n" || $0 == "\r" }) else {
+            // Swift treats "\r\n" as one Character, so it has to be matched explicitly.
+            guard let newlineIdx = buffer.firstIndex(where: { $0 == "\n" || $0 == "\r" || $0 == "\r\n" }) else {
                 if buffer.count <= 64 && buffer.allSatisfy({ $0.isNumber || $0 == " " || $0 == "\t" }) {
                     break
                 }
@@ -1226,14 +1227,8 @@ public final class GeminiWebBatchexecuteParser {
                 throw GeminiWebProtocolError.invalidFrame("Gemini Web batchexecute frame exceeds size limit")
             }
 
-            var bodyStart = buffer.index(after: newlineIdx)
-            let isCRLF: Bool
-            if buffer[newlineIdx] == "\r" && bodyStart < buffer.endIndex && buffer[bodyStart] == "\n" {
-                bodyStart = buffer.index(after: bodyStart)
-                isCRLF = true
-            } else {
-                isCRLF = false
-            }
+            let bodyStart = buffer.index(after: newlineIdx)
+            let isCRLF = buffer[newlineIdx] == "\r\n"
 
             let remainingCount = buffer.distance(from: bodyStart, to: buffer.endIndex)
             let adjustedLen = max(0, frameLen - (isCRLF ? 2 : 1))
@@ -1243,11 +1238,12 @@ public final class GeminiWebBatchexecuteParser {
 
             let candidateEnd = buffer.index(bodyStart, offsetBy: adjustedLen)
             let endIdx: String.Index
-            if candidateEnd > bodyStart && buffer[buffer.index(before: candidateEnd)] == "\n" {
+            if candidateEnd > bodyStart,
+               buffer[buffer.index(before: candidateEnd)] == "\n" || buffer[buffer.index(before: candidateEnd)] == "\r\n" {
                 endIdx = candidateEnd
             } else if remainingCount >= frameLen {
                 endIdx = buffer.index(bodyStart, offsetBy: frameLen)
-            } else if let lineEnd = buffer[bodyStart...].firstIndex(of: "\n") {
+            } else if let lineEnd = buffer[bodyStart...].firstIndex(where: { $0 == "\n" || $0 == "\r\n" }) {
                 endIdx = buffer.index(after: lineEnd)
             } else {
                 break
