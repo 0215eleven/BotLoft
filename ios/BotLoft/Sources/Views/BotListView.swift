@@ -273,7 +273,7 @@ struct BotListView: View {
                     ForEach(PlatformId.pickerOrder) { platform in
                         PlatformPickerCard(
                             platform: platform,
-                            isAdded: store.hasStandaloneWebBot(for: platform)
+                            isAdded: store.hasVisibleBot(for: platform)
                         ) {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             onPickPlatform(platform)

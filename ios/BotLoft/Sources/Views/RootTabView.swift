@@ -114,20 +114,9 @@ struct RootTabView: View {
                 )
             case .connectionChoice(let platform):
                 ConnectionChoiceSheet(platform: platform) {
-                    if let existingWeb = store.visibleBots.first(where: { $0.platformId == platform && $0.isStandaloneWeb }) {
-                        activeSheet = nil
-                        drawerSegment = .chats
-                        openChat(existingWeb.id)
-                    } else if let existingNative = store.visibleBots.first(where: { $0.platformId == platform && !$0.isStandaloneWeb }),
-                              let converted = store.convertNativeDirectToWebSession(botId: existingNative.id) {
-                        // Reuse the current row so selecting Web cannot leave the user on
-                        // the old native chat while a second Web row is created beside it.
-                        activeSheet = nil
-                        drawerSegment = .chats
-                        openChat(converted.id)
-                    } else {
-                        present(.addWebBot(platform))
-                    }
+                    // A web session sits beside the direct agent; it never replaces it, so the
+                    // direct agent stays available to rooms and the roundtable.
+                    openWebSession(for: platform)
                 } onDirect: {
                     if let existing = store.ensureLocalNativeBot(for: platform) {
                         activeSheet = nil
@@ -451,13 +440,23 @@ struct RootTabView: View {
 
     private func handlePickPlatform(_ platform: PlatformId) {
         if platform == .orca || platform == .hermes { return }
-        // Web-First: tapping a platform opens its native web shell immediately in 1 tap.
-        // If already added, tapping it again from the `+` sheet lets the user add another session
-        // or switch to Native Direct; otherwise create & open immediately.
+        // Direct and web are separate connections, so platforms that have both ask which one
+        // to use. The rest only have a web session and open it straight away.
+        if platform.supportsNativeMobileDirect {
+            present(.connectionChoice(platform))
+            return
+        }
+        openWebSession(for: platform)
+    }
+
+    /// Opens the platform's web session, creating it on first use. When one already exists,
+    /// offers to add another session instead.
+    private func openWebSession(for platform: PlatformId) {
         if store.hasStandaloneWebBot(for: platform) {
             present(.addWebBot(platform))
             return
         }
+        activeSheet = nil
         let created = store.ensureStandaloneWebBot(for: platform)
         drawerSegment = .chats
         openChat(created.id)
@@ -587,20 +586,20 @@ private struct ConnectionChoiceSheet: View {
             }
 
             VStack(spacing: 10) {
-                Button(action: onWeb) {
+                Button(action: onDirect) {
                     connectionChoiceRow(
-                        title: String(localized: "AddAgent.Connection.Web", defaultValue: "Web Session"),
-                        subtitle: String(localized: "AddAgent.Connection.WebSubtitle", defaultValue: "Open the official website in an isolated in-app session."),
-                        icon: "safari"
+                        title: String(localized: "AddAgent.Connection.Direct", defaultValue: "Native Direct"),
+                        subtitle: String(localized: "AddAgent.Connection.DirectSubtitle", defaultValue: "Talks to the service directly, with no web page. Can join rooms and the roundtable."),
+                        icon: "bolt.horizontal.fill"
                     )
                 }
                 .buttonStyle(.plain)
 
-                Button(action: onDirect) {
+                Button(action: onWeb) {
                     connectionChoiceRow(
-                        title: String(localized: "AddAgent.Connection.Direct", defaultValue: "Native Direct"),
-                        subtitle: String(localized: "AddAgent.Connection.DirectSubtitle", defaultValue: "Connect directly from this iPhone."),
-                        icon: "bolt.horizontal.fill"
+                        title: String(localized: "AddAgent.Connection.Web", defaultValue: "Web Session"),
+                        subtitle: String(localized: "AddAgent.Connection.WebSubtitle", defaultValue: "Opens the official website inside the app, with its own sign-in."),
+                        icon: "safari"
                     )
                 }
                 .buttonStyle(.plain)
@@ -613,7 +612,7 @@ private struct ConnectionChoiceSheet: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 18)
-        .presentationDetents([.height(330)])
+        .presentationDetents([.height(372)])
         .presentationDragIndicator(.hidden)
     }
 

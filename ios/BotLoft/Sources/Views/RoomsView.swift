@@ -1194,7 +1194,7 @@ struct CreateRoomSheet: View {
                                                     [
                                                         bot.platformId.shortLabel,
                                                         bot.isStandaloneWeb
-                                                            ? String(localized: "Platform.Tag.WebShell", defaultValue: "Web Shell")
+                                                            ? String(localized: "Platform.Tag.WebSession", defaultValue: "Web Session")
                                                             : String(localized: "Platform.Tag.NativeDirect", defaultValue: "Native Direct"),
                                                         account?.handle.isEmpty == false ? account?.handle : nil
                                                     ]
