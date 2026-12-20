@@ -149,7 +149,7 @@ public enum GeminiOAuthSession {
     }
 
     public static func buildAuthorizeURL(
-        redirectURI: String = redirectURI(),
+        redirectURI: String = GeminiOAuthSession.redirectURI(),
         codeChallenge: String,
         state: String,
         clientId: String? = nil
@@ -292,7 +292,7 @@ public enum GeminiOAuthSession {
     public static func exchangeCode(
         code: String,
         codeVerifier: String,
-        redirectURI: String = redirectURI(),
+        redirectURI: String = GeminiOAuthSession.redirectURI(),
         clientId: String? = nil,
         clientSecret: String? = nil,
         session: URLSession? = nil

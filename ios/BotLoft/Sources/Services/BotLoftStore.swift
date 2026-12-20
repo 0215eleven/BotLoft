@@ -182,15 +182,16 @@ public final class BotLoftStore {
             self.localRoomSessionMap = decoded
         }
         loadCacheFromDisk()
-        Task { [weak self] in
-            await GeminiOAuthClient.shared.setRefreshedCredentialsHandler { [weak self] refreshed in
-                await MainActor.run {
-                    guard let self else { return }
-                    self.geminiOAuthCredentials = refreshed
-                    self.geminiOAuthAuthExpired = false
-                    KeychainStore.saveGeminiOAuthCredentials(refreshed)
-                }
+        let oauthRefreshHandler: @Sendable (GeminiOAuthCredentials) async -> Void = { [weak self] refreshed in
+            await MainActor.run {
+                guard let self else { return }
+                self.geminiOAuthCredentials = refreshed
+                self.geminiOAuthAuthExpired = false
+                KeychainStore.saveGeminiOAuthCredentials(refreshed)
             }
+        }
+        Task {
+            await GeminiOAuthClient.shared.setRefreshedCredentialsHandler(oauthRefreshHandler)
         }
         if let desktop = pairedDesktop {
             connectionState = .offline(hostName: desktop.hostName)
