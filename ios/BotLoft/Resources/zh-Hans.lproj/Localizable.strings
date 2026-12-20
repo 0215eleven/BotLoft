@@ -407,3 +407,9 @@
 "WebShell.PolishOn" = "原生体验优化：开";
 "WebShell.PolishOff" = "原生体验优化：关（原始网页）";
 "WebShell.UseNativeDirectOptional" = "或切换为原生直连（测试版）";
+"Room.Local.HeaderOnDevice" = "本机协作 · %lld 位成员";
+"Room.Local.NeedTwoWebOrDirectAgents" = "请先添加至少两个 AI 助手（例如 Hark、Muse、Gemini、Dot 或 Grok），即可在手机上组建本地群聊。";
+"Room.WebBridge.NotSignedIn" = "%@ 尚未登录，请先在聊天列表打开它完成网页登录。";
+"Room.WebBridge.ComposerNotFound" = "未找到 %@ 的输入框，请先在聊天列表打开它等待加载完成。";
+"Room.WebBridge.SubmitFailed" = "向 %@ 发送消息失败（%@）。";
+"Room.WebBridge.TimedOut" = "%@ 回复超时，未在规定时间内完成输出。";
