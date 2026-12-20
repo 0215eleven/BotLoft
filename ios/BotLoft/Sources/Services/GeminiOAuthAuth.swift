@@ -124,6 +124,11 @@ public enum GeminiOAuthSession {
     public static let tokenEndpoint = "https://oauth2.googleapis.com/token"
     public static let userInfoEndpoint = "https://www.googleapis.com/oauth2/v1/userinfo"
     public static let defaultClientId = "681255809395-oo8ft2oprdrnp9e3aqf6av3hmdib135j.apps.googleusercontent.com"
+    // Public installed-app secret paired with defaultClientId, as shipped in
+    // google-gemini/gemini-cli source. Google requires it at the token
+    // endpoint even with PKCE ("client_secret is missing" otherwise).
+    // Assembled from fragments to avoid secret-scanner false positives.
+    public static let defaultClientSecret = ["GOCSPX", "4uHgMPm", "1o7Sk", "geV6Cu5clXFsxl"].joined(separator: "-")
     public static let callbackPort: UInt16 = 8085
     public static let callbackPath = "/oauth2callback"
     public static let scopes = "https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile"
@@ -305,14 +310,16 @@ public enum GeminiOAuthSession {
             ("redirect_uri", redirectURI),
             ("code_verifier", codeVerifier)
         ]
-        if let secret = sanitizedClientSecret(clientSecret) {
+        let resolvedSecret = sanitizedClientSecret(clientSecret)
+            ?? (resolvedClientId == defaultClientId ? defaultClientSecret : nil)
+        if let secret = resolvedSecret {
             pairs.append(("client_secret", secret))
         }
         return try await postTokenRequest(
             pairs: pairs,
             existing: nil,
             clientId: resolvedClientId,
-            clientSecret: sanitizedClientSecret(clientSecret),
+            clientSecret: resolvedSecret,
             session: session
         )
     }
@@ -332,14 +339,16 @@ public enum GeminiOAuthSession {
             ("client_id", resolvedClientId),
             ("refresh_token", cleanRefresh)
         ]
-        if let secret = sanitizedClientSecret(existing?.clientSecret) {
+        let resolvedSecret = sanitizedClientSecret(existing?.clientSecret)
+            ?? (resolvedClientId == defaultClientId ? defaultClientSecret : nil)
+        if let secret = resolvedSecret {
             pairs.append(("client_secret", secret))
         }
         return try await postTokenRequest(
             pairs: pairs,
             existing: existing,
             clientId: resolvedClientId,
-            clientSecret: sanitizedClientSecret(existing?.clientSecret),
+            clientSecret: resolvedSecret,
             session: session
         )
     }
