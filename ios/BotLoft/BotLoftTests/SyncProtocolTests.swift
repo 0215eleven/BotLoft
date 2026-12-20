@@ -305,6 +305,22 @@ final class SyncProtocolTests: XCTestCase {
         XCTAssertEqual(firstMd.string, "Hello BotLoft code")
     }
 
+    func testRenderCacheDecodesStoredMediaThroughItsReference() async {
+        RenderCache.shared.clearAll()
+        let pngDataUri = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        let reference = WorkspaceDiskStore.mediaReferencePrefix + "0123abcd.txt"
+
+        // The file is gone: nothing to show, and nothing cached.
+        let missing = await RenderCache.shared.decodeImageAsync(for: reference, load: { nil })
+        XCTAssertNil(missing)
+        XCTAssertNil(RenderCache.shared.cachedImage(for: reference))
+
+        let decoded = await RenderCache.shared.decodeImageAsync(for: reference, load: { pngDataUri })
+        XCTAssertNotNil(decoded)
+        // The bitmap is cached under the reference, so the file is read once.
+        XCTAssertTrue(RenderCache.shared.cachedImage(for: reference) === decoded)
+    }
+
     // MARK: - Local Bot Renames
 
     func testBotNameOverrideNormalization() {

@@ -677,7 +677,13 @@ private final class ChatMessageCell: UICollectionViewCell {
         // Media (rebuild only when media list changed)
         if !sameMessage || currentMedia != message.media {
             currentMedia = message.media
-            rebuildMedia(message.media, messageId: message.id, onOpenImage: onOpenImage, onOpenVideo: onOpenVideo)
+            rebuildMedia(
+                message.media,
+                messageId: message.id,
+                botId: message.botId,
+                onOpenImage: onOpenImage,
+                onOpenVideo: onOpenVideo
+            )
         }
 
         // Text bubble
@@ -777,6 +783,7 @@ private final class ChatMessageCell: UICollectionViewCell {
     private func rebuildMedia(
         _ media: [SyncedMediaPart]?,
         messageId: String,
+        botId: String,
         onOpenImage: @escaping (UIImage) -> Void,
         onOpenVideo: @escaping (SyncedMediaPart) -> Void
     ) {
@@ -804,12 +811,19 @@ private final class ChatMessageCell: UICollectionViewCell {
                 if let cached = RenderCache.shared.cachedImage(for: part.path) {
                     let imgView = ChatImageThumbView(image: cached, onTap: { onOpenImage(cached) })
                     mediaStack.addArrangedSubview(imgView)
-                } else if part.path.hasPrefix("data:") {
+                } else if part.path.hasPrefix("data:") || WorkspaceDiskStore.isMediaReference(part.path) {
                     let imgView = ChatImageThumbView(image: nil, onTap: nil)
                     mediaStack.addArrangedSubview(imgView)
                     let rawPath = part.path
+                    // Media kept in its own file is read here, when the message is shown.
+                    let loadStored: (@Sendable () -> String?)?
+                    if WorkspaceDiskStore.isMediaReference(rawPath) {
+                        loadStored = { BotLoftStore.storedMediaDataURL(reference: rawPath, botId: botId) }
+                    } else {
+                        loadStored = nil
+                    }
                     let task = Task { [weak self, weak imgView] in
-                        guard let decoded = await RenderCache.shared.decodeImageAsync(for: rawPath) else { return }
+                        guard let decoded = await RenderCache.shared.decodeImageAsync(for: rawPath, load: loadStored) else { return }
                         guard !Task.isCancelled, let self, self.currentMessageId == messageId, let imgView else { return }
                         imgView.setImage(decoded, onTap: { onOpenImage(decoded) })
                     }
@@ -828,7 +842,7 @@ private final class ChatMessageCell: UICollectionViewCell {
                     )
                 }
             } else if isVideoPart {
-                let ready = part.path.hasPrefix("data:video/")
+                let ready = part.path.hasPrefix("data:video/") || WorkspaceDiskStore.isMediaReference(part.path)
                 let title = part.name ?? (part.path as NSString).lastPathComponent
                 mediaStack.addArrangedSubview(
                     ChatMediaPillView(

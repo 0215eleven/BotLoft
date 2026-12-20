@@ -140,15 +140,21 @@ public final class BotLoftStore {
     private var localRoomMemberReplyIds: [String: String] = [:]
     private var stoppedRoomMemberKeys: Set<String> = []
 
-    private static var cacheUrl: URL {
+    private nonisolated static var cacheUrl: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
             .appendingPathComponent("BotArk", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("workspace-cache.json")
     }
 
-    private static var workspaceDirectory: URL {
+    private nonisolated static var workspaceDirectory: URL {
         cacheUrl.deletingLastPathComponent().appendingPathComponent("workspace-v2", isDirectory: true)
+    }
+
+    /// Data URL of chat media the cache keeps in its own file, or nil when the file is gone.
+    /// Reads the disk, so call it off the main thread for anything large.
+    public nonisolated static func storedMediaDataURL(reference: String, botId: String) -> String? {
+        WorkspaceDiskStore.storedMedia(reference: reference, conversationId: botId, in: workspaceDirectory)
     }
 
     public init() {

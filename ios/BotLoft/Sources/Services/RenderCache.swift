@@ -58,13 +58,17 @@ public final class RenderCache: @unchecked Sendable {
         return image
     }
 
-    public func decodeImageAsync(for raw: String) async -> UIImage? {
+    /// Decodes an image off the main thread and caches the bitmap under `raw`.
+    /// - Parameter load: For media the cache keeps in its own file, `raw` is only a reference;
+    ///   `load` reads the file and returns its data URL. It runs off the main thread.
+    public func decodeImageAsync(for raw: String, load: (@Sendable () -> String?)? = nil) async -> UIImage? {
         guard let key = imageCacheKey(for: raw) else { return nil }
         if let existing = imageCache.object(forKey: key) {
             return existing
         }
-        let decoded = await Task.detached(priority: .userInitiated) {
-            Self.decodeAndPrepareImage(raw)
+        let decoded = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            guard let source = load == nil ? raw : load?() else { return nil }
+            return Self.decodeAndPrepareImage(source)
         }.value
         if let decoded {
             imageCache.setObject(decoded, forKey: key, cost: Self.estimatedImageBytes(decoded))
@@ -73,7 +77,9 @@ public final class RenderCache: @unchecked Sendable {
     }
 
     private func imageCacheKey(for raw: String) -> NSString? {
-        if !raw.hasPrefix("data:") && raw.count < 512 && (raw.contains("/") || raw.contains(".")) {
+        if !raw.hasPrefix("data:"),
+           !WorkspaceDiskStore.isMediaReference(raw),
+           raw.count < 512 && (raw.contains("/") || raw.contains(".")) {
             return nil
         }
         guard !raw.isEmpty else { return nil }
