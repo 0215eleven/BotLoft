@@ -297,6 +297,25 @@ final class GeminiWebDirectTests: XCTestCase {
         XCTAssertEqual(first.path, GeminiWebDirectProtocol.streamGeneratePath)
     }
 
+    func testStockFailureSentencesAreNotTreatedAsAnAnswer() {
+        XCTAssertTrue(GeminiWebDirectProtocol.isStockFailureReply(
+            "I'm having a hard time fulfilling your request. Can I help you with something else instead?"
+        ))
+        XCTAssertTrue(GeminiWebDirectProtocol.isStockFailureReply(
+            "  I\u{2019}m having a hard time fulfilling your request. Can I help you with something else instead?\n"
+        ))
+        XCTAssertTrue(GeminiWebDirectProtocol.isStockFailureReply(
+            "I encountered an error doing what you asked. Could you try again?"
+        ))
+
+        // A real reply that only quotes the sentence is still an answer.
+        XCTAssertFalse(GeminiWebDirectProtocol.isStockFailureReply(
+            "Gemini said: I encountered an error doing what you asked. Could you try again? That usually passes."
+        ))
+        XCTAssertFalse(GeminiWebDirectProtocol.isStockFailureReply("大家好！今天想聊点什么？"))
+        XCTAssertFalse(GeminiWebDirectProtocol.isStockFailureReply(""))
+    }
+
     func testPlatformIdDecodesGeminiWeb() throws {
         let decoded = try JSONDecoder().decode(PlatformId.self, from: Data("\"gemini-web\"".utf8))
         XCTAssertEqual(decoded, .geminiWeb)

@@ -1,1 +1,2 @@
 "NSCameraUsageDescription" = "Take photos to send to your agents in web sessions.";
+"NSPhotoLibraryAddUsageDescription" = "Save images and videos from your chats to your photo library.";

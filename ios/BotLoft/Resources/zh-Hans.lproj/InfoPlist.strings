@@ -1,2 +1,3 @@
 /* BotLoft Simplified Chinese localization. English defaults are in the Swift source. */
 "NSCameraUsageDescription" = "用于在网页会话里拍照并发送给助手。";
+"NSPhotoLibraryAddUsageDescription" = "用于把聊天里的图片和视频保存到相册。";

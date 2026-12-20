@@ -67,6 +67,7 @@ public actor HarkDirectClient {
     private let streamSession: URLSession
     private let downloadSession: URLSession
     private var replyMediaCache: [String: SyncedMediaPart] = [:]
+    private var replyMediaCacheBytes = 0
 
     public init() {
         let restConfig = URLSessionConfiguration.ephemeral
@@ -325,6 +326,8 @@ public actor HarkDirectClient {
     private static let maxReplyMediaItems = 12
     private static let maxReplyMediaBytes = 12 * 1024 * 1024
     private static let maxCachedReplyMedia = 40
+    /// Reply images are kept as data URLs, so the cache is bounded by size as well as count.
+    private static let maxCachedReplyMediaBytes = 48 * 1024 * 1024
 
     /// Downloads the images a Hark reply carries so the chat can show them. Best effort: an
     /// image that cannot be fetched is left out, and nothing here ever fails the reply itself.
@@ -367,19 +370,36 @@ public actor HarkDirectClient {
                     mimeType: downloaded.mime
                 )
             }
-            if replyMediaCache.count >= Self.maxCachedReplyMedia {
+            let partBytes = part.path.utf8.count
+            if replyMediaCache.count >= Self.maxCachedReplyMedia
+                || replyMediaCacheBytes + partBytes > Self.maxCachedReplyMediaBytes {
                 replyMediaCache.removeAll()
+                replyMediaCacheBytes = 0
             }
             replyMediaCache[key] = part
+            replyMediaCacheBytes += partBytes
             parts.append(part)
         }
         return parts + files
     }
 
+    /// Forgets what was kept for the signed-in account: reply images held in memory and the
+    /// reply file downloaded last.
+    public func clearCaches() {
+        replyMediaCache.removeAll()
+        replyMediaCacheBytes = 0
+        Self.removeDownloadedReplyFiles()
+    }
+
     // MARK: - Reply Files
 
-    private static let replyFilesFolder = FileManager.default.temporaryDirectory
+    static let replyFilesFolder = FileManager.default.temporaryDirectory
         .appendingPathComponent("HarkReplyFiles", isDirectory: true)
+
+    /// Removes the reply file downloaded last, if there is one.
+    public static func removeDownloadedReplyFiles() {
+        try? FileManager.default.removeItem(at: replyFilesFolder)
+    }
 
     /// Downloads a file a Hark reply carries into a temporary folder and returns where it is.
     /// The previous download is removed first, so one file at most is kept on the device.

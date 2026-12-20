@@ -20,6 +20,16 @@ final class SyncProtocolTests: XCTestCase {
             chinese.localizedString(forKey: "NSCameraUsageDescription", value: nil, table: "InfoPlist"),
             "用于在网页会话里拍照并发送给助手。"
         )
+        XCTAssertEqual(
+            chinese.localizedString(forKey: "NSPhotoLibraryAddUsageDescription", value: nil, table: "InfoPlist"),
+            "用于把聊天里的图片和视频保存到相册。"
+        )
+    }
+
+    // Saving an image or video from the share sheet ends the app when this text is missing.
+    func testPhotoLibraryAddUsageDescriptionIsDeclared() {
+        let text = Bundle.main.object(forInfoDictionaryKey: "NSPhotoLibraryAddUsageDescription") as? String
+        XCTAssertEqual(text?.isEmpty, false)
     }
 
     func testStandaloneGroupFollowsLanguageWithoutRenamingUserGroups() throws {
@@ -370,6 +380,23 @@ final class SyncProtocolTests: XCTestCase {
     // only by "Clear All Data", so the name must keep matching what older versions wrote.
     func testRetiredRoundtableRecordsFileNameIsUnchanged() {
         XCTAssertEqual(BotLoftStore.legacyRoundtableFileURL?.lastPathComponent, "roundtables.json")
+    }
+
+    func testClearingTemporaryMediaRemovesOnlyThePlaybackVideos() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TemporaryMediaTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let video = folder.appendingPathComponent(BotLoftStore.temporaryVideoPrefix + "123.mp4")
+        let other = folder.appendingPathComponent("keep.txt")
+        try Data("v".utf8).write(to: video)
+        try Data("k".utf8).write(to: other)
+
+        BotLoftStore.removeTemporaryMediaFiles(in: folder)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: video.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: other.path))
     }
 
     func testSnapshotDecodingSkipsOnlyUnreadableEntries() throws {

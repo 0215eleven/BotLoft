@@ -1,16 +1,10 @@
 /* BotLoft English localization. Keep this catalog in sync with the Swift source. */
-"%@ Needs Approval" = "%@ Needs Approval";
-"API Key (Optional)" = "API Key (Optional)";
 "Add" = "Add";
 "Add Photo or Video" = "Add Photo or Video";
 "Add Standalone Agent" = "Add Standalone Agent";
-"Add Standalone Hermes Server" = "Add Standalone Hermes Server";
 "Agent Removed" = "Agent Removed";
 "All" = "All";
-"Allow command: %@" = "Allow command: %@";
-"Already using the desktop app? Scan to sync" = "Already using the desktop app? Scan to sync";
 "Back" = "Back";
-"Back to Bot List" = "Back to Bot List";
 "Cancel" = "Cancel";
 "Chats" = "Chats";
 "Choose a platform to start. No desktop required." = "Choose a platform to start. No desktop required.";
@@ -18,18 +12,10 @@
 "Clear Local Cache and Keys" = "Clear Local Cache and Keys";
 "Clear Local Sync Cache and Keys?" = "Clear Local Sync Cache and Keys?";
 "Close" = "Close";
-"Connect to Hermes" = "Connect to Hermes";
-"Connect to the desktop app before sending photos or videos." = "Connect to the desktop app before sending photos or videos.";
-"Connection Details" = "Connection Details";
-"Connection Failed" = "Connection Failed";
-"Could Not Create Session" = "Could Not Create Session";
-"Could not reach the desktop (tried %@). Check that both devices share a network or Tailscale and that Mobile Sync is on." = "Could not reach the desktop (tried %@). Check that both devices share a network or Tailscale and that Mobile Sync is on.";
 "Could not read media: %@" = "Could not read media: %@";
 "Create and Sign In" = "Create and Sign In";
 "Direct Connection" = "Direct Connection";
 "Direct Connection from This Device" = "Direct Connection from This Device";
-"Direct Connection · %@" = "Direct Connection · %@";
-"Direct Hermes Connection" = "Direct Hermes Connection";
 "Direct access · Separate sessions · No relay servers" = "Direct access · Separate sessions · No relay servers";
 "Done" = "Done";
 "Error" = "Error";
@@ -37,30 +23,18 @@
 "Generating…" = "Generating…";
 "Google Cloud Agent" = "Google Cloud Agent";
 "Hark Personal Assistant" = "Hark Personal Assistant";
-"Hermes Command Approval" = "Hermes Command Approval";
-"Hermes Encountered an Error" = "Hermes Encountered an Error";
-"Image Attachment" = "Image Attachment";
-"Invalid API Key" = "Invalid API Key";
-"Invalid Hermes server URL: %@" = "Invalid Hermes server URL: %@";
 "Manus Cue Personal Agent" = "Manus Cue Personal Agent";
 "Media Attachment" = "Media Attachment";
 "Message %@…" = "Message %@…";
 "Meta Personal Agent" = "Meta Personal Agent";
-"Missing Session ID" = "Missing Session ID";
-"Model (Blank to Auto-Detect)" = "Model (Blank to Auto-Detect)";
 "Name" = "Name";
 "Needs Approval" = "Needs Approval";
 "New Chat" = "New Chat";
-"No Response" = "No Response";
-"Not Paired" = "Not Paired";
 "Offline" = "Offline";
 "Offline · Read Only" = "Offline · Read Only";
 "Online" = "Online";
 "Open in Safari" = "Open in Safari";
-"Open-Source SSE Gateway" = "Open-Source SSE Gateway";
-"OpenAI-Compatible Request Failed" = "OpenAI-Compatible Request Failed";
 "Opens the official sign-in page in a separate local session. The desktop app does not need to be online." = "Opens the official sign-in page in a separate local session. The desktop app does not need to be online.";
-"Or scan a code to sync all desktop bots" = "Or scan a code to sync all desktop bots";
 "Other" = "Other";
 "Page Could Not Load" = "Page Could Not Load";
 "Personal Agents" = "Personal Agents";
@@ -71,15 +45,9 @@
 "Remove and Clear Local Sign-In" = "Remove and Clear Local Sign-In";
 "Removes this standalone bot and its cookies from this device only. The desktop app is unaffected." = "Removes this standalone bot and its cookies from this device only. The desktop app is unaffected.";
 "Running" = "Running";
-"Runs on this device. Each account has separate storage and does not require the desktop app." = "Runs on this device. Each account has separate storage and does not require the desktop app.";
-"Scan to Sync with Desktop" = "Scan to Sync with Desktop";
 "Sending" = "Sending";
-"Session Creation Failed" = "Session Creation Failed";
 "Standalone" = "Standalone";
 "Standalone Bot" = "Standalone Bot";
-"Standalone Hermes" = "Standalone Hermes";
-"Standalone Sign-In" = "Standalone Sign-In";
-"Streaming Request Failed" = "Streaming Request Failed";
 "Sync" = "Sync";
 "Syncing image from workspace…" = "Syncing image from workspace…";
 "Syncing video…" = "Syncing video…";
@@ -96,9 +64,7 @@
 "%lld open · %lld done" = "%lld open · %lld done";
 "Admin" = "Admin";
 "Attachment" = "Attachment";
-"Continue Desktop Rooms Here" = "Continue Desktop Rooms Here";
 "Coordinating…" = "Coordinating…";
-"Create a collaboration room or turn on Administrator Dispatch in BotLoft on your computer. Pair over Mobile Sync to see members, tasks and replies here." = "Create a collaboration room or turn on Administrator Dispatch in BotLoft on your computer. Pair over Mobile Sync to see members, tasks and replies here.";
 "Failed" = "Failed";
 "Final" = "Final";
 "Idle" = "Idle";
@@ -125,7 +91,6 @@
 "Goal must be at most %lld characters." = "Goal must be at most %lld characters.";
 "Goal or first brief (optional, starts the round)" = "Goal or first brief (optional, starts the round)";
 "New Collaboration Room" = "New Collaboration Room";
-"No connected room-eligible desktop bots found. Connect at least two bots in BotLoft Desktop (Orca bots are 1-1 only)." = "No connected room-eligible desktop bots found. Connect at least two bots in BotLoft Desktop (Orca bots are 1-1 only).";
 "Reply Mode" = "Reply Mode";
 "Room name (default: %@)" = "Room name (default: %@)";
 "Room name (optional)" = "Room name (optional)";
@@ -136,10 +101,6 @@
 "Previous Web Page" = "Previous Web Page";
 "Web Session" = "Web Session";
 "Web Session · %@" = "Web Session · %@";
-"Pair Desktop for Native Chat" = "Pair Desktop for Native Chat";
-"Scan the desktop QR code to use supported bots in BotLoft’s native chat." = "Scan the desktop QR code to use supported bots in BotLoft’s native chat.";
-"Web bots open an embedded web session. Hermes connects directly without a webpage." = "Web bots open an embedded web session. Hermes connects directly without a webpage.";
-"Opens an isolated web session on this device without needing the desktop app." = "Opens an isolated web session on this device without needing the desktop app.";
 
 /* Themes & navigation */
 "Settings" = "Settings";
@@ -164,9 +125,6 @@
 "Drawer.AddAgent" = "Add Agent";
 "Drawer.NewRoom" = "New Room";
 "Rooms.Empty.Title" = "No Rooms Yet";
-"Rooms.Empty.Subtitle" = "Rooms from your computer show up here.";
-"Hark.Projects.Main" = "Main Chat";
-"Hark.Projects.Label" = "Project";
 "Hark.Projects.New" = "New Project";
 "Hark.Projects.NamePlaceholder" = "Name (optional)";
 "Hark.Projects.Create" = "Create";
@@ -190,6 +148,8 @@
 "Hark.Direct.SignInAgain" = "Sign In Again";
 "Hark.Direct.Reconnect" = "Re-sign In";
 "Hark.Direct.SignOut" = "Sign Out";
+"Hark.Direct.VerifySession" = "Done";
+"Legacy Agent" = "Legacy Agent";
 "Hark.Direct.LoginTitle" = "Sign in to Hark";
 "Hark.Direct.CheckSignIn" = "Verify";
 "Hark.Direct.LoginIncomplete" = "Sign-in is not complete yet. Finish signing in on the page first.";
@@ -200,7 +160,6 @@
 "Hark.Direct.TimedOut" = "Timed out waiting for Hark to reply.";
 "Hark.Direct.Cancelled" = "Stopped waiting for reply.";
 "Hark.Direct.InvalidResponse" = "Received an invalid response from Hark.";
-"Hark.Direct.RefreshHistory" = "Refresh History";
 "Hark.Direct.SignInBannerTitle" = "Chat Directly with Hark";
 "Hark.Direct.SignInBannerSubtitle" = "Sign in on this iPhone to chat with Hark even when your computer is offline.";
 "Hark.Direct.ExpiredBannerTitle" = "Hark Sign-In Expired";
@@ -328,16 +287,12 @@
 /* Mobile-First Standalone & On-Device Rooms */
 "Platform.Tag.NativeDirect" = "Native Direct";
 "Platform.Tag.WebSession" = "Web Session";
-"Platform.Tag.SignedIn" = "Signed In";
 
 "Status.OnDevice" = "On-Device";
 "Status.DirectCount" = "Direct · %lld";
 "AddAgent.Sheet.Title" = "Add AI Agent";
-"AddAgent.Sheet.Subtitle" = "Native Direct connects straight from this iPhone. Other platforms open an isolated in-app session.";
 "Settings.DirectAgents.Section" = "Direct Agents (On-Device)";
 "Rooms.Empty.OnDeviceSubtitle" = "Create a group chat with your signed-in AI agents right on this iPhone.";
-"Room.Local.NeedTwoDirectAgents" = "Sign in to at least two native direct agents (Gemini, Dot, Muse, or Hark) to create an on-device room.";
-"Room.Local.HeaderDirect" = "Direct · %lld members";
 "Room.Local.SignInPrompt" = "Sign in to room agents in Settings";
 "Room.Local.Delete" = "Delete Room";
 "Room.Rename.Message" = "Only changes the room name on this iPhone.";
@@ -355,6 +310,7 @@
 "Room.Local.UnsupportedPlatform" = "%@ does not support on-device direct chat yet.";
 "Room.Local.NotSignedIn" = "Sign in to %@ in Settings to use it in on-device rooms.";
 "Room.Local.EmptyReply" = "%@ returned an empty reply.";
+"Room.Local.NoAnswer" = "%@ did not give an answer this time. Try again.";
 "Room.Local.WebMembersDisabled" = "%@ is a web session. Turn on web members for rooms (experimental) in Settings to use it here.";
 "Room.Local.HarkProjectUnavailable" = "Could not create a separate Hark project for %@, so nothing was sent to your main Hark chat.";
 "Room.Hark.Quote" = "%@ said: %@";
@@ -363,13 +319,6 @@
 "Settings.Rooms.Section" = "Rooms";
 "Settings.Rooms.WebMembers.Title" = "Web Sessions in Rooms (Experimental)";
 "Settings.Rooms.WebMembers.Subtitle" = "Off by default, so rooms use direct agents only. Turn on to also add web sessions, which are driven through the page and are less reliable.";
-"Local Codex" = "Local Codex";
-"Desktop preview only" = "Desktop preview only";
-"Open Add Agent → Local Codex in BotLoft on your computer. This previews existing sessions there. iPhone chat and history sync are not available yet." = "Open Add Agent → Local Codex in BotLoft on your computer. This previews existing sessions there. iPhone chat and history sync are not available yet.";
-"Local Antigravity" = "Local Antigravity";
-"Not connected yet" = "Not connected yet";
-"Local Antigravity is not connected yet. Agy Cloud under More platforms opens the web version." = "Local Antigravity is not connected yet. Agy Cloud under More platforms opens the web version.";
-"More platforms" = "More platforms";
 
 /* Web-First Native Shell */
 "Platform.Tag.Added" = "Added";
