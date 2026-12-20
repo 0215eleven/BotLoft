@@ -1308,9 +1308,10 @@ public final class GeminiWebBatchexecuteParser {
                     let suffix = code != 0 ? " (RPC \(code))" : ""
                     events.append(.error(code: code, rpcId: rpcId, message: "Gemini Web \(rpcId.isEmpty ? "StreamGenerate" : rpcId) returned no payload\(suffix)"))
                 }
-            } else if tag == "e", envelope.count > 1, let codeNum = envelope[1] as? NSNumber {
-                events.append(.error(code: codeNum.intValue, rpcId: nil, message: "Gemini Web batchexecute error \(codeNum.intValue)"))
             }
+            // `["e", <n>, null, null, <bytes>]` is Google's end-of-response
+            // trailer (frame count / byte length), not an error. Real RPC
+            // failures arrive as `wrb.fr` rows with a null payload above.
         }
     }
 }
