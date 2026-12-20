@@ -676,16 +676,44 @@ struct LossyDictionary<Value: Decodable>: Decodable {
     }
 }
 
+/// How the members of a room answer one message. The raw values `auto` and `manual` are kept
+/// from earlier builds so existing rooms keep their behaviour.
 public enum RoomReplyMode: String, Codable, CaseIterable, Identifiable, Sendable {
-    case auto
+    /// Parallel: everyone asked answers at the same time.
     case manual
+    /// Peer review: the first member drafts, the next ones review, the last writes the final answer.
+    case review
+    /// Relay: members answer in turn and can hand off with an @mention.
+    case auto
+    /// Commander: one member splits the work, the others do it, the commander sums up.
+    case commander
 
     public var id: String { rawValue }
 
+    /// Mode stored on a room; an unknown value falls back to relay, the earlier default.
+    public init(roomMode: String) {
+        self = RoomReplyMode(rawValue: roomMode) ?? .auto
+    }
+
     public var label: String {
         switch self {
-        case .auto: return String(localized: "Auto Handoff")
-        case .manual: return String(localized: "Manual @")
+        case .manual: return String(localized: "Room.Mode.Parallel", defaultValue: "Parallel")
+        case .review: return String(localized: "Room.Mode.Review", defaultValue: "Review")
+        case .auto: return String(localized: "Room.Mode.Relay", defaultValue: "Relay")
+        case .commander: return String(localized: "Room.Mode.Commander", defaultValue: "Commander")
+        }
+    }
+
+    public var summary: String {
+        switch self {
+        case .manual:
+            return String(localized: "Room.Mode.Parallel.Summary", defaultValue: "Everyone answers at the same time.")
+        case .review:
+            return String(localized: "Room.Mode.Review.Summary", defaultValue: "The first member drafts, the next ones review it, the last one writes the final answer.")
+        case .auto:
+            return String(localized: "Room.Mode.Relay.Summary", defaultValue: "Members answer in turn and can hand off to each other with an @mention.")
+        case .commander:
+            return String(localized: "Room.Mode.Commander.Summary", defaultValue: "The first member splits the work, the others do their part, then the first member sums up.")
         }
     }
 }

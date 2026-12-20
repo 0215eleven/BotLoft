@@ -186,6 +186,173 @@ final class LocalRoomOrchestratorTests: XCTestCase {
         }
     }
 
+    // MARK: - Staged Modes (Peer Review, Commander)
+
+    func testRoomReplyModeKeepsStoredValuesAndFallsBackToRelay() {
+        XCTAssertEqual(RoomReplyMode.allCases.map(\.rawValue), ["manual", "review", "auto", "commander"])
+        XCTAssertEqual(RoomReplyMode(roomMode: "manual"), .manual)
+        XCTAssertEqual(RoomReplyMode(roomMode: "commander"), .commander)
+        XCTAssertEqual(RoomReplyMode(roomMode: "something-new"), .auto)
+    }
+
+    func testReviewStagesAndInstructions() {
+        XCTAssertEqual(LocalRoomOrchestrator.reviewStage(index: 0, count: 3), .draft)
+        XCTAssertEqual(LocalRoomOrchestrator.reviewStage(index: 1, count: 3), .review)
+        XCTAssertEqual(LocalRoomOrchestrator.reviewStage(index: 2, count: 3), .final)
+        XCTAssertEqual(LocalRoomOrchestrator.reviewStage(index: 1, count: 2), .final)
+
+        // Nothing completed yet (for example the first member failed): the next one drafts.
+        XCTAssertEqual(
+            LocalRoomOrchestrator.buildReviewInstruction(stage: .final, completed: [], isHark: false),
+            "请针对当前问题给出清晰完整的初始方案与关键依据。"
+        )
+
+        let draft = [LocalRoomOrchestrator.StageOutput(author: "Gemini Web", text: "初稿A")]
+        let review = LocalRoomOrchestrator.buildReviewInstruction(stage: .review, completed: draft, isHark: false)
+        XCTAssertTrue(review.hasPrefix("请检查以下初稿"))
+        XCTAssertTrue(review.contains("前稿（Gemini Web）"))
+        XCTAssertTrue(review.contains("初稿A"))
+
+        let harkFinal = LocalRoomOrchestrator.buildReviewInstruction(stage: .final, completed: draft, isHark: true)
+        XCTAssertTrue(harkFinal.hasPrefix("请结合以下待完善方案"))
+        XCTAssertTrue(harkFinal.contains("草稿要点1"))
+        XCTAssertFalse(harkFinal.contains("Gemini Web"))
+    }
+
+    func testStagedPromptGivesHarkOnlyPlainWords() {
+        let room = SyncedRoom(
+            id: LocalRoomOrchestrator.makeLocalRoomId(),
+            title: "Launch War Room",
+            mode: "review",
+            goal: "Ship iOS standalone release",
+            members: sampleMembers,
+            messages: [],
+            updatedAtMs: 1
+        )
+        let harkPrompt = LocalRoomOrchestrator.buildStagedPrompt(
+            room: room,
+            member: sampleMembers[3],
+            history: [],
+            question: "  发布前要检查什么？ ",
+            instruction: "请给出初始方案。"
+        )
+        XCTAssertEqual(harkPrompt, "发布前要检查什么？\n\n请给出初始方案。")
+
+        let dotPrompt = LocalRoomOrchestrator.buildStagedPrompt(
+            room: room,
+            member: sampleMembers[1],
+            history: [],
+            question: "发布前要检查什么？",
+            instruction: "请给出初始方案。"
+        )
+        XCTAssertTrue(dotPrompt.contains("You are ChatGPT Dot"))
+        XCTAssertTrue(dotPrompt.contains("User's message: 发布前要检查什么？"))
+        XCTAssertTrue(dotPrompt.hasSuffix("请给出初始方案。"))
+    }
+
+    func testCommanderSetupAndInstructions() {
+        XCTAssertEqual(LocalRoomOrchestrator.commanderRounds(turnLimit: 0), 1)
+        XCTAssertEqual(LocalRoomOrchestrator.commanderRounds(turnLimit: 2), 2)
+        XCTAssertEqual(LocalRoomOrchestrator.commanderRounds(turnLimit: 8), 3)
+
+        let lead = SyncedRoomMember(botId: "bot_ios_dot_direct", name: "ChatGPT Dot", platformId: "dot", role: "coordinator")
+        let withLead = [sampleMembers[0], lead, sampleMembers[2]]
+        XCTAssertEqual(LocalRoomOrchestrator.resolveCommander(coordinatorId: nil, targets: withLead)?.botId, "bot_ios_dot_direct")
+        XCTAssertEqual(
+            LocalRoomOrchestrator.resolveCommander(coordinatorId: "bot_ios_muse_direct", targets: sampleMembers)?.botId,
+            "bot_ios_muse_direct"
+        )
+        XCTAssertEqual(
+            LocalRoomOrchestrator.resolveCommander(coordinatorId: nil, targets: sampleMembers)?.botId,
+            "bot_ios_gemini_web_direct"
+        )
+
+        let workers = Array(sampleMembers.prefix(3))
+        let harkPlan = LocalRoomOrchestrator.buildCommanderInstruction(
+            round: 1,
+            maxRounds: 2,
+            goal: "做一份 Rust 学习计划",
+            workers: workers,
+            commander: sampleMembers[3]
+        )
+        XCTAssertTrue(harkPlan.contains("需求：做一份 Rust 学习计划"))
+        XCTAssertTrue(harkPlan.contains("- @Gemini Web"))
+        XCTAssertFalse(harkPlan.contains("任务统筹"))
+        XCTAssertFalse(harkPlan.contains("You are"))
+
+        let dotPlan = LocalRoomOrchestrator.buildCommanderInstruction(
+            round: 1,
+            maxRounds: 2,
+            goal: "设计后端",
+            workers: [sampleMembers[0], sampleMembers[2]],
+            commander: sampleMembers[1]
+        )
+        XCTAssertTrue(dotPlan.contains("第 1/2 轮"))
+        XCTAssertTrue(dotPlan.contains("dispatch"))
+
+        let results = [
+            LocalRoomOrchestrator.CommanderResult(name: "Gemini Web", text: "接口清单"),
+            LocalRoomOrchestrator.CommanderResult(name: "Meta Muse", text: nil, error: "quota")
+        ]
+        let lastRound = LocalRoomOrchestrator.buildCommanderSynthesisInstruction(
+            round: 2,
+            maxRounds: 2,
+            goal: "设计后端",
+            results: results,
+            isHark: false
+        )
+        XCTAssertTrue(lastRound.contains("### @Gemini Web 产出\n接口清单"))
+        XCTAssertTrue(lastRound.contains("[执行失败: quota]"))
+        XCTAssertTrue(lastRound.contains("已达本轮协作上限"))
+    }
+
+    func testCommanderPlanParsesDirectiveLines() {
+        let workers = Array(sampleMembers.prefix(3))
+        let reply = "我来分工：\r\n1. @Gemini Web: 调研竞品\r\n   补充：列出三家\r\n- **@Dot**：写发布文案\r\n\r\n@Nobody: 忽略"
+        let expected = LocalRoomOrchestrator.CommanderPlan.dispatch(
+            summary: "我来分工：\n@Nobody: 忽略",
+            tasks: [
+                LocalRoomOrchestrator.CommanderTask(
+                    botId: "bot_ios_gemini_web_direct",
+                    name: "Gemini Web",
+                    instruction: "调研竞品\n补充：列出三家"
+                ),
+                LocalRoomOrchestrator.CommanderTask(
+                    botId: "bot_ios_dot_direct",
+                    name: "ChatGPT Dot",
+                    instruction: "写发布文案"
+                )
+            ]
+        )
+        XCTAssertEqual(LocalRoomOrchestrator.parseCommanderPlan(reply: reply, workers: workers), expected)
+
+        XCTAssertEqual(
+            LocalRoomOrchestrator.parseCommanderPlan(reply: "  你好，有什么可以帮你？ ", workers: workers),
+            .finalAnswer("你好，有什么可以帮你？")
+        )
+    }
+
+    func testCommanderPlanParsesDispatchBlock() {
+        let workers = Array(sampleMembers.prefix(3))
+        let fence = String(repeating: "\u{60}", count: 3)
+        let json = #"{"summary":"两路并行","tasks":[{"member":"@Meta Muse","task":"画配图"},{"target":"Gemini","instruction":"查资料"},{"member":"Meta Muse","task":"重复"}]}"#
+        let reply = "分工如下\n" + fence + "dispatch\n" + json + "\n" + fence
+        let expected = LocalRoomOrchestrator.CommanderPlan.dispatch(
+            summary: "两路并行",
+            tasks: [
+                LocalRoomOrchestrator.CommanderTask(botId: "bot_ios_muse_direct", name: "Meta Muse", instruction: "画配图"),
+                LocalRoomOrchestrator.CommanderTask(botId: "bot_ios_gemini_web_direct", name: "Gemini Web", instruction: "查资料")
+            ]
+        )
+        XCTAssertEqual(LocalRoomOrchestrator.parseCommanderPlan(reply: reply, workers: workers), expected)
+
+        let direct = "这是完整答复\n" + fence + "dispatch\n" + #"{"tasks":[]}"# + "\n" + fence
+        XCTAssertEqual(
+            LocalRoomOrchestrator.parseCommanderPlan(reply: direct, workers: workers),
+            .finalAnswer("这是完整答复")
+        )
+    }
+
     func testLocalRoomCodableRoundTrip() throws {
         var room = SyncedRoom(
             id: "room_ios_abc123",
