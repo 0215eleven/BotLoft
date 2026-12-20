@@ -89,9 +89,9 @@ public struct WebSiteProfile: Equatable, Sendable {
                 transientAuthHosts: defaultTransientAuthHosts + ["www.facebook.com", "m.facebook.com", "auth.meta.com"]
             )
 
-        case .geminiWeb:
+        case .geminiWeb, .geminiOAuth:
             return WebSiteProfile(
-                platformId: .geminiWeb,
+                platformId: platform,
                 homeURL: home,
                 newChatURL: URL(string: "https://gemini.google.com/app")!,
                 customCSS: """

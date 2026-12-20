@@ -10,6 +10,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
     case cue = "cue"
     case orca = "orca"
     case geminiWeb = "gemini-web"
+    case geminiOAuth = "gemini-oauth"
 
     public var id: String { rawValue }
 
@@ -24,6 +25,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
         case .cue: return "Cue (Manus)"
         case .orca: return "Orca"
         case .geminiWeb: return "Gemini Web"
+        case .geminiOAuth: return String(localized: "GeminiOAuth.DisplayName", defaultValue: "Gemini OAuth")
         }
     }
 
@@ -38,6 +40,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
         case .cue: return "Cue"
         case .orca: return "Orca"
         case .geminiWeb: return "Gemini"
+        case .geminiOAuth: return "Gemini"
         }
     }
 
@@ -52,11 +55,12 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
         case .cue: return "PlatformCue"
         case .orca: return "PlatformOrca"
         case .geminiWeb: return "PlatformGeminiWeb"
+        case .geminiOAuth: return "PlatformGeminiWeb"
         }
     }
 
     public var supportsQuickNewSession: Bool {
-        self == .metaMuse || self == .grok || self == .antigravity || self == .geminiWeb || self == .dot
+        self == .metaMuse || self == .grok || self == .antigravity || self == .geminiWeb || self == .geminiOAuth || self == .dot
     }
 
     public var supportsCollabRooms: Bool {
@@ -64,7 +68,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 
     public var supportsNativeMobileDirect: Bool {
-        self == .hark || self == .geminiWeb || self == .dot || self == .metaMuse
+        self == .hark || self == .geminiWeb || self == .geminiOAuth || self == .dot || self == .metaMuse
     }
 
     public var defaultHomeUrl: String {
@@ -77,6 +81,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
         case .cue: return "https://cue.im"
         case .orca: return "https://orca.dev/docs/bots"
         case .geminiWeb: return "https://gemini.google.com/app"
+        case .geminiOAuth: return "https://gemini.google.com/app"
         case .hermes: return ""
         }
     }
@@ -92,16 +97,20 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
         case .hermes: return String(localized: "Legacy Agent")
         case .orca: return "Orca Desktop Agent"
         case .geminiWeb: return String(localized: "GeminiWeb.Direct.Subtitle", defaultValue: "Google Gemini Web")
+        case .geminiOAuth: return String(localized: "GeminiOAuth.Subtitle", defaultValue: "Google OAuth Direct")
         }
     }
 
     public var standaloneTag: String {
-        String(localized: "Platform.Tag.WebShell", defaultValue: "Web Shell")
+        if self == .geminiOAuth {
+            return String(localized: "GeminiOAuth.Tag", defaultValue: "OAuth Direct")
+        }
+        return String(localized: "Platform.Tag.WebShell", defaultValue: "Web Shell")
     }
 
     /// Platform picker order: Web-First with Hark prioritized first, followed by personal AI agents.
     public static let pickerOrder: [PlatformId] = [
-        .hark, .metaMuse, .geminiWeb, .dot, .grok, .antigravity, .cue
+        .hark, .geminiOAuth, .metaMuse, .geminiWeb, .dot, .grok, .antigravity, .cue
     ]
 }
 

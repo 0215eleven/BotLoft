@@ -440,6 +440,15 @@ struct RootTabView: View {
 
     private func handlePickPlatform(_ platform: PlatformId) {
         if platform == .orca || platform == .hermes { return }
+        if platform == .geminiOAuth {
+            if let existing = store.openOrEnsureNativeGeminiOAuthBot() {
+                drawerSegment = .chats
+                openChat(existing.id)
+            } else {
+                present(.directLogin(.geminiOAuth))
+            }
+            return
+        }
         // Web-First: tapping a platform opens its native web shell immediately in 1 tap.
         // If already added, tapping it again from the `+` sheet lets the user add another session
         // or switch to Native Direct; otherwise create & open immediately.
@@ -647,6 +656,8 @@ private struct DirectLoginSheetRouter: View {
             HarkDirectLoginSheet(store: store, onDismiss: onDismiss)
         case .geminiWeb:
             GeminiWebDirectLoginSheet(store: store, onDismiss: onDismiss)
+        case .geminiOAuth:
+            GeminiOAuthLoginSheet(store: store, onDismiss: onDismiss)
         case .dot:
             DotDirectLoginSheet(store: store, onDismiss: onDismiss)
         case .metaMuse:

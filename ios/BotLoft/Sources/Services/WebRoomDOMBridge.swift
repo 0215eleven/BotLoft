@@ -88,9 +88,9 @@ public struct WebRoomDOMAdapter: Equatable, Sendable {
                 stopButtonSelectors: universalStopSelectors
             )
 
-        case .geminiWeb:
+        case .geminiWeb, .geminiOAuth:
             return WebRoomDOMAdapter(
-                platformId: .geminiWeb,
+                platformId: platform,
                 inputSelectors: [
                     "rich-textarea .ql-editor[contenteditable=\"true\"]",
                     ".ql-editor[contenteditable=\"true\"]",

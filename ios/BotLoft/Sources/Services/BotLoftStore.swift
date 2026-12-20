@@ -77,6 +77,18 @@ public final class BotLoftStore {
     public var geminiWebConversations: [GeminiWebConversationSummary] = []
     public var geminiWebConversationsLoading = false
 
+    // MARK: - Direct Gemini OAuth State (Google OAuth PKCE · Cloud Code Assist)
+    public var geminiOAuthCredentials: GeminiOAuthCredentials?
+    public var geminiOAuthAuthExpired = false
+    public var geminiOAuthStatusError: String?
+    public var geminiOAuthModels: [GeminiOAuthModelOption] = GeminiOAuthModelOption.defaultModels
+    public var geminiOAuthModelsLoading = false
+    public var selectedGeminiOAuthModelId: String {
+        didSet {
+            UserDefaults.standard.set(selectedGeminiOAuthModelId, forKey: GeminiOAuthSession.selectedModelIdDefaultsKey)
+        }
+    }
+
     // MARK: - Direct ChatGPT Dot State (Mobile Direct Mode)
     public var dotDirectCredentials: DotDirectCredentials?
     public var preferDirectDot: Bool {
@@ -130,6 +142,8 @@ public final class BotLoftStore {
     private var pendingDirectHarkProjects: [String: [HarkPendingProject]] = [:]
     private var geminiWebDirectTasks: [String: Task<Void, Never>] = [:]
     private var geminiWebDirectGeneration: [String: UInt64] = [:]
+    private var geminiOAuthTasks: [String: Task<Void, Never>] = [:]
+    private var geminiOAuthGeneration: [String: UInt64] = [:]
     private var dotDirectTasks: [String: Task<Void, Never>] = [:]
     private var dotDirectGeneration: [String: UInt64] = [:]
     private var dotDirectActiveDotIdByBotId: [String: String] = [:]
@@ -153,6 +167,9 @@ public final class BotLoftStore {
         self.geminiWebDirectCredentials = KeychainStore.loadGeminiWebDirectCredentials()
         self.preferDirectGeminiWeb = UserDefaults.standard.bool(forKey: GeminiWebDirectAuth.preferDirectDefaultsKey)
         self.selectedGeminiWebModelId = UserDefaults.standard.string(forKey: GeminiWebDirectAuth.selectedModelIdDefaultsKey) ?? ""
+        self.geminiOAuthCredentials = KeychainStore.loadGeminiOAuthCredentials()
+        let savedOAuthModel = UserDefaults.standard.string(forKey: GeminiOAuthSession.selectedModelIdDefaultsKey) ?? ""
+        self.selectedGeminiOAuthModelId = savedOAuthModel.isEmpty ? GeminiOAuthModelOption.defaultModelId : savedOAuthModel
         self.dotDirectCredentials = KeychainStore.loadDotDirectCredentials()
         self.preferDirectDot = UserDefaults.standard.bool(forKey: DotDirectAuth.preferDirectDefaultsKey)
         self.selectedDotModelId = UserDefaults.standard.string(forKey: DotDirectAuth.selectedModelIdDefaultsKey) ?? ""
@@ -165,6 +182,16 @@ public final class BotLoftStore {
             self.localRoomSessionMap = decoded
         }
         loadCacheFromDisk()
+        Task { [weak self] in
+            await GeminiOAuthClient.shared.setRefreshedCredentialsHandler { [weak self] refreshed in
+                await MainActor.run {
+                    guard let self else { return }
+                    self.geminiOAuthCredentials = refreshed
+                    self.geminiOAuthAuthExpired = false
+                    KeychainStore.saveGeminiOAuthCredentials(refreshed)
+                }
+            }
+        }
         if let desktop = pairedDesktop {
             connectionState = .offline(hostName: desktop.hostName)
             Task { await reconnectDesktop() }
@@ -276,10 +303,29 @@ public final class BotLoftStore {
         return preferDirectMuse || !connectionState.isBridgeConnected
     }
 
+    public var isGeminiOAuthSignedIn: Bool {
+        guard let creds = geminiOAuthCredentials else { return false }
+        return !geminiOAuthAuthExpired && creds.isUsableOrRefreshable()
+    }
+
+    public func isGeminiOAuthActive(for bot: SyncedBot) -> Bool {
+        bot.platformId == .geminiOAuth && !bot.isStandaloneWeb
+    }
+
+    public var selectedGeminiOAuthModel: GeminiOAuthModelOption {
+        if let matched = geminiOAuthModels.first(where: { $0.id == selectedGeminiOAuthModelId }) {
+            return matched
+        }
+        return geminiOAuthModels.first(where: \.isDefault)
+            ?? geminiOAuthModels.first
+            ?? GeminiOAuthModelOption.defaultModels[0]
+    }
+
     public func isNativeDirectSignedIn(for platform: PlatformId) -> Bool {
         switch platform {
         case .hark: return isHarkDirectSignedIn
         case .geminiWeb: return isGeminiWebDirectSignedIn
+        case .geminiOAuth: return isGeminiOAuthSignedIn
         case .dot: return isDotDirectSignedIn
         case .metaMuse: return isMuseDirectSignedIn
         default: return false
@@ -293,6 +339,7 @@ public final class BotLoftStore {
     public var signedInDirectCount: Int {
         var count = 0
         if isGeminiWebDirectSignedIn { count += 1 }
+        if isGeminiOAuthSignedIn { count += 1 }
         if isDotDirectSignedIn { count += 1 }
         if isMuseDirectSignedIn { count += 1 }
         if isHarkDirectSignedIn { count += 1 }
@@ -324,6 +371,8 @@ public final class BotLoftStore {
         switch platform {
         case .geminiWeb:
             if let creds = geminiWebDirectCredentials { ensureNativeGeminiWebBotIfNeeded(credentials: creds) }
+        case .geminiOAuth:
+            if let creds = geminiOAuthCredentials { ensureNativeGeminiOAuthBotIfNeeded(credentials: creds) }
         case .dot:
             if let creds = dotDirectCredentials { ensureNativeDotBotIfNeeded(credentials: creds) }
         case .metaMuse:
@@ -344,6 +393,9 @@ public final class BotLoftStore {
         if isGeminiWebDirectActive(for: bot) {
             return isGeminiWebDirectSignedIn ? .online : .offline
         }
+        if isGeminiOAuthActive(for: bot) {
+            return isGeminiOAuthSignedIn ? .online : .offline
+        }
         if isDotDirectActive(for: bot) {
             return isDotDirectSignedIn ? .online : .offline
         }
@@ -360,13 +412,14 @@ public final class BotLoftStore {
     }
 
     public var hasStandaloneBots: Bool {
-        snapshot.bots.contains(where: \.isStandaloneWeb) || isHarkDirectSignedIn || isGeminiWebDirectSignedIn || isDotDirectSignedIn || isMuseDirectSignedIn
+        snapshot.bots.contains(where: \.isStandaloneWeb) || isHarkDirectSignedIn || isGeminiWebDirectSignedIn || isGeminiOAuthSignedIn || isDotDirectSignedIn || isMuseDirectSignedIn
     }
 
     public func canSend(to bot: SyncedBot) -> Bool {
         if bot.isStandaloneWeb { return true }
         if isHarkDirectActive(for: bot) { return isHarkDirectSignedIn }
         if isGeminiWebDirectActive(for: bot) { return isGeminiWebDirectSignedIn }
+        if isGeminiOAuthActive(for: bot) { return isGeminiOAuthSignedIn }
         if isDotDirectActive(for: bot) { return isDotDirectSignedIn }
         if isMuseDirectActive(for: bot) { return isMuseDirectSignedIn }
         return connectionState.isBridgeConnected
@@ -393,6 +446,15 @@ public final class BotLoftStore {
                 return String(localized: "GeminiWeb.Direct.SessionExpired", defaultValue: "Your Gemini Web sign-in expired. Please sign in again.")
             }
             return String(localized: "GeminiWeb.Direct.NotSignedIn", defaultValue: "Sign in to Gemini Web to chat directly from this iPhone.")
+        }
+        if isGeminiOAuthActive(for: bot) {
+            if isGeminiOAuthSignedIn {
+                return String(localized: "GeminiOAuth.TransportSummary", defaultValue: "Direct from this iPhone · Gemini OAuth")
+            }
+            if geminiOAuthAuthExpired {
+                return String(localized: "GeminiOAuth.Error.SessionExpired", defaultValue: "Google OAuth authorization expired. Please sign in again.")
+            }
+            return String(localized: "GeminiOAuth.NotSignedIn", defaultValue: "Authorize Google on this iPhone to chat directly via Cloud Code Assist without cookies or a computer.")
         }
         if isDotDirectActive(for: bot) {
             if isDotDirectSignedIn {
@@ -522,6 +584,7 @@ public final class BotLoftStore {
         unpairDesktop()
         signOutHarkDirect()
         signOutGeminiWebDirect()
+        signOutGeminiOAuth()
         signOutDotDirect()
         signOutMuseDirect()
         for (_, task) in localRoomTasks { task.cancel() }
@@ -714,6 +777,7 @@ public final class BotLoftStore {
             let needsLogin: Bool = switch targetPlatform {
             case .hark: !isHarkDirectSignedIn
             case .geminiWeb: !isGeminiWebDirectSignedIn
+            case .geminiOAuth: !isGeminiOAuthSignedIn
             case .dot: !isDotDirectSignedIn
             case .metaMuse: !isMuseDirectSignedIn
             default: false
@@ -731,6 +795,9 @@ public final class BotLoftStore {
             case .geminiWeb:
                 acc.handle = geminiWebDirectCredentials?.email ?? "gemini.google.com"
                 acc.status = isGeminiWebDirectSignedIn ? .online : .offline
+            case .geminiOAuth:
+                acc.handle = geminiOAuthCredentials?.email ?? "accounts.google.com"
+                acc.status = isGeminiOAuthSignedIn ? .online : .offline
             case .dot:
                 acc.handle = dotDirectCredentials?.email ?? "chatgpt.com/dots"
                 acc.status = isDotDirectSignedIn ? .online : .offline
@@ -747,6 +814,7 @@ public final class BotLoftStore {
         let needsLogin: Bool = switch targetPlatform {
         case .hark: !isHarkDirectSignedIn
         case .geminiWeb: !isGeminiWebDirectSignedIn
+        case .geminiOAuth: !isGeminiOAuthSignedIn
         case .dot: !isDotDirectSignedIn
         case .metaMuse: !isMuseDirectSignedIn
         default: false
@@ -819,6 +887,10 @@ public final class BotLoftStore {
             await sendDirectGeminiWebMessage(to: bot, text: trimmed, attachments: attachments, optimisticUserMsg: userMsg)
             return
         }
+        if isGeminiOAuthActive(for: bot) {
+            await sendDirectGeminiOAuthMessage(to: bot, text: trimmed, attachments: attachments, optimisticUserMsg: userMsg)
+            return
+        }
         if isDotDirectActive(for: bot) {
             await sendDirectDotMessage(to: bot, text: trimmed, attachments: attachments, optimisticUserMsg: userMsg)
             return
@@ -875,6 +947,13 @@ public final class BotLoftStore {
     }
 
     @discardableResult
+    private func bumpGeminiOAuthGeneration(for botId: String) -> UInt64 {
+        let next = (geminiOAuthGeneration[botId] ?? 0) &+ 1
+        geminiOAuthGeneration[botId] = next
+        return next
+    }
+
+    @discardableResult
     private func bumpDotDirectGeneration(for botId: String) -> UInt64 {
         let next = (dotDirectGeneration[botId] ?? 0) &+ 1
         dotDirectGeneration[botId] = next
@@ -898,6 +977,10 @@ public final class BotLoftStore {
         if let gwTask = geminiWebDirectTasks.removeValue(forKey: bot.id) {
             gwTask.cancel()
         }
+        bumpGeminiOAuthGeneration(for: bot.id)
+        if let goTask = geminiOAuthTasks.removeValue(forKey: bot.id) {
+            goTask.cancel()
+        }
         bumpDotDirectGeneration(for: bot.id)
         if let dotTask = dotDirectTasks.removeValue(forKey: bot.id) {
             dotTask.cancel()
@@ -917,7 +1000,7 @@ public final class BotLoftStore {
         }
         pendingDeltas.removeValue(forKey: bot.id)
         typingByBotId[bot.id] = false
-        if !isHarkDirectActive(for: bot) && !isGeminiWebDirectActive(for: bot) && !isDotDirectActive(for: bot) && !isMuseDirectActive(for: bot),
+        if !isHarkDirectActive(for: bot) && !isGeminiWebDirectActive(for: bot) && !isGeminiOAuthActive(for: bot) && !isDotDirectActive(for: bot) && !isMuseDirectActive(for: bot),
            let desktop = pairedDesktop, connectionState.isBridgeConnected {
             Task { await bridge.stopGeneration(desktop: desktop, botId: bot.id) }
         }
@@ -926,6 +1009,10 @@ public final class BotLoftStore {
     public func startNewSession(for bot: SyncedBot) {
         if isGeminiWebDirectActive(for: bot) {
             startNewGeminiWebConversation(for: bot)
+            return
+        }
+        if isGeminiOAuthActive(for: bot) {
+            startNewGeminiOAuthConversation(for: bot)
             return
         }
         if isDotDirectActive(for: bot) {
@@ -1824,6 +1911,268 @@ public final class BotLoftStore {
             }
         }
         geminiWebDirectTasks[botId] = task
+    }
+
+    // MARK: - Direct Gemini OAuth (Google OAuth PKCE · Cloud Code Assist)
+
+    public static let localDirectGeminiOAuthBotId = "bot_ios_gemini_oauth_direct"
+
+    public func openOrEnsureNativeGeminiOAuthBot() -> SyncedBot? {
+        guard isGeminiOAuthSignedIn, let creds = geminiOAuthCredentials else { return nil }
+        ensureNativeGeminiOAuthBotIfNeeded(credentials: creds)
+        return snapshot.bots.first { $0.platformId == .geminiOAuth && !$0.isStandaloneWeb }
+    }
+
+    public func completeGeminiOAuthLogin(_ credentials: GeminiOAuthCredentials) {
+        geminiOAuthCredentials = credentials
+        geminiOAuthAuthExpired = false
+        geminiOAuthStatusError = nil
+        KeychainStore.saveGeminiOAuthCredentials(credentials)
+        ensureNativeGeminiOAuthBotIfNeeded(credentials: credentials)
+        Task {
+            await refreshGeminiOAuthModels(force: true)
+        }
+    }
+
+    public func signOutGeminiOAuth() {
+        for (_, task) in geminiOAuthTasks {
+            task.cancel()
+        }
+        let allBotIds = Set(snapshot.bots.map(\.id)).union(geminiOAuthGeneration.keys)
+        for botId in allBotIds {
+            bumpGeminiOAuthGeneration(for: botId)
+        }
+        geminiOAuthTasks.removeAll()
+        geminiOAuthCredentials = nil
+        geminiOAuthAuthExpired = false
+        geminiOAuthStatusError = nil
+        geminiOAuthModels = GeminiOAuthModelOption.defaultModels
+        KeychainStore.clearGeminiOAuthCredentials()
+        Task { await GeminiOAuthClient.shared.clearCaches() }
+        for bot in snapshot.bots where bot.platformId == .geminiOAuth && !bot.isStandaloneWeb {
+            typingByBotId[bot.id] = false
+        }
+    }
+
+    private func ensureNativeGeminiOAuthBotIfNeeded(credentials: GeminiOAuthCredentials) {
+        if let existingIdx = snapshot.bots.firstIndex(where: { $0.platformId == .geminiOAuth && !$0.isStandaloneWeb }) {
+            let accId = snapshot.bots[existingIdx].activeAccountId
+            if var acc = snapshot.accounts[accId] {
+                acc.handle = credentials.email ?? acc.handle
+                acc.status = .online
+                snapshot.accounts[accId] = acc
+            }
+            if snapshot.bots[existingIdx].activeSessionId == nil || snapshot.bots[existingIdx].activeSessionId?.isEmpty == true {
+                snapshot.bots[existingIdx].activeSessionId = "go_\(UUID().uuidString.lowercased())"
+            }
+            unhideBot(botId: snapshot.bots[existingIdx].id)
+            saveCacheToDisk()
+            return
+        }
+        let accountId = "acc_ios_gemini_oauth_direct"
+        let groupId: String
+        if let firstGroup = snapshot.groups.first {
+            groupId = firstGroup.id
+        } else {
+            groupId = SyncedGroup.standaloneDefault.id
+            snapshot.groups.append(.standaloneDefault)
+        }
+        snapshot.accounts[accountId] = SyncedAccount(
+            id: accountId,
+            platformId: .geminiOAuth,
+            displayName: PlatformId.geminiOAuth.displayName,
+            handle: credentials.email ?? "accounts.google.com",
+            status: .online
+        )
+        let bot = SyncedBot(
+            id: Self.localDirectGeminiOAuthBotId,
+            platformId: .geminiOAuth,
+            name: PlatformId.geminiOAuth.displayName,
+            groupId: groupId,
+            activeAccountId: accountId,
+            activeSessionId: "go_\(UUID().uuidString.lowercased())"
+        )
+        snapshot.bots.insert(bot, at: 0)
+        if snapshot.messages[bot.id] == nil {
+            snapshot.messages[bot.id] = []
+        }
+        saveCacheToDisk()
+    }
+
+    public func refreshGeminiOAuthModels(force: Bool = false) async {
+        guard let credentials = geminiOAuthCredentials, isGeminiOAuthSignedIn else { return }
+        if geminiOAuthModelsLoading && !force { return }
+        geminiOAuthModelsLoading = true
+        defer { geminiOAuthModelsLoading = false }
+        let fetched = await GeminiOAuthClient.shared.listModels(credentials: credentials, forceRefresh: force)
+        if !fetched.isEmpty {
+            geminiOAuthModels = fetched
+            if !fetched.contains(where: { $0.id == selectedGeminiOAuthModelId }) {
+                selectedGeminiOAuthModelId = fetched.first(where: \.isDefault)?.id ?? fetched[0].id
+            }
+        }
+    }
+
+    public func selectGeminiOAuthModel(id: String) {
+        selectedGeminiOAuthModelId = id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? GeminiOAuthModelOption.defaultModelId
+            : id
+    }
+
+    public func startNewGeminiOAuthConversation(for bot: SyncedBot) {
+        guard isGeminiOAuthActive(for: bot) else { return }
+        bumpGeminiOAuthGeneration(for: bot.id)
+        geminiOAuthTasks.removeValue(forKey: bot.id)?.cancel()
+        typingByBotId[bot.id] = false
+        geminiOAuthStatusError = nil
+        if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
+            snapshot.bots[idx].activeSessionId = "go_\(UUID().uuidString.lowercased())"
+        }
+        snapshot.messages[bot.id] = []
+        scheduleCacheSave()
+    }
+
+    private func sendDirectGeminiOAuthMessage(
+        to bot: SyncedBot,
+        text: String,
+        attachments: [MobileOutboundAttachment],
+        optimisticUserMsg: SyncedMessage
+    ) async {
+        appendOrUpdateMessage(botId: bot.id, message: optimisticUserMsg)
+
+        guard let credentials = geminiOAuthCredentials, isGeminiOAuthSignedIn else {
+            markMessageDelivery(
+                botId: bot.id,
+                messageId: optimisticUserMsg.id,
+                delivery: "failed",
+                error: String(localized: "GeminiOAuth.NotSignedIn", defaultValue: "Authorize Google on this iPhone to chat directly via Cloud Code Assist without cookies or a computer.")
+            )
+            return
+        }
+
+        let generation = bumpGeminiOAuthGeneration(for: bot.id)
+        geminiOAuthTasks.removeValue(forKey: bot.id)?.cancel()
+
+        // Capture prior multi-turn context (excluding the newly appended user message & empty placeholders).
+        let priorMessages = (snapshot.messages[bot.id] ?? []).filter { $0.id != optimisticUserMsg.id }
+        let historyTurns: [GeminiOAuthHistoryTurn] = priorMessages.suffix(24).compactMap { msg in
+            let clean = msg.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !clean.isEmpty else { return nil }
+            let role = msg.role == "user" ? "user" : "model"
+            return GeminiOAuthHistoryTurn(role: role, text: clean)
+        }
+
+        var sentUserMsg = optimisticUserMsg
+        sentUserMsg.delivery = "accepted"
+        appendOrUpdateMessage(botId: bot.id, message: sentUserMsg)
+
+        let replyId = "go_reply_\(UUID().uuidString.prefix(12))"
+        let placeholderReply = SyncedMessage(
+            id: replyId,
+            botId: bot.id,
+            accountId: bot.activeAccountId,
+            role: "bot",
+            text: "",
+            createdAt: Date().timeIntervalSince1970 * 1000,
+            tools: [
+                SyncedToolCall(id: "\(replyId)_thinking", name: "Thinking", status: "running", summary: nil)
+            ]
+        )
+        appendOrUpdateMessage(botId: bot.id, message: placeholderReply)
+        typingByBotId[bot.id] = true
+        geminiOAuthStatusError = nil
+
+        let botId = bot.id
+        let accountId = bot.activeAccountId
+        let modelId = selectedGeminiOAuthModel.id
+        let sessionId: String = {
+            if let existing = snapshot.bots.first(where: { $0.id == botId })?.activeSessionId, !existing.isEmpty {
+                return existing
+            }
+            let created = "go_\(UUID().uuidString.lowercased())"
+            if let idx = snapshot.bots.firstIndex(where: { $0.id == botId }) {
+                snapshot.bots[idx].activeSessionId = created
+            }
+            return created
+        }()
+
+        let task = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let finalUpdate = try await GeminiOAuthClient.shared.streamChat(
+                    credentials: credentials,
+                    modelId: modelId,
+                    sessionId: sessionId,
+                    history: historyTurns,
+                    prompt: text,
+                    attachments: attachments
+                ) { [weak self] partial in
+                    await MainActor.run {
+                        guard let self, (self.geminiOAuthGeneration[botId] ?? 0) == generation else { return }
+                        let msg = SyncedMessage(
+                            id: replyId,
+                            botId: botId,
+                            accountId: accountId,
+                            role: "bot",
+                            text: partial.text,
+                            createdAt: placeholderReply.createdAt,
+                            media: partial.media.isEmpty ? nil : partial.media,
+                            tools: partial.tools.isEmpty ? nil : partial.tools
+                        )
+                        self.appendOrUpdateMessage(botId: botId, message: msg)
+                    }
+                }
+
+                guard (self.geminiOAuthGeneration[botId] ?? 0) == generation else { return }
+                self.markMessageDelivery(botId: botId, messageId: optimisticUserMsg.id, delivery: "sent", error: nil)
+                let finalMsg = SyncedMessage(
+                    id: replyId,
+                    botId: botId,
+                    accountId: accountId,
+                    role: "bot",
+                    text: finalUpdate.text,
+                    createdAt: placeholderReply.createdAt,
+                    media: finalUpdate.media.isEmpty ? nil : finalUpdate.media,
+                    tools: finalUpdate.tools.isEmpty ? nil : finalUpdate.tools
+                )
+                self.appendOrUpdateMessage(botId: botId, message: finalMsg)
+                if let idx = self.snapshot.bots.firstIndex(where: { $0.id == botId }) {
+                    self.snapshot.bots[idx].lastActivityAt = Date().timeIntervalSince1970 * 1000
+                }
+                self.typingByBotId[botId] = false
+                self.geminiOAuthTasks.removeValue(forKey: botId)
+                self.scheduleCacheSave()
+            } catch let err as GeminiOAuthClientError where err.isAuthFailure {
+                guard (self.geminiOAuthGeneration[botId] ?? 0) == generation else { return }
+                self.geminiOAuthAuthExpired = true
+                self.geminiOAuthStatusError = err.localizedDescription
+                self.typingByBotId[botId] = false
+                self.geminiOAuthTasks.removeValue(forKey: botId)
+                self.snapshot.messages[botId]?.removeAll { $0.id == replyId && $0.text.isEmpty }
+                self.markMessageDelivery(botId: botId, messageId: optimisticUserMsg.id, delivery: "failed", error: err.localizedDescription)
+            } catch is CancellationError {
+                self.typingByBotId[botId] = false
+                self.geminiOAuthTasks.removeValue(forKey: botId)
+            } catch let err as GeminiOAuthClientError {
+                guard (self.geminiOAuthGeneration[botId] ?? 0) == generation else { return }
+                self.typingByBotId[botId] = false
+                self.geminiOAuthTasks.removeValue(forKey: botId)
+                if case .cancelled = err {
+                    return
+                }
+                self.geminiOAuthStatusError = err.localizedDescription
+                self.snapshot.messages[botId]?.removeAll { $0.id == replyId && $0.text.isEmpty }
+                self.markMessageDelivery(botId: botId, messageId: optimisticUserMsg.id, delivery: "failed", error: err.localizedDescription)
+            } catch {
+                guard (self.geminiOAuthGeneration[botId] ?? 0) == generation else { return }
+                self.geminiOAuthStatusError = error.localizedDescription
+                self.typingByBotId[botId] = false
+                self.geminiOAuthTasks.removeValue(forKey: botId)
+                self.snapshot.messages[botId]?.removeAll { $0.id == replyId && $0.text.isEmpty }
+                self.markMessageDelivery(botId: botId, messageId: optimisticUserMsg.id, delivery: "failed", error: error.localizedDescription)
+            }
+        }
+        geminiOAuthTasks[botId] = task
     }
 
     // MARK: - Direct ChatGPT Dot (Mobile Direct Native Chat)
@@ -3026,6 +3375,8 @@ public final class BotLoftStore {
         return LocalRoomDirectContext(
             geminiCredentials: geminiWebDirectCredentials,
             geminiModel: selectedGeminiWebModel,
+            geminiOAuthCredentials: geminiOAuthCredentials,
+            geminiOAuthModelId: selectedGeminiOAuthModel.id,
             dotCredentials: dotDirectCredentials,
             dotModelId: selectedDotModelId,
             dotProfile: primaryDotProfile,
