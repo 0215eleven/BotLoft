@@ -60,7 +60,7 @@ public enum PlatformId: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 
     public var supportsQuickNewSession: Bool {
-        self == .metaMuse || self == .grok || self == .antigravity || self == .geminiWeb || self == .geminiOAuth || self == .dot
+        self == .grok || self == .antigravity || self == .geminiWeb || self == .geminiOAuth || self == .dot
     }
 
     public var supportsCollabRooms: Bool {

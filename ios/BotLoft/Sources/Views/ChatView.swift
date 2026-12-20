@@ -836,6 +836,8 @@ struct ChatView: View {
     private func geminiOAuthControlsBar(for bot: SyncedBot) -> some View {
         let selectedModel = store.selectedGeminiOAuthModel
         return HStack(spacing: 8) {
+            Spacer(minLength: 0)
+
             Menu {
                 Section(String(localized: "GeminiWeb.Direct.ModelsSection", defaultValue: "Available Models")) {
                     ForEach(store.geminiOAuthModels) { model in
@@ -897,6 +899,8 @@ struct ChatView: View {
         let busy = store.geminiWebDirectHistoryLoadingBotId == bot.id || store.geminiWebModelsLoading
 
         return HStack(spacing: 8) {
+            Spacer(minLength: 0)
+
             Menu {
                 Button {
                     store.selectGeminiWebModel(id: "")
@@ -984,8 +988,6 @@ struct ChatView: View {
                 .liquidGlassCapsule(interactive: true)
             }
             .buttonStyle(.plain)
-
-            Spacer(minLength: 0)
 
             if busy {
                 ProgressView()
@@ -1104,9 +1106,6 @@ struct ChatView: View {
                 .liquidGlassCapsule(interactive: true)
             }
             .buttonStyle(.plain)
-
-            Spacer(minLength: 0)
-
             if busy {
                 ProgressView()
                     .controlSize(.mini)
@@ -1115,20 +1114,16 @@ struct ChatView: View {
         }
     }
 
-    /// Floating sub-header bar for Meta Muse Direct: session history switcher + New Chat.
+    /// Floating sub-header bar for Meta Muse Direct: session history switcher (right-aligned, compact; Muse has no new-chat).
     private func museDirectControlsBar(for bot: SyncedBot) -> some View {
         let activeSession = store.museSessions.first { $0.id == bot.activeSessionId }
         let sessionLabel = activeSession?.title ?? String(localized: "GeminiWeb.Direct.History", defaultValue: "History")
         let busy = store.museDirectHistoryLoadingBotId == bot.id || store.museSessionsLoading
 
         return HStack(spacing: 8) {
-            Menu {
-                Button {
-                    Task { await store.startNewMuseSession(for: bot) }
-                } label: {
-                    Label(String(localized: "New Chat"), systemImage: "square.and.pencil")
-                }
+            Spacer(minLength: 0)
 
+            Menu {
                 if !store.museSessions.isEmpty {
                     Section(String(localized: "Muse.Direct.SessionsSection", defaultValue: "Muse Sessions")) {
                         ForEach(store.museSessions.filter { !$0.archived }.prefix(30)) { sess in
@@ -1169,29 +1164,11 @@ struct ChatView: View {
                 }
                 .padding(.horizontal, 11)
                 .padding(.vertical, 6)
-                .frame(maxWidth: 220, alignment: .leading)
+                .frame(maxWidth: 160, alignment: .leading)
                 .liquidGlassCapsule(interactive: true)
             }
             .buttonStyle(.plain)
 
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                Task { await store.startNewMuseSession(for: bot) }
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "square.and.pencil")
-                        .font(.system(size: 11, weight: .semibold))
-                    Text(String(localized: "New Chat"))
-                        .font(ArkFont.semibold(11.5))
-                }
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 6)
-                .liquidGlassCapsule(interactive: true)
-            }
-            .buttonStyle(.plain)
-
-            Spacer(minLength: 0)
 
             if busy {
                 ProgressView()
