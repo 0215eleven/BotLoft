@@ -126,6 +126,8 @@ public final class BotLoftStore {
     private var geminiWebDirectGeneration: [String: UInt64] = [:]
     private var geminiWebKeepaliveTask: Task<Void, Never>?
     private var didRequestNotificationPermission = false
+    /// Replaced in tests so they never touch the system notification settings.
+    @ObservationIgnored var notificationPermission = NotificationPermissionRequester.live
     private var dotDirectTasks: [String: Task<Void, Never>] = [:]
     private var dotDirectGeneration: [String: UInt64] = [:]
     private var dotDirectActiveDotIdByBotId: [String: String] = [:]
@@ -1071,7 +1073,6 @@ public final class BotLoftStore {
         }
 
         harkDirectStatusError = nil
-        requestNotificationPermissionIfNeeded()
         let existingIds = Set((snapshot.messages[bot.id] ?? []).map(\.id))
         let sendGeneration = bumpHarkDirectGeneration(for: bot.id)
 
@@ -4175,12 +4176,12 @@ public final class BotLoftStore {
         cleanUpRetiredGeminiOAuth()
     }
 
-    /// Asks for permission to notify when a Hark reply finishes, the first time a message is
-    /// sent to Hark after launch. iOS shows its prompt only once; later calls do nothing.
-    private func requestNotificationPermissionIfNeeded() {
+    /// Asks for permission to notify when a Hark reply finishes. Called when the app's window
+    /// first appears; the system prompt shows only if the user has never answered it.
+    public func requestNotificationPermissionAtLaunch() async {
         guard !didRequestNotificationPermission else { return }
         didRequestNotificationPermission = true
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        await notificationPermission.requestIfUndetermined()
     }
 
     private func postLocalNotification(title: String, body: String) {
