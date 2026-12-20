@@ -10,7 +10,7 @@ public enum KeychainStore {
     private static let legacyDirectHermesKey = "direct_hermes_credentials_v1"
     private static let harkDirectCredentialsKey = "direct_hark_credentials_v1"
     private static let geminiWebDirectCredentialsKey = "direct_gemini_web_credentials_v1"
-    private static let geminiOAuthCredentialsKey = "direct_gemini_oauth_credentials_v1"
+    private static let legacyGeminiOAuthCredentialsKey = "direct_gemini_oauth_credentials_v1"
     private static let dotDirectCredentialsKey = "direct_dot_credentials_v1"
     private static let museDirectCredentialsKey = "direct_muse_credentials_v1"
 
@@ -129,16 +129,9 @@ public enum KeychainStore {
         delete(forKey: geminiWebDirectCredentialsKey)
     }
 
-    public static func saveGeminiOAuthCredentials(_ credentials: GeminiOAuthCredentials) {
-        save(credentials, forKey: geminiOAuthCredentialsKey)
-    }
-
-    public static func loadGeminiOAuthCredentials() -> GeminiOAuthCredentials? {
-        load(GeminiOAuthCredentials.self, forKey: geminiOAuthCredentialsKey)
-    }
-
-    public static func clearGeminiOAuthCredentials() {
-        delete(forKey: geminiOAuthCredentialsKey)
+    /// Gemini OAuth sign-in was retired; this only removes tokens an older build may have stored.
+    public static func clearLegacyGeminiOAuthCredentials() {
+        delete(forKey: legacyGeminiOAuthCredentialsKey)
     }
 
     public static func saveDotDirectCredentials(_ credentials: DotDirectCredentials) {

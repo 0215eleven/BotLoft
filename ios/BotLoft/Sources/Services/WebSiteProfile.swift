@@ -89,7 +89,7 @@ public struct WebSiteProfile: Equatable, Sendable {
                 transientAuthHosts: defaultTransientAuthHosts + ["www.facebook.com", "m.facebook.com", "auth.meta.com"]
             )
 
-        case .geminiWeb, .geminiOAuth:
+        case .geminiWeb:
             return WebSiteProfile(
                 platformId: platform,
                 homeURL: home,
