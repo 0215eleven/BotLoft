@@ -214,6 +214,11 @@ public actor MuseDirectClient {
             req.setValue(MuseDirectAuth.origin, forHTTPHeaderField: "Origin")
             req.setValue("\(MuseDirectAuth.origin)/", forHTTPHeaderField: "Referer")
             req.setValue(MuseDirectAuth.safariUserAgent, forHTTPHeaderField: "User-Agent")
+            // muse.ai's bot/CSRF gate 403s cross-origin-looking POSTs;
+            // desktop controlPlane.ts sends these Sec-Fetch headers and passes.
+            req.setValue("same-origin", forHTTPHeaderField: "Sec-Fetch-Site")
+            req.setValue("cors", forHTTPHeaderField: "Sec-Fetch-Mode")
+            req.setValue("empty", forHTTPHeaderField: "Sec-Fetch-Dest")
             req.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
             req.httpBody = try JSONSerialization.data(withJSONObject: body, options: [])
 
@@ -223,7 +228,12 @@ public actor MuseDirectClient {
                     throw MuseDirectError.network("Invalid HTTP response from muse.ai")
                 }
                 if let rejection = MuseDirectError.controlPlaneAuthRejection(status: http.statusCode) {
-                    throw rejection
+                    // Keep the server detail: a bare 403 hides whether this is
+                    // an auth rejection or a bot-challenge page.
+                    let detail = String(data: data, encoding: .utf8) ?? ""
+                    let snippet = String(detail.prefix(160))
+                    if snippet.isEmpty { throw rejection }
+                    throw MuseDirectError.httpError(http.statusCode, "\(path): HTTP \(http.statusCode) \(snippet)")
                 }
                 if (http.statusCode == 429 || http.statusCode == 502 || http.statusCode == 503 || http.statusCode == 504) && attempt < 2 {
                     lastError = MuseDirectError.httpError(http.statusCode, "\(path): HTTP \(http.statusCode)")
