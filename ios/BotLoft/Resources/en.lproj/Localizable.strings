@@ -343,8 +343,8 @@
 "Dot.Direct.SignInBannerSubtitle" = "Sign in on this iPhone to chat with ChatGPT Dot even when your computer is offline.";
 "Dot.Direct.ExpiredBannerTitle" = "ChatGPT Dot Sign-In Expired";
 "Dot.Direct.ExpiredBannerSubtitle" = "Sign in again to keep chatting while your computer is offline.";
-"Dot.Direct.ModeRoom" = "Dot Room";
-"Dot.Direct.ModeRoomDefault" = "Dot Room (Default)";
+"Dot.Direct.ModeRoom" = "Auto";
+"Dot.Direct.ModeRoomDefault" = "Auto (Default)";
 "Dot.Direct.ProfilesSection" = "Dot Profiles";
 "Dot.OAuth.Cancelled" = "Sign-in was cancelled.";
 "Dot.OAuth.StateMismatch" = "OAuth state mismatch. Please restart sign-in.";
@@ -483,3 +483,10 @@
 "Room.WebBridge.ComposerNotFound" = "Could not find the chat input on %@. Open it in Chats to finish loading.";
 "Room.WebBridge.SubmitFailed" = "Could not send message to %@ (%@).";
 "Room.WebBridge.TimedOut" = "%@ did not finish replying in time.";
+
+"BotList.Context.Rename" = "Rename";
+"BotList.Rename.Title" = "Rename";
+"BotList.Rename.Placeholder" = "Name";
+"BotList.Rename.Save" = "Save";
+"BotList.Rename.Message" = "Only changes the name on this device. Leave empty to restore the default name.";
+"Chat.Header.Conversations" = "Conversations";

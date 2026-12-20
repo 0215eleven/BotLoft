@@ -390,7 +390,7 @@ struct SyncSettingsView: View {
                     if idx > 0 {
                         Divider().padding(.leading, 54)
                     }
-                    let title = BotDisplayName.dedupe(bot.name)
+                    let title = BotDisplayName.dedupe(store.displayName(for: bot))
                     HStack(spacing: 10) {
                         BotAvatarView(bot: bot, status: store.status(for: bot), size: 32)
                         VStack(alignment: .leading, spacing: 2) {

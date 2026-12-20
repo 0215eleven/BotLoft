@@ -500,4 +500,25 @@ final class SyncProtocolTests: XCTestCase {
         XCTAssertTrue(firstMd === secondMd)
         XCTAssertEqual(firstMd.string, "Hello BotLoft code")
     }
+
+    // MARK: - Local Bot Renames
+
+    func testBotNameOverrideNormalization() {
+        XCTAssertNil(BotNameOverrides.normalized(""))
+        XCTAssertNil(BotNameOverrides.normalized("   \n "))
+        XCTAssertEqual(BotNameOverrides.normalized("  小助手 "), "小助手")
+        let long = String(repeating: "a", count: 60)
+        XCTAssertEqual(BotNameOverrides.normalized(long)?.count, BotNameOverrides.maxLength)
+    }
+
+    func testBotNameOverridePersistenceRoundTrip() {
+        let suite = "botloft.tests.rename.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suite) else { return XCTFail("no defaults") }
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertTrue(BotNameOverrides.load(defaults).isEmpty)
+        BotNameOverrides.save(["bot_1": "GPT 主力"], defaults)
+        XCTAssertEqual(BotNameOverrides.load(defaults)["bot_1"], "GPT 主力")
+        BotNameOverrides.save([:], defaults)
+        XCTAssertNil(defaults.object(forKey: BotNameOverrides.defaultsKey))
+    }
 }

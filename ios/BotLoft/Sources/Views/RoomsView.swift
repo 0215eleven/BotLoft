@@ -895,7 +895,7 @@ struct CreateRoomSheet: View {
     private var eligibleBots: [SyncedBot] { store.eligibleRoomBots }
 
     private var placeholderTitle: String {
-        let names = selectedIds.compactMap { id in eligibleBots.first { $0.id == id }?.name }
+        let names = selectedIds.compactMap { id in eligibleBots.first { $0.id == id }.map { store.displayName(for: $0) } }
         if names.count >= 2 {
             return String.localizedStringWithFormat(
                 String(localized: "Room name (default: %@)"),
@@ -1032,7 +1032,7 @@ struct CreateRoomSheet: View {
                                             AgentMarkTile(platform: bot.platformId, size: 34)
 
                                             VStack(alignment: .leading, spacing: 2) {
-                                                Text(bot.name)
+                                                Text(store.displayName(for: bot))
                                                     .font(ArkFont.semibold(13.5))
                                                     .foregroundStyle(.primary)
                                                     .lineLimit(1)

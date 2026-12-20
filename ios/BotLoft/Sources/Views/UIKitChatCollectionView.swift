@@ -1299,7 +1299,7 @@ private final class ChatEmptyCell: UICollectionViewCell {
     }
 
     func configure(bot: SyncedBot, status: ConnectionStatus) {
-        nameLabel.text = bot.name
+        nameLabel.text = BotNameOverrides.displayName(for: bot)
         let brand = bot.platformId.brandUIColor
         avatarContainer.backgroundColor = AgentMark.uiTileFill
         avatarContainer.layer.borderColor = ArkTheme.uiHairline.resolvedColor(with: traitCollection).cgColor
