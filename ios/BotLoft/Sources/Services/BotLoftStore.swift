@@ -91,6 +91,9 @@ public final class BotLoftStore {
     public var dotProfilesLoading = false
     public var dotModels: [DotDirectModelOption] = []
     public var dotModelsLoading = false
+    public var dotQuota: DotQuotaSnapshot?
+    public var dotQuotaLoading = false
+    public var dotQuotaError: String?
     /// Empty string = Dot Room mode (Calpico); non-empty = Codex App-Server native model id (e.g. `gpt-6-astra`).
     public var selectedDotModelId: String {
         didSet {
@@ -165,6 +168,16 @@ public final class BotLoftStore {
             self.localRoomSessionMap = decoded
         }
         loadCacheFromDisk()
+        Task { [weak self] in
+            await DotDirectClient.shared.setRefreshedCredentialsHandler { [weak self] refreshed in
+                await MainActor.run {
+                    guard let self else { return }
+                    self.dotDirectCredentials = refreshed
+                    self.dotDirectAuthExpired = false
+                    KeychainStore.saveDotDirectCredentials(refreshed)
+                }
+            }
+        }
         if let desktop = pairedDesktop {
             connectionState = .offline(hostName: desktop.hostName)
             Task { await reconnectDesktop() }
@@ -252,8 +265,8 @@ public final class BotLoftStore {
     }
 
     public var isDotDirectSignedIn: Bool {
-        guard let creds = dotDirectCredentials, creds.hasAccessToken else { return false }
-        return !dotDirectAuthExpired && !creds.isAccessTokenExpired()
+        guard let creds = dotDirectCredentials else { return false }
+        return !dotDirectAuthExpired && creds.isUsableOrRefreshable()
     }
 
     public func isDotDirectActive(for bot: SyncedBot) -> Bool {
@@ -901,11 +914,8 @@ public final class BotLoftStore {
         bumpDotDirectGeneration(for: bot.id)
         if let dotTask = dotDirectTasks.removeValue(forKey: bot.id) {
             dotTask.cancel()
-            if selectedDotModelId.isEmpty,
-               let creds = dotDirectCredentials,
-               let dotId = dotDirectActiveDotIdByBotId[bot.id] ?? dotProfiles.first(where: { $0.messagingRoomId == bot.activeSessionId })?.id {
-                Task { await DotDirectClient.shared.cancelRoomTurn(credentials: creds, dotId: dotId) }
-            }
+            let botIdToInterrupt = bot.id
+            Task { await DotDirectClient.shared.interruptActiveTurn(forKey: botIdToInterrupt) }
         }
         bumpMuseDirectGeneration(for: bot.id)
         if let museTask = museDirectTasks.removeValue(forKey: bot.id) {
@@ -1834,11 +1844,13 @@ public final class BotLoftStore {
         dotDirectCredentials = credentials
         dotDirectAuthExpired = false
         dotDirectStatusError = nil
+        dotQuotaError = nil
         KeychainStore.saveDotDirectCredentials(credentials)
         ensureNativeDotBotIfNeeded(credentials: credentials)
         Task {
             await refreshDotProfiles()
             await refreshDotModels(force: true)
+            await refreshDotQuota(force: true)
         }
     }
 
@@ -1858,6 +1870,8 @@ public final class BotLoftStore {
         dotDirectStatusError = nil
         dotProfiles = []
         dotModels = []
+        dotQuota = nil
+        dotQuotaError = nil
         KeychainStore.clearDotDirectCredentials()
         Task { await DotDirectClient.shared.clearCaches() }
         for bot in snapshot.bots where bot.platformId == .dot && !bot.isStandaloneWeb {
@@ -1932,6 +1946,34 @@ public final class BotLoftStore {
         selectedDotModelId = id
     }
 
+    public func refreshDotQuota(force: Bool = false) async {
+        guard let credentials = dotDirectCredentials, isDotDirectSignedIn else { return }
+        if dotQuotaLoading && !force { return }
+        if !force, let existing = dotQuota, (Date().timeIntervalSince1970 - existing.fetchedAt) < 120 {
+            return
+        }
+        dotQuotaLoading = true
+        defer { dotQuotaLoading = false }
+        do {
+            let fetched = try await DotDirectClient.shared.fetchQuota(credentials: credentials)
+            dotQuota = fetched
+            dotQuotaError = nil
+            if let plan = fetched.planType, !plan.isEmpty,
+               var current = dotDirectCredentials, current.planType != plan {
+                current.planType = plan
+                dotDirectCredentials = current
+                KeychainStore.saveDotDirectCredentials(current)
+            }
+        } catch let err as DotDirectError where err.isAuthFailure {
+            dotDirectAuthExpired = true
+            dotQuotaError = err.localizedDescription
+        } catch is CancellationError {
+            return
+        } catch {
+            dotQuotaError = error.localizedDescription
+        }
+    }
+
     public func refreshDotProfiles() async {
         guard let credentials = dotDirectCredentials, isDotDirectSignedIn else { return }
         dotProfilesLoading = true
@@ -1940,7 +1982,7 @@ public final class BotLoftStore {
             let list = try await DotDirectClient.shared.listProfiles(credentials: credentials)
             dotProfiles = list
             dotDirectStatusError = nil
-            if let primary = list.first(where: \.isPrimary) ?? list.first {
+            if let primary = DotDirectProtocol.selectDotProfile(from: list) {
                 for idx in snapshot.bots.indices where snapshot.bots[idx].platformId == .dot && !snapshot.bots[idx].isStandaloneWeb {
                     if snapshot.bots[idx].activeSessionId == nil || snapshot.bots[idx].activeSessionId?.isEmpty == true {
                         snapshot.bots[idx].activeSessionId = primary.messagingRoomId
@@ -2051,7 +2093,7 @@ public final class BotLoftStore {
                 let profiles = try await DotDirectClient.shared.listProfiles(credentials: credentials)
                 guard (dotDirectGeneration[bot.id] ?? 0) == gen else { return }
                 dotProfiles = profiles
-                if let primary = profiles.first(where: \.isPrimary) ?? profiles.first {
+                if let primary = DotDirectProtocol.selectDotProfile(from: profiles) {
                     roomId = primary.messagingRoomId
                     dotDirectActiveDotIdByBotId[bot.id] = primary.id
                     if let idx = snapshot.bots.firstIndex(where: { $0.id == bot.id }) {
@@ -2156,7 +2198,8 @@ public final class BotLoftStore {
                         text: text,
                         threadId: existingThread,
                         model: chosenModelId,
-                        effort: "medium"
+                        effort: "medium",
+                        turnKey: botId
                     ) { [weak self] partial in
                         await MainActor.run {
                             guard let self, (self.dotDirectGeneration[botId] ?? 0) == generation else { return }
@@ -2206,9 +2249,10 @@ public final class BotLoftStore {
                     guard (self.dotDirectGeneration[botId] ?? 0) == generation else { return }
                     self.dotProfiles = profiles
                     let chosen: DotDirectProfile
-                    if let matched = profiles.first(where: { $0.messagingRoomId == targetRoomId })
-                        ?? profiles.first(where: \.isPrimary)
-                        ?? profiles.first {
+                    if let matched = DotDirectProtocol.selectDotProfile(
+                        from: profiles,
+                        boundIdentifier: targetRoomId.isEmpty ? nil : targetRoomId
+                    ) {
                         chosen = matched
                     } else {
                         chosen = try await DotDirectClient.shared.createProfile(
@@ -2242,6 +2286,10 @@ public final class BotLoftStore {
                                 accountId: accountId
                             )
                             for m in mapped {
+                                let cleanId = DotDirectProtocol.cleanMessageId(m.id)
+                                self.snapshot.messages[botId]?.removeAll {
+                                    $0.id == "dot_u_\(cleanId)" && m.role == "bot"
+                                }
                                 self.appendOrUpdateMessage(botId: botId, message: m)
                             }
                         }
@@ -2277,6 +2325,10 @@ public final class BotLoftStore {
                 }
                 guard (self.dotDirectGeneration[botId] ?? 0) == generation else { return }
                 for m in mappedFinal {
+                    let cleanId = DotDirectProtocol.cleanMessageId(m.id)
+                    self.snapshot.messages[botId]?.removeAll {
+                        $0.id == "dot_u_\(cleanId)" && m.role == "bot"
+                    }
                     self.appendOrUpdateMessage(botId: botId, message: m)
                 }
                 if let idx = self.snapshot.bots.firstIndex(where: { $0.id == botId }) {
@@ -3022,13 +3074,25 @@ public final class BotLoftStore {
     }
 
     private func buildLocalRoomDirectContext() -> LocalRoomDirectContext {
-        let primaryDotProfile = dotProfiles.first(where: \.isPrimary) ?? dotProfiles.first
+        var singleChatDotRoomIds = Set<String>()
+        for bot in snapshot.bots where bot.platformId == .dot && !bot.isStandaloneWeb {
+            if let sid = bot.activeSessionId, !sid.isEmpty {
+                singleChatDotRoomIds.insert(sid)
+            }
+        }
+        if let primaryRoomId = DotDirectProtocol.selectDotProfile(from: dotProfiles)?.messagingRoomId,
+           !primaryRoomId.isEmpty {
+            singleChatDotRoomIds.insert(primaryRoomId)
+        }
+        let singleChatDotThreadIds = Set(dotNativeThreadByBotId.values.filter { !$0.isEmpty })
         return LocalRoomDirectContext(
             geminiCredentials: geminiWebDirectCredentials,
             geminiModel: selectedGeminiWebModel,
             dotCredentials: dotDirectCredentials,
             dotModelId: selectedDotModelId,
-            dotProfile: primaryDotProfile,
+            dotProfile: nil,
+            excludedDotRoomIds: singleChatDotRoomIds,
+            excludedDotThreadIds: singleChatDotThreadIds,
             museCredentials: museDirectCredentials,
             harkCredentials: harkDirectCredentials
         )
