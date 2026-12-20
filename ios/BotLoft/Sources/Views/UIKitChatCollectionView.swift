@@ -819,9 +819,12 @@ private final class ChatMessageCell: UICollectionViewCell {
                     mediaStack.addArrangedSubview(imgView)
                     let rawPath = part.path
                     // Media kept in its own file is read here, when the message is shown.
-                    let loadStored: (@Sendable () -> String?)? = WorkspaceDiskStore.isMediaReference(rawPath)
-                        ? { BotLoftStore.storedMediaDataURL(reference: rawPath, botId: botId) }
-                        : nil
+                    let loadStored: (@Sendable () -> String?)?
+                    if WorkspaceDiskStore.isMediaReference(rawPath) {
+                        loadStored = { BotLoftStore.storedMediaDataURL(reference: rawPath, botId: botId) }
+                    } else {
+                        loadStored = nil
+                    }
                     let task = Task { [weak self, weak imgView] in
                         guard let decoded = await RenderCache.shared.decodeImageAsync(for: rawPath, load: loadStored) else { return }
                         guard !Task.isCancelled, let self, self.currentMessageId == messageId, let imgView else { return }
