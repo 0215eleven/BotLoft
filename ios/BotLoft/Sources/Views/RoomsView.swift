@@ -637,7 +637,7 @@ struct RoomChatView: View {
                 return String.localizedStringWithFormat(String(localized: "%@ · %lld members"), host, room.members.count)
             }
             return String.localizedStringWithFormat(
-                String(localized: "Room.Local.HeaderDirect", defaultValue: "Direct · %lld members"),
+                String(localized: "Room.Local.HeaderOnDevice", defaultValue: "On-Device · %lld members"),
                 room.members.count
             )
         }
@@ -1011,7 +1011,7 @@ struct CreateRoomSheet: View {
                             }
 
                             if eligibleBots.count < CreateRoomRequest.minMembers {
-                                Text(String(localized: "Room.Local.NeedTwoDirectAgents", defaultValue: "Sign in to at least two native direct agents (Gemini, Dot, Muse, or Hark) to create an on-device room."))
+                                Text(String(localized: "Room.Local.NeedTwoWebOrDirectAgents", defaultValue: "Add at least two AI agents (e.g. Hark, Muse, Gemini, Dot, or Grok) to create a local collaboration room."))
                                     .font(ArkFont.regular(12.5))
                                     .foregroundStyle(.secondary)
                                     .padding(14)
@@ -1039,8 +1039,10 @@ struct CreateRoomSheet: View {
                                                 Text(
                                                     [
                                                         bot.platformId.shortLabel,
-                                                        account?.handle.isEmpty == false ? account?.handle : nil,
-                                                        store.status(for: bot).label
+                                                        bot.isStandaloneWeb
+                                                            ? String(localized: "Platform.Tag.WebShell", defaultValue: "Web Shell")
+                                                            : String(localized: "Platform.Tag.NativeDirect", defaultValue: "Native Direct"),
+                                                        account?.handle.isEmpty == false ? account?.handle : nil
                                                     ]
                                                     .compactMap { $0 }
                                                     .joined(separator: " · ")

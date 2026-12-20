@@ -515,6 +515,7 @@ final class WebBotSessionPool {
     private var sessions: [String: WebBotSession] = [:]
     private var accessOrder: [String] = []
     private var activeBotId: String?
+    private var roomProtectedBotIds: Set<String> = []
     private var resignObserver: NSObjectProtocol?
 
     private init() {
@@ -595,7 +596,18 @@ final class WebBotSessionPool {
         }
     }
 
+    func beginRoomUse(botId: String) {
+        roomProtectedBotIds.insert(botId)
+        touch(botId: botId)
+    }
+
+    func endRoomUse(botId: String) {
+        roomProtectedBotIds.remove(botId)
+        enforceLRUCap()
+    }
+
     func remove(botId: String) {
+        roomProtectedBotIds.remove(botId)
         if let s = sessions.removeValue(forKey: botId) {
             s.tearDown()
         }
@@ -627,7 +639,7 @@ final class WebBotSessionPool {
             accessOrder: accessOrder,
             activeBotId: activeBotId
         )
-        for victimId in victims {
+        for victimId in victims where !roomProtectedBotIds.contains(victimId) {
             if let session = sessions.removeValue(forKey: victimId) {
                 session.captureSnapshot()
                 session.tearDown()

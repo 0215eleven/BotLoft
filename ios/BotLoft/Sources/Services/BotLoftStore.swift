@@ -2691,35 +2691,58 @@ public final class BotLoftStore {
     }
 
     public var canSendToRooms: Bool {
-        signedInDirectCount > 0 || connectionState.isBridgeConnected
+        hasStandaloneBots || signedInDirectCount > 0 || connectionState.isBridgeConnected
+    }
+
+    public func isLocalRoomMemberReady(botId: String, platform: PlatformId?) -> Bool {
+        if snapshot.bots.contains(where: { $0.id == botId && $0.isStandaloneWeb && $0.platformId.supportsCollabRooms }) {
+            return true
+        }
+        if let platform, isNativeDirectSignedIn(for: platform) {
+            return true
+        }
+        return false
     }
 
     public func canSendToRoom(_ room: SyncedRoom) -> Bool {
         if room.isLocalRoom {
             return room.members.contains { member in
-                guard let platform = member.platform else { return false }
-                return isNativeDirectSignedIn(for: platform)
+                isLocalRoomMemberReady(botId: member.botId, platform: member.platform)
             }
         }
         if connectionState.isBridgeConnected {
             return true
         }
         return room.members.contains { member in
-            guard let platform = member.platform else { return false }
-            return isNativeDirectSignedIn(for: platform)
+            isLocalRoomMemberReady(botId: member.botId, platform: member.platform)
         }
     }
 
-    /// Users can always create on-device rooms with signed-in direct agents, or desktop rooms if paired.
+    /// Users can always create on-device rooms with standalone Web Shell or native direct agents.
     public var canCreateRooms: Bool {
         true
     }
 
-    /// Agents eligible for Collaboration Rooms: signed-in on-device native direct bots first,
-    /// plus any connected desktop bots when a desktop bridge is active.
+    /// Agents eligible for Collaboration Rooms:
+    /// 1. Visible standalone Web Shell bots (Hark & pinned first) driven via `WebRoomDOMBridge`
+    /// 2. Signed-in on-device native direct bots
+    /// 3. Connected desktop bots when a desktop bridge is active
     public var eligibleRoomBots: [SyncedBot] {
         var result: [SyncedBot] = []
         var seen = Set<String>()
+        let webBots = snapshot.bots
+            .filter { $0.isStandaloneWeb && $0.platformId.supportsCollabRooms && !hiddenBotIds.contains($0.id) }
+            .sorted { lhs, rhs in
+                let lHark = lhs.platformId == .hark ? 2 : (lhs.pinned == true ? 1 : 0)
+                let rHark = rhs.platformId == .hark ? 2 : (rhs.pinned == true ? 1 : 0)
+                if lHark != rHark { return lHark > rHark }
+                return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+            }
+        for bot in webBots {
+            if seen.insert(bot.id).inserted {
+                result.append(bot)
+            }
+        }
         for bot in snapshot.bots where !bot.isStandaloneWeb && isNativeDirectReady(for: bot) {
             if seen.insert(bot.id).inserted {
                 result.append(bot)
@@ -2800,18 +2823,20 @@ public final class BotLoftStore {
         }
 
         let selectedBots = memberIds.compactMap { id in snapshot.bots.first(where: { $0.id == id }) }
-        let allDirectReady = selectedBots.count == memberIds.count && selectedBots.allSatisfy { isNativeDirectReady(for: $0) }
-        let useDesktopBridge = !allDirectReady
+        let allLocalReady = selectedBots.count == memberIds.count && selectedBots.allSatisfy { bot in
+            (bot.isStandaloneWeb && bot.platformId.supportsCollabRooms) || isNativeDirectReady(for: bot)
+        }
+        let useDesktopBridge = !allLocalReady
             && connectionState.isBridgeConnected
             && desktopCapabilities.contains(DesktopBridgeClient.roomCreateCapability)
             && pairedDesktop != nil
 
         if !useDesktopBridge {
-            guard allDirectReady else {
+            guard allLocalReady else {
                 throw DesktopBridgeError.serverError(
                     String(
-                        localized: "Room.Local.NeedTwoDirectAgents",
-                        defaultValue: "Sign in to at least two native direct agents (Gemini, Dot, Muse, or Hark) to create an on-device room."
+                        localized: "Room.Local.NeedTwoWebOrDirectAgents",
+                        defaultValue: "Add at least two AI agents (e.g. Hark, Muse, Gemini, Dot, or Grok) to create a local collaboration room."
                     )
                 )
             }
@@ -3104,6 +3129,7 @@ public final class BotLoftStore {
 
                 struct ParallelRoomWorkItem: Sendable {
                     let member: SyncedRoomMember
+                    let webBot: SyncedBot?
                     let existingSid: String?
                     let prompt: String
                     let replyId: String
@@ -3111,6 +3137,7 @@ public final class BotLoftStore {
                 }
                 var workItems: [ParallelRoomWorkItem] = []
                 for member in plan.targets {
+                    let webBot = self.snapshot.bots.first { $0.id == member.botId && $0.isStandaloneWeb }
                     let existingSid = self.localRoomSessionMap[roomId]?[member.botId]
                     let prompt = LocalRoomOrchestrator.buildMemberPrompt(
                         room: roomSnap,
@@ -3133,6 +3160,7 @@ public final class BotLoftStore {
                     workItems.append(
                         ParallelRoomWorkItem(
                             member: member,
+                            webBot: webBot,
                             existingSid: existingSid,
                             prompt: prompt,
                             replyId: replyId,
@@ -3144,6 +3172,7 @@ public final class BotLoftStore {
                 await withTaskGroup(of: Void.self) { group in
                     for item in workItems {
                         let member = item.member
+                        let webBot = item.webBot
                         let existingSid = item.existingSid
                         let prompt = item.prompt
                         let replyId = item.replyId
@@ -3152,8 +3181,9 @@ public final class BotLoftStore {
                         group.addTask { [weak self] in
                             guard let self else { return }
                             do {
-                                let reply = try await LocalRoomOrchestrator.invokeDirectMember(
+                                let reply = try await Self.invokeLocalRoomMember(
                                     member: member,
+                                    webBot: webBot,
                                     prompt: prompt,
                                     existingSessionId: existingSid,
                                     context: context
@@ -3256,6 +3286,7 @@ public final class BotLoftStore {
                     }
                 }
 
+                let webBot = self.snapshot.bots.first { $0.id == member.botId && $0.isStandaloneWeb }
                 let existingSid = self.localRoomSessionMap[roomId]?[member.botId]
                 let prompt = LocalRoomOrchestrator.buildMemberPrompt(
                     room: currentRoom,
@@ -3266,8 +3297,9 @@ public final class BotLoftStore {
                 )
 
                 do {
-                    let reply = try await LocalRoomOrchestrator.invokeDirectMember(
+                    let reply = try await Self.invokeLocalRoomMember(
                         member: member,
+                        webBot: webBot,
                         prompt: prompt,
                         existingSessionId: existingSid,
                         context: context
@@ -3355,6 +3387,30 @@ public final class BotLoftStore {
             }
         }
         localRoomTasks[roomId] = task
+    }
+
+    private nonisolated static func invokeLocalRoomMember(
+        member: SyncedRoomMember,
+        webBot: SyncedBot?,
+        prompt: String,
+        existingSessionId: String?,
+        context: LocalRoomDirectContext,
+        onPartialText: @escaping @Sendable (String) async -> Void
+    ) async throws -> LocalRoomMemberReply {
+        if let webBot, webBot.isStandaloneWeb {
+            return try await WebRoomDOMBridge.shared.sendAndStream(
+                bot: webBot,
+                prompt: prompt,
+                onPartialText: onPartialText
+            )
+        }
+        return try await LocalRoomOrchestrator.invokeDirectMember(
+            member: member,
+            prompt: prompt,
+            existingSessionId: existingSessionId,
+            context: context,
+            onPartialText: onPartialText
+        )
     }
 
     private func upsertRoomMessage(roomId: String, message: SyncedRoomMessage) {

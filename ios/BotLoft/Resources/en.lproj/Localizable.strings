@@ -407,3 +407,9 @@
 "WebShell.PolishOn" = "Native Polish: On";
 "WebShell.PolishOff" = "Native Polish: Off (Raw Web)";
 "WebShell.UseNativeDirectOptional" = "Or use Native Direct (Beta)";
+"Room.Local.HeaderOnDevice" = "On-Device · %lld members";
+"Room.Local.NeedTwoWebOrDirectAgents" = "Add at least two AI agents (e.g. Hark, Muse, Gemini, Dot, or Grok) to create a local collaboration room.";
+"Room.WebBridge.NotSignedIn" = "%@ needs sign-in. Open it in Chats and sign in first.";
+"Room.WebBridge.ComposerNotFound" = "Could not find the chat input on %@. Open it in Chats to finish loading.";
+"Room.WebBridge.SubmitFailed" = "Could not send message to %@ (%@).";
+"Room.WebBridge.TimedOut" = "%@ did not finish replying in time.";
