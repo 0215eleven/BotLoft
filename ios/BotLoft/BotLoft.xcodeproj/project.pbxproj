@@ -48,6 +48,11 @@
 		D1E2F3A4B5C6071829306005 /* GeminiWebDirectClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C6071829306006 /* GeminiWebDirectClient.swift */; };
 		D1E2F3A4B5C6071829306007 /* GeminiWebDirectLoginSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C6071829306008 /* GeminiWebDirectLoginSheet.swift */; };
 		D1E2F3A4B5C6071829306009 /* GeminiWebDirectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C607182930600A /* GeminiWebDirectTests.swift */; };
+		A7B8C9D0E1F2031425369001 /* GeminiOAuthAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B8C9D0E1F2031425369002 /* GeminiOAuthAuth.swift */; };
+		A7B8C9D0E1F2031425369003 /* GeminiOAuthProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B8C9D0E1F2031425369004 /* GeminiOAuthProtocol.swift */; };
+		A7B8C9D0E1F2031425369005 /* GeminiOAuthClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B8C9D0E1F2031425369006 /* GeminiOAuthClient.swift */; };
+		A7B8C9D0E1F2031425369007 /* GeminiOAuthLoginSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B8C9D0E1F2031425369008 /* GeminiOAuthLoginSheet.swift */; };
+		A7B8C9D0E1F2031425369009 /* GeminiOAuthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7B8C9D0E1F203142536900A /* GeminiOAuthTests.swift */; };
 		E1F2A3B4C5D6071829307001 /* DotDirectAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D6071829307002 /* DotDirectAuth.swift */; };
 		E1F2A3B4C5D6071829307003 /* DotDirectProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D6071829307004 /* DotDirectProtocol.swift */; };
 		E1F2A3B4C5D6071829307005 /* DotDirectClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F2A3B4C5D6071829307006 /* DotDirectClient.swift */; };
@@ -125,6 +130,11 @@
 		D1E2F3A4B5C6071829306006 /* GeminiWebDirectClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiWebDirectClient.swift; sourceTree = "<group>"; };
 		D1E2F3A4B5C6071829306008 /* GeminiWebDirectLoginSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiWebDirectLoginSheet.swift; sourceTree = "<group>"; };
 		D1E2F3A4B5C607182930600A /* GeminiWebDirectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiWebDirectTests.swift; sourceTree = "<group>"; };
+		A7B8C9D0E1F2031425369002 /* GeminiOAuthAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiOAuthAuth.swift; sourceTree = "<group>"; };
+		A7B8C9D0E1F2031425369004 /* GeminiOAuthProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiOAuthProtocol.swift; sourceTree = "<group>"; };
+		A7B8C9D0E1F2031425369006 /* GeminiOAuthClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiOAuthClient.swift; sourceTree = "<group>"; };
+		A7B8C9D0E1F2031425369008 /* GeminiOAuthLoginSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiOAuthLoginSheet.swift; sourceTree = "<group>"; };
+		A7B8C9D0E1F203142536900A /* GeminiOAuthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeminiOAuthTests.swift; sourceTree = "<group>"; };
 		E1F2A3B4C5D6071829307002 /* DotDirectAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DotDirectAuth.swift; sourceTree = "<group>"; };
 		E1F2A3B4C5D6071829307004 /* DotDirectProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DotDirectProtocol.swift; sourceTree = "<group>"; };
 		E1F2A3B4C5D6071829307006 /* DotDirectClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DotDirectClient.swift; sourceTree = "<group>"; };
@@ -158,6 +168,9 @@
 				D1E2F3A4B5C6071829306002 /* GeminiWebDirectAuth.swift */,
 				D1E2F3A4B5C6071829306006 /* GeminiWebDirectClient.swift */,
 				D1E2F3A4B5C6071829306004 /* GeminiWebDirectProtocol.swift */,
+				A7B8C9D0E1F2031425369002 /* GeminiOAuthAuth.swift */,
+				A7B8C9D0E1F2031425369006 /* GeminiOAuthClient.swift */,
+				A7B8C9D0E1F2031425369004 /* GeminiOAuthProtocol.swift */,
 				C9D1E2F3A4B5061728395002 /* HarkDirectAuth.swift */,
 				C9D1E2F3A4B5061728395006 /* HarkDirectClient.swift */,
 				C9D1E2F3A4B5061728395004 /* HarkSyncEngine.swift */,
@@ -216,6 +229,7 @@
 				B8C2D3E4F5A6071829304C22 /* SidebarDrawer.swift */,
 				C9D1E2F3A4B5061728395008 /* HarkDirectLoginSheet.swift */,
 				D1E2F3A4B5C6071829306008 /* GeminiWebDirectLoginSheet.swift */,
+				A7B8C9D0E1F2031425369008 /* GeminiOAuthLoginSheet.swift */,
 				E1F2A3B4C5D6071829307008 /* DotDirectLoginSheet.swift */,
 				F1A2B3C4D5E607182930800A /* MuseDirectLoginSheet.swift */,
 			);
@@ -261,6 +275,7 @@
 				063FAFCB0FC48429332792E7 /* SyncProtocolTests.swift */,
 				C9D1E2F3A4B506172839500A /* HarkDirectTests.swift */,
 				D1E2F3A4B5C607182930600A /* GeminiWebDirectTests.swift */,
+				A7B8C9D0E1F203142536900A /* GeminiOAuthTests.swift */,
 				E1F2A3B4C5D607182930700A /* DotDirectTests.swift */,
 				F1A2B3C4D5E607182930800C /* MuseDirectTests.swift */,
 				A2B3C4D5E6F7081920319004 /* LocalRoomOrchestratorTests.swift */,
@@ -402,6 +417,10 @@
 				D1E2F3A4B5C6071829306003 /* GeminiWebDirectProtocol.swift in Sources */,
 				D1E2F3A4B5C6071829306005 /* GeminiWebDirectClient.swift in Sources */,
 				D1E2F3A4B5C6071829306007 /* GeminiWebDirectLoginSheet.swift in Sources */,
+				A7B8C9D0E1F2031425369001 /* GeminiOAuthAuth.swift in Sources */,
+				A7B8C9D0E1F2031425369003 /* GeminiOAuthProtocol.swift in Sources */,
+				A7B8C9D0E1F2031425369005 /* GeminiOAuthClient.swift in Sources */,
+				A7B8C9D0E1F2031425369007 /* GeminiOAuthLoginSheet.swift in Sources */,
 				E1F2A3B4C5D6071829307001 /* DotDirectAuth.swift in Sources */,
 				E1F2A3B4C5D6071829307003 /* DotDirectProtocol.swift in Sources */,
 				E1F2A3B4C5D6071829307005 /* DotDirectClient.swift in Sources */,
@@ -425,6 +444,7 @@
 				0DB9B3C5B66B7B8C7493110C /* SyncProtocolTests.swift in Sources */,
 				C9D1E2F3A4B5061728395009 /* HarkDirectTests.swift in Sources */,
 				D1E2F3A4B5C6071829306009 /* GeminiWebDirectTests.swift in Sources */,
+				A7B8C9D0E1F2031425369009 /* GeminiOAuthTests.swift in Sources */,
 				E1F2A3B4C5D6071829307009 /* DotDirectTests.swift in Sources */,
 				F1A2B3C4D5E607182930800B /* MuseDirectTests.swift in Sources */,
 				A2B3C4D5E6F7081920319003 /* LocalRoomOrchestratorTests.swift in Sources */,

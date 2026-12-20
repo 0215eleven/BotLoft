@@ -19,6 +19,7 @@ struct SyncSettingsView: View {
     @State private var relayError: String?
     @State private var showHarkDirectLogin = false
     @State private var showGeminiWebDirectLogin = false
+    @State private var showGeminiOAuthLogin = false
     @State private var showDotDirectLogin = false
     @State private var showMuseDirectLogin = false
     @State private var showDesktopBridgeSection = false
@@ -40,6 +41,7 @@ struct SyncSettingsView: View {
                 }
                 sectionLabel(String(localized: "Settings.DirectAgents.Section", defaultValue: "Direct Agents (On-Device)"))
                     .padding(.top, 2)
+                geminiOAuthCard
                 geminiWebDirectCard
                 dotDirectCard
                 museDirectCard
@@ -112,6 +114,11 @@ struct SyncSettingsView: View {
         .sheet(isPresented: $showGeminiWebDirectLogin) {
             GeminiWebDirectLoginSheet(store: store) {
                 showGeminiWebDirectLogin = false
+            }
+        }
+        .sheet(isPresented: $showGeminiOAuthLogin) {
+            GeminiOAuthLoginSheet(store: store) {
+                showGeminiOAuthLogin = false
             }
         }
         .sheet(isPresented: $showDotDirectLogin) {
@@ -514,6 +521,116 @@ struct SyncSettingsView: View {
                     if store.harkDirectCredentials != nil {
                         Button {
                             store.signOutHarkDirect()
+                        } label: {
+                            Text(String(localized: "Hark.Direct.SignOut", defaultValue: "Sign Out"))
+                                .font(ArkFont.semibold(12.5))
+                                .foregroundStyle(ArkTheme.rose)
+                                .padding(.horizontal, 14)
+                                .frame(height: 36)
+                                .background(ArkTheme.rose.opacity(0.12), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(14)
+            .liquidGlassCard(cornerRadius: 20)
+        }
+    }
+
+    private var geminiOAuthCard: some View {
+        let signedIn = store.isGeminiOAuthSignedIn
+        let expired = store.geminiOAuthAuthExpired
+        let accountLabel: String = {
+            let base = store.geminiOAuthCredentials?.email ?? "accounts.google.com"
+            if let proj = store.geminiOAuthCredentials?.gcpProjectId, !proj.isEmpty {
+                return "\(base) · \(proj)"
+            }
+            return base
+        }()
+
+        return VStack(alignment: .leading, spacing: 7) {
+            sectionLabel(String(localized: "GeminiOAuth.SettingsSection", defaultValue: "Gemini OAuth Direct (On-Device)"))
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    PlatformIconView(platform: .geminiOAuth, size: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(String(localized: "GeminiOAuth.CardTitle", defaultValue: "Gemini OAuth Direct"))
+                                .font(ArkFont.semibold(14))
+                                .foregroundStyle(.primary)
+                            if signedIn {
+                                Text("OAuth")
+                                    .font(ArkFont.mono(9.5))
+                                    .foregroundStyle(ArkTheme.emerald)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(ArkTheme.emerald.opacity(0.14), in: Capsule())
+                            } else if expired {
+                                Text(String(localized: "Hark.Direct.ExpiredTag", defaultValue: "Expired"))
+                                    .font(ArkFont.mono(9.5))
+                                    .foregroundStyle(ArkTheme.amber)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(ArkTheme.amber.opacity(0.14), in: Capsule())
+                            }
+                        }
+                        Text(
+                            signedIn
+                                ? accountLabel
+                                : (expired
+                                    ? String(localized: "GeminiOAuth.Error.SessionExpired", defaultValue: "Google OAuth authorization expired. Please sign in again.")
+                                    : String(localized: "GeminiOAuth.NotSignedIn", defaultValue: "Authorize Google on this iPhone to chat directly via Cloud Code Assist without cookies or a computer."))
+                        )
+                        .font(ArkFont.regular(11.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                    }
+                    Spacer(minLength: 4)
+                }
+
+                HStack(alignment: .top, spacing: 7) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(ArkTheme.amber)
+                        .padding(.top, 2)
+                    Text(String(
+                        localized: "GeminiOAuth.RiskNotice",
+                        defaultValue: "Third-party use of this OAuth authorization may cause Gemini CLI / Code Assist access to be suspended. A secondary Google account is recommended."
+                    ))
+                    .font(ArkFont.regular(11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(9)
+                .background(ArkTheme.amber.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                HStack(spacing: 8) {
+                    Button {
+                        showGeminiOAuthLogin = true
+                    } label: {
+                        Text(
+                            signedIn
+                                ? String(localized: "Hark.Direct.Reconnect", defaultValue: "Re-sign In")
+                                : (expired
+                                    ? String(localized: "Hark.Direct.SignInAgain", defaultValue: "Sign In Again")
+                                    : String(localized: "GeminiOAuth.SignIn", defaultValue: "Authorize Google"))
+                        )
+                        .font(ArkFont.semibold(12.5))
+                        .foregroundStyle(signedIn ? .primary : ArkTheme.onInk)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .background(
+                            signedIn ? AnyShapeStyle(ArkTheme.subtleFill) : AnyShapeStyle(ArkTheme.ink),
+                            in: Capsule()
+                        )
+                    }
+                    .buttonStyle(.plain)
+
+                    if store.geminiOAuthCredentials != nil {
+                        Button {
+                            store.signOutGeminiOAuth()
                         } label: {
                             Text(String(localized: "Hark.Direct.SignOut", defaultValue: "Sign Out"))
                                 .font(ArkFont.semibold(12.5))

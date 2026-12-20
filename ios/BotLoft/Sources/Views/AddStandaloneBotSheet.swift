@@ -35,7 +35,9 @@ struct AddBotPickerSheet: View {
                             ForEach(PlatformId.pickerOrder) { platform in
                                 PlatformPickerCard(
                                     platform: platform,
-                                    isAdded: store.hasStandaloneWebBot(for: platform)
+                                    isAdded: platform == .geminiOAuth
+                                        ? store.isGeminiOAuthSignedIn
+                                        : store.hasStandaloneWebBot(for: platform)
                                 ) {
                                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                     dismiss()

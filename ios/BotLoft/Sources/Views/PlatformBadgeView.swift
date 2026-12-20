@@ -234,6 +234,7 @@ extension PlatformId {
         case .cue: return UIColor(red: 0.26, green: 0.62, blue: 0.98, alpha: 1)
         case .orca: return UIColor(red: 0.13, green: 0.13, blue: 0.14, alpha: 1)
         case .geminiWeb: return UIColor(red: 0.26, green: 0.52, blue: 0.96, alpha: 1)
+        case .geminiOAuth: return UIColor(red: 0.16, green: 0.48, blue: 0.95, alpha: 1)
         }
     }
     var brandColor: Color {
@@ -247,6 +248,7 @@ extension PlatformId {
         case .cue: return Color(red: 0.26, green: 0.62, blue: 0.98)
         case .orca: return Color(red: 0.13, green: 0.13, blue: 0.14)
         case .geminiWeb: return Color(red: 0.26, green: 0.52, blue: 0.96)
+        case .geminiOAuth: return Color(red: 0.16, green: 0.48, blue: 0.95)
         }
     }
 }
@@ -308,7 +310,7 @@ extension PlatformId {
         case .antigravity: return "MarkAntigravity"
         case .cue: return "MarkCue"
         case .orca: return "MarkOrca"
-        case .geminiWeb: return "MarkGeminiWeb"
+        case .geminiWeb, .geminiOAuth: return "MarkGeminiWeb"
         }
     }
 

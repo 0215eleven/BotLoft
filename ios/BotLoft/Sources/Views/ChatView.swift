@@ -34,6 +34,7 @@ struct ChatView: View {
     @State private var showHarkDirectLogin = false
     @State private var showHarkProjectsSheet = false
     @State private var showGeminiWebDirectLogin = false
+    @State private var showGeminiOAuthLogin = false
     @State private var showDotDirectLogin = false
     @State private var showMuseDirectLogin = false
     /// Global y of the header's bottom edge / composer's top edge, for the edge scrims.
@@ -131,6 +132,11 @@ struct ChatView: View {
                 showGeminiWebDirectLogin = false
             }
         }
+        .sheet(isPresented: $showGeminiOAuthLogin) {
+            GeminiOAuthLoginSheet(store: store) {
+                showGeminiOAuthLogin = false
+            }
+        }
         .sheet(isPresented: $showDotDirectLogin) {
             DotDirectLoginSheet(store: store) {
                 showDotDirectLogin = false
@@ -147,11 +153,13 @@ struct ChatView: View {
         let isTyping = store.typingByBotId[bot.id] == true
         let isDirectHark = store.isHarkDirectActive(for: bot)
         let isDirectGeminiWeb = store.isGeminiWebDirectActive(for: bot)
+        let isDirectGeminiOAuth = store.isGeminiOAuthActive(for: bot)
         let isDirectDot = store.isDotDirectActive(for: bot)
         let isDirectMuse = store.isMuseDirectActive(for: bot)
         let canSend = store.canSend(to: bot)
-        let canAttach = (store.connectionState.isBridgeConnected && !isDirectHark && !isDirectGeminiWeb && !isDirectDot && !isDirectMuse)
+        let canAttach = (store.connectionState.isBridgeConnected && !isDirectHark && !isDirectGeminiWeb && !isDirectGeminiOAuth && !isDirectDot && !isDirectMuse)
             || (isDirectGeminiWeb && store.isGeminiWebDirectSignedIn)
+            || (isDirectGeminiOAuth && store.isGeminiOAuthSignedIn)
             || (isDirectDot && store.isDotDirectSignedIn && store.selectedDotModelId.isEmpty)
             || (isDirectMuse && store.isMuseDirectSignedIn)
 
@@ -260,6 +268,12 @@ struct ChatView: View {
                         .padding(.bottom, 6)
                 }
 
+                if isDirectGeminiOAuth && store.isGeminiOAuthSignedIn {
+                    geminiOAuthControlsBar(for: bot)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 6)
+                }
+
                 if isDirectDot && store.isDotDirectSignedIn {
                     dotDirectControlsBar(for: bot)
                         .padding(.horizontal, 14)
@@ -305,6 +319,20 @@ struct ChatView: View {
                 } else if isDirectGeminiWeb, let err = store.geminiWebDirectStatusError, !err.isEmpty {
                     directStatusErrorPill(err) {
                         store.geminiWebDirectStatusError = nil
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
+                }
+
+                if isDirectGeminiOAuth && !store.isGeminiOAuthSignedIn {
+                    GeminiOAuthAuthBanner(expired: store.geminiOAuthAuthExpired) {
+                        showGeminiOAuthLogin = true
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
+                } else if isDirectGeminiOAuth, let err = store.geminiOAuthStatusError, !err.isEmpty {
+                    directStatusErrorPill(err) {
+                        store.geminiOAuthStatusError = nil
                     }
                     .padding(.horizontal, 14)
                     .padding(.bottom, 6)
@@ -804,6 +832,74 @@ struct ChatView: View {
         .liquidGlassCard(cornerRadius: 14, accentBorder: ArkTheme.rose.opacity(0.35))
     }
 
+    /// Floating sub-header bar for Gemini OAuth Direct: model selector + New Chat action.
+    private func geminiOAuthControlsBar(for bot: SyncedBot) -> some View {
+        let selectedModel = store.selectedGeminiOAuthModel
+        return HStack(spacing: 8) {
+            Menu {
+                Section(String(localized: "GeminiWeb.Direct.ModelsSection", defaultValue: "Available Models")) {
+                    ForEach(store.geminiOAuthModels) { model in
+                        Button {
+                            store.selectGeminiOAuthModel(id: model.id)
+                        } label: {
+                            if model.id == selectedModel.id {
+                                Label(model.displayName, systemImage: "checkmark")
+                            } else {
+                                Text(model.displayName)
+                            }
+                        }
+                    }
+                }
+                Divider()
+                Button {
+                    Task { await store.refreshGeminiOAuthModels(force: true) }
+                } label: {
+                    Label(String(localized: "GeminiWeb.Direct.RefreshModels", defaultValue: "Refresh Models"), systemImage: "arrow.clockwise")
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(PlatformId.geminiOAuth.brandColor)
+                    Text(selectedModel.displayName)
+                        .font(ArkFont.semibold(11.5))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .liquidGlassCapsule(interactive: true)
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                store.startNewGeminiOAuthConversation(for: bot)
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(String(localized: "New Chat"))
+                        .font(ArkFont.semibold(11.5))
+                }
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .liquidGlassCapsule(interactive: true)
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 4)
+
+            if store.geminiOAuthModelsLoading {
+                ProgressView()
+                    .controlSize(.mini)
+            }
+        }
+    }
+
     /// Floating sub-header bar for Gemini Web Direct: live model selector (`otAQ7b`) + conversation switcher (`MaZiqc`).
     private func geminiWebDirectControlsBar(for bot: SyncedBot) -> some View {
         let selectedModel = store.selectedGeminiWebModel
@@ -1166,6 +1262,15 @@ struct ChatView: View {
                 return String(localized: "Hark.Direct.Badge", defaultValue: "Direct")
             }
             if store.geminiWebDirectAuthExpired {
+                return String(localized: "Hark.Direct.ExpiredBadge", defaultValue: "Direct · Expired")
+            }
+            return String(localized: "Hark.Direct.SignInBadge", defaultValue: "Direct · Sign In")
+        }
+        if store.isGeminiOAuthActive(for: bot) {
+            if store.isGeminiOAuthSignedIn {
+                return "OAuth"
+            }
+            if store.geminiOAuthAuthExpired {
                 return String(localized: "Hark.Direct.ExpiredBadge", defaultValue: "Direct · Expired")
             }
             return String(localized: "Hark.Direct.SignInBadge", defaultValue: "Direct · Sign In")
@@ -1740,6 +1845,53 @@ private struct HarkDirectAuthBanner: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .liquidGlassCard(cornerRadius: 18, accentBorder: (expired ? ArkTheme.amber : PlatformId.hark.brandColor).opacity(0.35))
+    }
+}
+
+private struct GeminiOAuthAuthBanner: View {
+    let expired: Bool
+    let onTapSignIn: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: expired ? "exclamationmark.triangle.fill" : "person.badge.key.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(expired ? ArkTheme.amber : PlatformId.geminiOAuth.brandColor)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(
+                    expired
+                        ? String(localized: "GeminiOAuth.ExpiredBannerTitle", defaultValue: "Gemini OAuth Authorization Expired")
+                        : String(localized: "GeminiOAuth.SignInBannerTitle", defaultValue: "Authorize Gemini OAuth Direct")
+                )
+                .font(ArkFont.semibold(13))
+                .foregroundStyle(.primary)
+                Text(
+                    expired
+                        ? String(localized: "GeminiOAuth.ExpiredBannerSubtitle", defaultValue: "Re-authorize Google to continue direct chat on this iPhone.")
+                        : String(localized: "GeminiOAuth.SignInBannerSubtitle", defaultValue: "Authorize with Google via in-app Safari — no computer or cookies needed.")
+                )
+                .font(ArkFont.regular(11.5))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+            }
+            Spacer(minLength: 4)
+            Button(action: onTapSignIn) {
+                Text(
+                    expired
+                        ? String(localized: "Hark.Direct.SignInAgain", defaultValue: "Sign In Again")
+                        : String(localized: "GeminiOAuth.SignIn", defaultValue: "Authorize Google")
+                )
+                .font(ArkFont.semibold(12))
+                .foregroundStyle(ArkTheme.onInk)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(ArkTheme.ink, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .liquidGlassCard(cornerRadius: 18, accentBorder: (expired ? ArkTheme.amber : PlatformId.geminiOAuth.brandColor).opacity(0.35))
     }
 }
 

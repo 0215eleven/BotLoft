@@ -5,6 +5,8 @@ import Foundation
 public struct LocalRoomDirectContext: Sendable {
     public let geminiCredentials: GeminiWebDirectCredentials?
     public let geminiModel: GeminiWebModelOption?
+    public let geminiOAuthCredentials: GeminiOAuthCredentials?
+    public let geminiOAuthModelId: String
     public let dotCredentials: DotDirectCredentials?
     public let dotModelId: String
     public let dotProfile: DotDirectProfile?
@@ -18,6 +20,8 @@ public struct LocalRoomDirectContext: Sendable {
     public init(
         geminiCredentials: GeminiWebDirectCredentials?,
         geminiModel: GeminiWebModelOption?,
+        geminiOAuthCredentials: GeminiOAuthCredentials? = nil,
+        geminiOAuthModelId: String = GeminiOAuthModelOption.defaultModelId,
         dotCredentials: DotDirectCredentials?,
         dotModelId: String,
         dotProfile: DotDirectProfile?,
@@ -28,6 +32,8 @@ public struct LocalRoomDirectContext: Sendable {
     ) {
         self.geminiCredentials = geminiCredentials
         self.geminiModel = geminiModel
+        self.geminiOAuthCredentials = geminiOAuthCredentials
+        self.geminiOAuthModelId = geminiOAuthModelId
         self.dotCredentials = dotCredentials
         self.dotModelId = dotModelId
         self.dotProfile = dotProfile
@@ -295,6 +301,35 @@ public enum LocalRoomOrchestrator {
                 ? existingSessionId
                 : GeminiWebDirectProtocol.normalizeConversationId(snap.conversationId)
             return LocalRoomMemberReply(text: text, media: media, updatedSessionId: nextSid)
+
+        case .geminiOAuth:
+            guard let creds = context.geminiOAuthCredentials, creds.isUsableOrRefreshable() else {
+                throw LocalRoomError.notSignedIn(member.name)
+            }
+            let sessionId = (existingSessionId?.isEmpty == false)
+                ? existingSessionId!
+                : "room_\(UUID().uuidString.lowercased())"
+            let finalUpdate = try await GeminiOAuthClient.shared.streamChat(
+                credentials: creds,
+                modelId: context.geminiOAuthModelId,
+                sessionId: sessionId,
+                history: [],
+                prompt: prompt,
+                attachments: []
+            ) { partial in
+                if !partial.text.isEmpty {
+                    await onPartialText(partial.text)
+                }
+            }
+            let text = finalUpdate.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty || !finalUpdate.media.isEmpty else {
+                throw LocalRoomError.emptyReply(member.name)
+            }
+            return LocalRoomMemberReply(
+                text: text,
+                media: finalUpdate.media,
+                updatedSessionId: sessionId
+            )
 
         case .dot:
             guard let creds = context.dotCredentials, creds.isUsableOrRefreshable() else {
