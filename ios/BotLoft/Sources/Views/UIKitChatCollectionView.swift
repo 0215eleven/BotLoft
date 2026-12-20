@@ -625,7 +625,10 @@ private final class ChatMessageCell: UICollectionViewCell {
             bottomConstraint
         ])
 
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        // The text size is a trait too: changing it in Settings re-renders the message.
+        registerForTraitChanges(
+            [UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self]
+        ) { (self: Self, _) in
             self.applyBubbleChrome()
             self.refreshTextStyling()
         }
@@ -753,7 +756,7 @@ private final class ChatMessageCell: UICollectionViewCell {
         messageTextView.attributedText = RenderCache.shared.markdownAttributedString(
             for: currentText,
             isUser: currentIsUser,
-            fontSize: 15.0,
+            fontSize: ArkFont.scaled(15.0),
             lineSpacing: 4.0,
             textColor: textColor,
             linkColor: linkColor,

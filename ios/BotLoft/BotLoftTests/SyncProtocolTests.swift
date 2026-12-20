@@ -305,6 +305,30 @@ final class SyncProtocolTests: XCTestCase {
         XCTAssertEqual(firstMd.string, "Hello BotLoft code")
     }
 
+    func testChatTextFollowsTheSystemTextSize() {
+        // Message text scales freely; short labels stop at 1.6 times their design size.
+        XCTAssertGreaterThan(ArkFont.scaled(15), 0)
+        XCTAssertLessThanOrEqual(ArkFont.scaledLabelSize(10), 10 * ArkFont.maxLabelScale + 0.001)
+        XCTAssertLessThanOrEqual(ArkFont.scaledLabelSize(10), ArkFont.scaled(10) + 0.001)
+        XCTAssertEqual(ArkFont.uiRegular(10).pointSize, ArkFont.scaledLabelSize(10), accuracy: 0.01)
+        XCTAssertEqual(ArkFont.uiMono(10).pointSize, ArkFont.scaledLabelSize(10), accuracy: 0.01)
+
+        // The same text at two sizes is rendered and cached separately, so a size change shows.
+        func pointSize(_ fontSize: CGFloat) -> CGFloat? {
+            let rendered = RenderCache.shared.markdownAttributedString(
+                for: "plain words",
+                isUser: false,
+                fontSize: fontSize,
+                textColor: .label,
+                linkColor: .systemBlue,
+                colorSignature: "size-test"
+            )
+            return (rendered.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)?.pointSize
+        }
+        XCTAssertEqual(pointSize(15) ?? 0, 15, accuracy: 0.01)
+        XCTAssertEqual(pointSize(24) ?? 0, 24, accuracy: 0.01)
+    }
+
     func testRenderCacheDecodesStoredMediaThroughItsReference() async {
         RenderCache.shared.clearAll()
         let pngDataUri = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="

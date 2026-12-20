@@ -503,7 +503,10 @@ private final class RoomMessageCell: UICollectionViewCell {
             rowBottomConstraint
         ])
 
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        // The text size is a trait too: changing it in Settings re-renders the message.
+        registerForTraitChanges(
+            [UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self]
+        ) { (self: Self, _) in
             self.applyBubbleChrome()
             self.refreshTextStyling()
         }
@@ -658,7 +661,7 @@ private final class RoomMessageCell: UICollectionViewCell {
         messageTextView.attributedText = RenderCache.shared.markdownAttributedString(
             for: currentBodyText,
             isUser: currentIsUser,
-            fontSize: 14.5,
+            fontSize: ArkFont.scaled(14.5),
             lineSpacing: 3.5,
             textColor: textColor,
             linkColor: linkColor,
