@@ -12,6 +12,8 @@ public enum DotDirectError: LocalizedError, Sendable {
     case cancelled
     case uploadFailed(String)
     case turnTimedOut
+    /// The turn ended without any text; carries the status the server reported, if any.
+    case emptyReply(String?)
 
     public var isAuthFailure: Bool {
         switch self {
@@ -34,6 +36,14 @@ public enum DotDirectError: LocalizedError, Sendable {
         case .uploadFailed(let msg): return msg
         case .turnTimedOut:
             return String(localized: "Dot.Direct.TurnTimedOut", defaultValue: "Dot is still working after 15 minutes, so BotLoft stopped waiting. The reply so far is kept and may be incomplete.")
+        case .emptyReply(let status):
+            guard let status, !status.isEmpty, status != "completed" else {
+                return String(localized: "Dot.Direct.EmptyReply", defaultValue: "Dot finished this turn without a text reply. Please try again.")
+            }
+            return String.localizedStringWithFormat(
+                String(localized: "Dot.Direct.EmptyReplyStatus", defaultValue: "Dot ended this turn without a text reply (status: %@). Please try again."),
+                status
+            )
         }
     }
 }
@@ -827,50 +837,18 @@ public actor DotDirectClient {
         onUpdate: @escaping @Sendable (DotNativeTurnUpdate) async -> Void
     ) async throws -> DotNativeTurnUpdate {
         let activeCreds = try await ensureFreshCredentials(credentials)
-        let ws = openAppServerWebSocket(credentials: activeCreds)
+        let prepared = try await openNativeThread(
+            credentials: activeCreds,
+            requestedThreadId: requestedThreadId,
+            model: model
+        )
+        let ws = prepared.ws
+        let activeThreadId = prepared.threadId
+        var nextId = prepared.nextId
         let trackingKey = turnKey ?? UUID().uuidString
         defer {
             activeNativeTurns.removeValue(forKey: trackingKey)
             ws.cancel(with: .normalClosure, reason: nil)
-        }
-
-        var nextId = 1
-        let initId = nextId
-        nextId += 1
-        let clientInfo: [String: Any] = ["name": "chatgpt-web", "title": "ChatGPT Dot", "version": "1.0.0"]
-        let caps: [String: Any] = ["experimentalApi": true]
-        try await sendRPC(ws: ws, id: initId, method: "initialize", params: ["clientInfo": clientInfo, "capabilities": caps])
-        _ = try await waitForRPCResponse(ws: ws, expectedId: initId)
-        try await sendNotification(ws: ws, method: "initialized")
-
-        var activeThreadId = ""
-        if let requested = requestedThreadId?.trimmingCharacters(in: .whitespacesAndNewlines), !requested.isEmpty {
-            let resumeId = nextId
-            nextId += 1
-            let resumeParams = DotDirectProtocol.buildThreadResumeParams(threadId: requested, model: model)
-            try await sendRPC(ws: ws, id: resumeId, method: "thread/resume", params: resumeParams)
-            if let res = try? await waitForRPCResponse(ws: ws, expectedId: resumeId),
-               let dict = res as? [String: Any],
-               let thread = dict["thread"] as? [String: Any],
-               let tid = thread["id"] as? String, !tid.isEmpty {
-                activeThreadId = tid
-            } else {
-                activeThreadId = requested
-            }
-        }
-        if activeThreadId.isEmpty {
-            let startId = nextId
-            nextId += 1
-            let startParams = DotDirectProtocol.buildThreadStartParams(model: model)
-            try await sendRPC(ws: ws, id: startId, method: "thread/start", params: startParams)
-            let res = try await waitForRPCResponse(ws: ws, expectedId: startId)
-            if let dict = res as? [String: Any],
-               let thread = dict["thread"] as? [String: Any],
-               let tid = thread["id"] as? String, !tid.isEmpty {
-                activeThreadId = tid
-            } else {
-                activeThreadId = UUID().uuidString.lowercased()
-            }
         }
 
         activeNativeTurns[trackingKey] = ActiveNativeTurn(ws: ws, threadId: activeThreadId, turnId: nil)
@@ -941,6 +919,8 @@ public actor DotDirectClient {
                    let turnObj = resObj["turn"] as? [String: Any],
                    let tid = turnObj["id"] as? String, !tid.isEmpty {
                     activeNativeTurns[trackingKey]?.turnId = tid
+                    // Follow this turn only, not one that was already running in the thread.
+                    accumulator.pinTurn(tid)
                 }
                 continue
             }
@@ -957,6 +937,24 @@ public actor DotDirectClient {
             case .failed(let msg):
                 throw DotDirectError.httpError(400, msg)
             case .update(let snap):
+                if snap.done, snap.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    // The turn ended without streaming any text. Dot may still have written its
+                    // reply to the thread, so read it back before reporting an empty turn.
+                    let recovered = await readLatestNativeReplyText(credentials: activeCreds, threadId: activeThreadId)
+                    guard !recovered.isEmpty else {
+                        throw DotDirectError.emptyReply(accumulator.completionStatus)
+                    }
+                    let filled = DotNativeTurnUpdate(
+                        messageId: snap.messageId,
+                        threadId: snap.threadId,
+                        text: recovered,
+                        thought: snap.thought,
+                        tools: snap.tools,
+                        done: true
+                    )
+                    await onUpdate(filled)
+                    return filled
+                }
                 await onUpdate(snap)
                 if snap.done {
                     return snap
@@ -965,6 +963,98 @@ public actor DotDirectClient {
         }
 
         throw DotDirectError.turnTimedOut
+    }
+
+    /// Opens the App-Server socket and starts or resumes the thread. Nothing has been asked of
+    /// Dot at this point, so a dropped connection is retried once on a fresh socket.
+    private func openNativeThread(
+        credentials: DotDirectCredentials,
+        requestedThreadId: String?,
+        model: String
+    ) async throws -> (ws: URLSessionWebSocketTask, threadId: String, nextId: Int) {
+        var attempt = 0
+        while true {
+            let ws = openAppServerWebSocket(credentials: credentials)
+            do {
+                let ready = try await prepareNativeThread(ws: ws, requestedThreadId: requestedThreadId, model: model)
+                return (ws, ready.threadId, ready.nextId)
+            } catch {
+                ws.cancel(with: .normalClosure, reason: nil)
+                guard attempt == 0, Self.isRetryableConnectionError(error) else { throw error }
+                attempt += 1
+                try await Task.sleep(nanoseconds: 700_000_000)
+            }
+        }
+    }
+
+    /// True for a connection that dropped or could not be made, as opposed to an answer from
+    /// the server or a cancellation.
+    static func isRetryableConnectionError(_ error: Error) -> Bool {
+        if error is CancellationError { return false }
+        if let dotError = error as? DotDirectError {
+            if case .network = dotError { return true }
+            return false
+        }
+        if let urlError = error as? URLError { return urlError.code != .cancelled }
+        return (error as NSError).domain == NSPOSIXErrorDomain
+    }
+
+    /// The reply Dot wrote for the latest user message of a thread, read back from the server.
+    private func readLatestNativeReplyText(credentials: DotDirectCredentials, threadId: String) async -> String {
+        guard !threadId.isEmpty,
+              let result = try? await performAppServerUnaryRPC(
+                  credentials: credentials,
+                  method: "thread/read",
+                  params: ["threadId": threadId, "includeTurns": true]
+              ) else { return "" }
+        return DotDirectProtocol.latestNativeReplyText(from: result)
+    }
+
+    private func prepareNativeThread(
+        ws: URLSessionWebSocketTask,
+        requestedThreadId: String?,
+        model: String
+    ) async throws -> (threadId: String, nextId: Int) {
+        var nextId = 1
+        let initId = nextId
+        nextId += 1
+        let clientInfo: [String: Any] = ["name": "chatgpt-web", "title": "ChatGPT Dot", "version": "1.0.0"]
+        let caps: [String: Any] = ["experimentalApi": true]
+        try await sendRPC(ws: ws, id: initId, method: "initialize", params: ["clientInfo": clientInfo, "capabilities": caps])
+        _ = try await waitForRPCResponse(ws: ws, expectedId: initId)
+        try await sendNotification(ws: ws, method: "initialized")
+
+        var activeThreadId = ""
+        if let requested = requestedThreadId?.trimmingCharacters(in: .whitespacesAndNewlines), !requested.isEmpty {
+            let resumeId = nextId
+            nextId += 1
+            let resumeParams = DotDirectProtocol.buildThreadResumeParams(threadId: requested, model: model)
+            try await sendRPC(ws: ws, id: resumeId, method: "thread/resume", params: resumeParams)
+            if let res = try? await waitForRPCResponse(ws: ws, expectedId: resumeId),
+               let dict = res as? [String: Any],
+               let thread = dict["thread"] as? [String: Any],
+               let tid = thread["id"] as? String, !tid.isEmpty {
+                activeThreadId = tid
+            } else {
+                activeThreadId = requested
+            }
+        }
+        if activeThreadId.isEmpty {
+            let startId = nextId
+            nextId += 1
+            let startParams = DotDirectProtocol.buildThreadStartParams(model: model)
+            try await sendRPC(ws: ws, id: startId, method: "thread/start", params: startParams)
+            let res = try await waitForRPCResponse(ws: ws, expectedId: startId)
+            if let dict = res as? [String: Any],
+               let thread = dict["thread"] as? [String: Any],
+               let tid = thread["id"] as? String, !tid.isEmpty {
+                activeThreadId = tid
+            } else {
+                activeThreadId = UUID().uuidString.lowercased()
+            }
+        }
+
+        return (activeThreadId, nextId)
     }
 
     private func performAppServerUnaryRPC(

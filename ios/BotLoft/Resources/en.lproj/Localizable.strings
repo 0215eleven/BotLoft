@@ -268,6 +268,8 @@
 "Dot.Direct.RateLimited" = "ChatGPT Dot rate limit reached (HTTP 429). Please try again shortly.";
 "Dot.Direct.Cancelled" = "Generation cancelled.";
 "Dot.Direct.TurnTimedOut" = "Dot is still working after 15 minutes, so BotLoft stopped waiting. The reply so far is kept and may be incomplete.";
+"Dot.Direct.EmptyReply" = "Dot finished this turn without a text reply. Please try again.";
+"Dot.Direct.EmptyReplyStatus" = "Dot ended this turn without a text reply (status: %@). Please try again.";
 "Dot.Direct.NotEnabled" = "Dot is not enabled on this ChatGPT plan.";
 "Dot.Direct.SignInBannerTitle" = "Chat Directly with ChatGPT Dot";
 "Dot.Direct.SignInBannerSubtitle" = "Sign in on this iPhone to chat with ChatGPT Dot even when your computer is offline.";

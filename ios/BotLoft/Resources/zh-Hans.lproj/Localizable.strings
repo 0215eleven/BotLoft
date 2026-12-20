@@ -268,6 +268,8 @@
 "Dot.Direct.RateLimited" = "ChatGPT Dot 请求过于频繁（HTTP 429），请稍后再试。";
 "Dot.Direct.Cancelled" = "已取消生成。";
 "Dot.Direct.TurnTimedOut" = "Dot 运行超过 15 分钟仍未结束，BotLoft 已停止等待。已收到的回复会保留，但可能不完整。";
+"Dot.Direct.EmptyReply" = "Dot 这一轮已结束，但没有返回文字回复。请重试。";
+"Dot.Direct.EmptyReplyStatus" = "Dot 这一轮没有返回文字回复（状态：%@）。请重试。";
 "Dot.Direct.NotEnabled" = "当前 ChatGPT 套餐未开通 Dot。";
 "Dot.Direct.SignInBannerTitle" = "开启 ChatGPT Dot 手机直连";
 "Dot.Direct.SignInBannerSubtitle" = "在本机登录 ChatGPT 后，电脑离线时也能在原生聊天页直连 Dot。";

@@ -177,6 +177,120 @@ final class DotDirectTests: XCTestCase {
         }
     }
 
+    func testNativeStreamAccumulatorFollowsOnlyThePinnedTurn() {
+        let acc = DotNativeStreamAccumulator(threadId: "thr_1")
+        // Another turn was already running in the thread when ours was started.
+        _ = acc.push(method: "turn/started", params: ["threadId": "thr_1", "turn": ["id": "turn_other"]])
+        _ = acc.push(method: "item/agentMessage/delta", params: ["threadId": "thr_1", "turnId": "turn_other", "delta": "not ours"])
+        XCTAssertEqual(acc.text, "not ours")
+
+        acc.pinTurn("turn_mine")
+        XCTAssertEqual(acc.remoteTurnId, "turn_mine")
+        XCTAssertEqual(acc.text, "")
+
+        let foreignEnd = acc.push(
+            method: "turn/completed",
+            params: ["threadId": "thr_1", "turn": ["id": "turn_other", "status": "completed"]]
+        )
+        if case .ignored = foreignEnd {} else {
+            XCTFail("The other turn's completion must not end ours")
+        }
+
+        _ = acc.push(method: "item/agentMessage/delta", params: ["threadId": "thr_1", "turnId": "turn_mine", "delta": "Hi all"])
+        let end = acc.push(
+            method: "turn/completed",
+            params: ["threadId": "thr_1", "turn": ["id": "turn_mine", "status": "completed"]]
+        )
+        if case .update(let snap) = end {
+            XCTAssertTrue(snap.done)
+            XCTAssertEqual(snap.text, "Hi all")
+        } else {
+            XCTFail("Expected our turn to complete")
+        }
+    }
+
+    func testNativeTurnEndingWithoutTextReportsWhy() {
+        let withError = DotNativeStreamAccumulator(threadId: "thr_1")
+        let failed = withError.push(
+            method: "turn/completed",
+            params: Self.jsonObject("""
+            {"threadId":"thr_1","turn":{"id":"t1","status":"interrupted","error":{"message":"Usage limit reached"}}}
+            """)
+        )
+        if case .failed(let message) = failed {
+            XCTAssertEqual(message, "Usage limit reached")
+        } else {
+            XCTFail("Expected the turn's own error")
+        }
+
+        let silent = DotNativeStreamAccumulator(threadId: "thr_1")
+        let ended = silent.push(
+            method: "turn/completed",
+            params: ["threadId": "thr_1", "turn": ["id": "t2", "status": "interrupted"]]
+        )
+        if case .update(let snap) = ended {
+            XCTAssertTrue(snap.done)
+            XCTAssertEqual(snap.text, "")
+        } else {
+            XCTFail("Expected a finished turn without text")
+        }
+        XCTAssertEqual(silent.completionStatus, "interrupted")
+
+        XCTAssertEqual(
+            DotDirectError.emptyReply("interrupted").errorDescription?.contains("interrupted"),
+            true
+        )
+        XCTAssertEqual(DotDirectError.emptyReply("completed").errorDescription?.contains("completed"), false)
+        XCTAssertNotNil(DotDirectError.emptyReply(nil).errorDescription)
+    }
+
+    func testLatestNativeReplyTextReadsMessagesAfterTheLastUserMessage() {
+        let thread = Self.jsonObject("""
+        {"thread":{"id":"thr_1","turns":[
+          {"id":"t1","items":[
+            {"type":"userMessage","id":"u1","content":[{"type":"text","text":"first question"}]},
+            {"type":"agentMessage","id":"a1","text":"first answer"}
+          ]},
+          {"id":"t2","items":[
+            {"type":"userMessage","id":"u2","content":[{"type":"text","text":"hello everyone"}]},
+            {"type":"reasoning","id":"r1"},
+            {"type":"agentMessage","id":"a2","text":"Hello!"},
+            {"type":"agentMessage","id":"a3","text":" What shall we talk about? "}
+          ]}
+        ]}}
+        """)
+        XCTAssertEqual(DotDirectProtocol.latestNativeReplyText(from: thread), "Hello!\n\nWhat shall we talk about?")
+
+        let unanswered = Self.jsonObject("""
+        {"thread":{"turns":[{"id":"t1","items":[
+          {"type":"userMessage","id":"u1","content":[{"type":"text","text":"anyone?"}]}
+        ]}]}}
+        """)
+        XCTAssertEqual(DotDirectProtocol.latestNativeReplyText(from: unanswered), "")
+        XCTAssertEqual(DotDirectProtocol.latestNativeReplyText(from: Self.jsonObject("""
+        {"thread":{"id":"thr_1"}}
+        """)), "")
+    }
+
+    private static func jsonObject(_ text: String) -> [String: Any] {
+        let parsed = try? JSONSerialization.jsonObject(with: Data(text.utf8))
+        return (parsed as? [String: Any]) ?? [:]
+    }
+
+    func testOnlyDroppedConnectionsAreRetriedBeforeATurnStarts() {
+        XCTAssertTrue(DotDirectClient.isRetryableConnectionError(
+            NSError(domain: NSPOSIXErrorDomain, code: 53, userInfo: nil)
+        ))
+        XCTAssertTrue(DotDirectClient.isRetryableConnectionError(URLError(.networkConnectionLost)))
+        XCTAssertTrue(DotDirectClient.isRetryableConnectionError(DotDirectError.network("socket closed")))
+
+        XCTAssertFalse(DotDirectClient.isRetryableConnectionError(URLError(.cancelled)))
+        XCTAssertFalse(DotDirectClient.isRetryableConnectionError(CancellationError()))
+        XCTAssertFalse(DotDirectClient.isRetryableConnectionError(DotDirectError.cancelled))
+        XCTAssertFalse(DotDirectClient.isRetryableConnectionError(DotDirectError.unauthorized("expired")))
+        XCTAssertFalse(DotDirectClient.isRetryableConnectionError(DotDirectError.httpError(400, "bad model")))
+    }
+
     // MARK: - OpenAI Official OAuth PKCE
 
     func testPKCEPairAndAuthorizeURLParameters() {
