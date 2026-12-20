@@ -42,6 +42,7 @@ struct ChatView: View {
     @State private var chromeComposerTopY: CGFloat = 0
     @FocusState private var composerFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     private var bot: SyncedBot? {
         store.snapshot.bots.first { $0.id == botId }
@@ -362,6 +363,9 @@ struct ChatView: View {
                     .padding(.bottom, 6)
                 }
             }
+            // Keep the header and composer in a readable column on iPad and in landscape.
+            .frame(maxWidth: ChatLayoutMetrics.chromeMaxWidth)
+            .frame(maxWidth: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { chromeHeaderBottomY = $0 }
             .task(id: "\(bot.id)-\(bot.activeSessionId ?? "")-\(isDirectHark)-\(store.isHarkDirectSignedIn)") {
                 if isDirectHark && store.isHarkDirectSignedIn {
@@ -455,7 +459,7 @@ struct ChatView: View {
                             }
                         } else {
                             Button {
-                                attachError = String(localized: "Connect to the desktop app before sending photos or videos.")
+                                attachError = String(localized: "Chat.Attach.Unsupported", defaultValue: "This chat can't send photos or videos yet.")
                             } label: {
                                 Image(systemName: "plus")
                                     .font(.system(size: 14, weight: .semibold))
@@ -470,12 +474,13 @@ struct ChatView: View {
                         }
 
                         TextField(
-                            canSend ? String.localizedStringWithFormat(String(localized: "Message %@…"), bot.name) : String(localized: "Offline · Read Only"),
+                            canSend ? String.localizedStringWithFormat(String(localized: "Message %@…"), store.displayName(for: bot)) : String(localized: "Offline · Read Only"),
                             text: $draft,
                             axis: .vertical
                         )
                         .font(ArkFont.regular(15))
-                        .lineLimit(1...5)
+                        // Fewer lines in landscape, where the keyboard leaves little room for messages.
+                        .lineLimit(1...(verticalSizeClass == .compact ? 3 : 5))
                         .focused($composerFocused)
                         .disabled(!canSend)
                         .padding(.horizontal, 4)
@@ -521,6 +526,7 @@ struct ChatView: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(!ready)
+                            .keyboardShortcut(.return, modifiers: .command)
                             .padding(5)
                         }
                     }
@@ -530,6 +536,9 @@ struct ChatView: View {
                 .padding(.top, 6)
                 .padding(.bottom, 10)
             }
+            // Keep the header and composer in a readable column on iPad and in landscape.
+            .frame(maxWidth: ChatLayoutMetrics.chromeMaxWidth)
+            .frame(maxWidth: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { chromeComposerTopY = $0 }
         }
         .background { ArkBackdrop() }

@@ -348,6 +348,7 @@ struct RoomChatView: View {
     let roomId: String
     let onBack: () -> Void
     var backIcon: String = "chevron.left"
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var draft = ""
     @State private var showInspector = false
@@ -563,6 +564,9 @@ struct RoomChatView: View {
                         }
                     }
                 }
+                // Keep the header and composer in a readable column on iPad and in landscape.
+                .frame(maxWidth: ChatLayoutMetrics.chromeMaxWidth)
+                .frame(maxWidth: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { chromeHeaderBottomY = $0 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -615,14 +619,14 @@ struct RoomChatView: View {
                                 draft += prefix + "@"
                             } label: {
                                 Image(systemName: "at")
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(.primary)
-                                    .frame(width: 34, height: 34)
+                                    .frame(width: 32, height: 32)
                                     .background(ArkTheme.subtleFill, in: Circle())
                             }
                             .buttonStyle(.plain)
                             .disabled(!canSend)
-                            .padding(.leading, 6)
+                            .padding(.leading, 5)
                             .padding(.vertical, 5)
                             .accessibilityLabel(String(localized: "Mention Member"))
 
@@ -634,7 +638,7 @@ struct RoomChatView: View {
                                 axis: .vertical
                             )
                             .font(ArkFont.regular(15))
-                            .lineLimit(1...5)
+                            .lineLimit(1...(verticalSizeClass == .compact ? 3 : 5))
                             .disabled(!canSend)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 10)
@@ -653,14 +657,20 @@ struct RoomChatView: View {
                                     }
                                 }
                             } label: {
+                                // Same send button as the single-chat composer.
                                 Image(systemName: "arrow.up")
-                                    .font(.system(size: 14, weight: .bold))
-                                    .foregroundStyle(ready ? ArkTheme.onInk : .secondary)
-                                    .frame(width: 34, height: 34)
-                                    .background(ready ? ArkTheme.ink : ArkTheme.subtleFill, in: Circle())
+                                    .font(.system(size: 13.5, weight: .bold))
+                                    .foregroundStyle(ready ? Color.white : Color.secondary)
+                                    .frame(width: 32, height: 32)
+                                    .background(
+                                        ready ? AnyShapeStyle(ArkTheme.accentGradient) : AnyShapeStyle(ArkTheme.subtleFill),
+                                        in: Circle()
+                                    )
+                                    .animation(.easeOut(duration: 0.15), value: ready)
                             }
                             .buttonStyle(.plain)
                             .disabled(!ready)
+                            .keyboardShortcut(.return, modifiers: .command)
                             .padding(5)
                         }
                         .liquidGlassRect(cornerRadius: 26, interactive: true)
@@ -669,6 +679,9 @@ struct RoomChatView: View {
                     .padding(.top, 6)
                     .padding(.bottom, 10)
                 }
+                // Keep the header and composer in a readable column on iPad and in landscape.
+                .frame(maxWidth: ChatLayoutMetrics.chromeMaxWidth)
+                .frame(maxWidth: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { chromeComposerTopY = $0 }
             }
             .background { ArkBackdrop() }
