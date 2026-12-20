@@ -115,6 +115,27 @@ final class LocalRoomOrchestratorTests: XCTestCase {
         XCTAssertTrue(prompt.contains("What are the top risks?"))
     }
 
+    func testMentionsEveryoneAndDefaultRoomTitle() {
+        XCTAssertTrue(LocalRoomOrchestrator.mentionsEveryone(in: "@all what do you think?"))
+        XCTAssertTrue(LocalRoomOrchestrator.mentionsEveryone(in: "Thoughts, ＠Everyone?"))
+        XCTAssertTrue(LocalRoomOrchestrator.mentionsEveryone(in: "@所有人你们怎么看"))
+        XCTAssertFalse(LocalRoomOrchestrator.mentionsEveryone(in: "@allison please review"))
+        XCTAssertFalse(LocalRoomOrchestrator.mentionsEveryone(in: "mail me at team@all.example"))
+
+        let members = [
+            SyncedRoomMember(botId: "a", name: "ChatGPT Dot", platformId: PlatformId.dot.rawValue),
+            SyncedRoomMember(botId: "b", name: "Gemini Web", platformId: PlatformId.geminiWeb.rawValue),
+            SyncedRoomMember(botId: "c", name: "Meta Muse", platformId: PlatformId.metaMuse.rawValue),
+            SyncedRoomMember(botId: "d", name: "Hark", platformId: PlatformId.hark.rawValue)
+        ]
+        XCTAssertEqual(LocalRoomOrchestrator.defaultRoomTitle(members: members), "Dot · Gemini +2")
+        XCTAssertEqual(LocalRoomOrchestrator.defaultRoomTitle(members: Array(members.prefix(2))), "Dot · Gemini")
+
+        let plan = LocalRoomOrchestrator.initialSpeakerPlan(text: "@all and @Hark go", mode: "manual", members: members)
+        XCTAssertEqual(plan.targets.map(\.botId), ["a", "b", "c", "d"])
+        XCTAssertTrue(plan.runConcurrently)
+    }
+
     func testHarkPromptCarriesOnlyUserWordsAndPlainQuotes() {
         let hark = SyncedRoomMember(botId: "bot_ios_hark_direct", name: "Hark", platformId: PlatformId.hark.rawValue)
         let gemini = SyncedRoomMember(

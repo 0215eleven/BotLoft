@@ -170,6 +170,12 @@ public final class BotLoftStore {
     private var localRoomTasks: [String: Task<Void, Never>] = [:]
     private var localRoomGeneration: [String: UInt64] = [:]
     private var localRoomSessionMap: [String: [String: String]] = [:]
+    private var pendingRoomMessagePartials: [String: [String: SyncedRoomMessage]] = [:]
+    private var pendingRoomLiveReplies: [String: SyncedRoomMessage] = [:]
+    private var roomPartialFlushTask: Task<Void, Never>?
+    private var localRoomMemberTasks: [String: Task<LocalRoomMemberReply, Error>] = [:]
+    private var localRoomMemberReplyIds: [String: String] = [:]
+    private var stoppedRoomMemberKeys: Set<String> = []
 
     private static var cacheUrl: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -3318,7 +3324,7 @@ public final class BotLoftStore {
             }
             let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
             let resolvedTitle = trimmedTitle.isEmpty
-                ? members.map(\.name).joined(separator: " · ")
+                ? LocalRoomOrchestrator.defaultRoomTitle(members: members)
                 : trimmedTitle
             let roomId = LocalRoomOrchestrator.makeLocalRoomId()
             let now = Date().timeIntervalSince1970 * 1000
@@ -3397,6 +3403,135 @@ public final class BotLoftStore {
         saveCacheToDisk()
     }
 
+    /// Agents that can still be added to this on-device room.
+    public func addableRoomBots(roomId: String) -> [SyncedBot] {
+        guard let room = snapshot.collaborationRooms.first(where: { $0.id == roomId }),
+              room.isLocalRoom,
+              room.members.count < CreateRoomRequest.maxMembers else { return [] }
+        let memberIds = Set(room.members.map(\.botId))
+        return eligibleRoomBots.filter { bot in
+            !memberIds.contains(bot.id) && (bot.isStandaloneWeb || isNativeDirectReady(for: bot))
+        }
+    }
+
+    public func addLocalRoomMember(roomId: String, botId: String) {
+        guard let bot = addableRoomBots(roomId: roomId).first(where: { $0.id == botId }) else { return }
+        mutateRoom(roomId: roomId) { room in
+            room.members.append(
+                SyncedRoomMember(
+                    botId: bot.id,
+                    name: BotDisplayName.dedupe(bot.name),
+                    platformId: bot.platformId.rawValue,
+                    role: "member",
+                    state: "idle",
+                    detail: nil
+                )
+            )
+            room.updatedAtMs = Date().timeIntervalSince1970 * 1000
+        }
+        saveCacheToDisk()
+    }
+
+    /// Removes a member from an idle on-device room, keeping at least the minimum member count.
+    public func removeLocalRoomMember(roomId: String, botId: String) {
+        guard let room = snapshot.collaborationRooms.first(where: { $0.id == roomId }),
+              room.isLocalRoom,
+              !room.running,
+              room.members.count > CreateRoomRequest.minMembers,
+              room.members.contains(where: { $0.botId == botId }) else { return }
+        mutateRoom(roomId: roomId) { room in
+            room.members.removeAll { $0.botId == botId }
+            room.updatedAtMs = Date().timeIntervalSince1970 * 1000
+        }
+        localRoomSessionMap[roomId]?.removeValue(forKey: botId)
+        persistLocalRoomSessionMap()
+        saveCacheToDisk()
+    }
+
+    /// Asks one member again with the latest user message after its reply failed.
+    public func retryRoomMember(roomId: String, botId: String) {
+        guard let room = snapshot.collaborationRooms.first(where: { $0.id == roomId }),
+              room.isLocalRoom,
+              !room.running,
+              let member = room.members.first(where: { $0.botId == botId }),
+              let lastUserText = room.messages.last(where: { $0.isUser })?.text else { return }
+        Task { await sendLocalRoomMessage(roomId: roomId, text: lastUserText, retryMember: member) }
+    }
+
+    /// Stops one member's reply without ending the round for the others. The text received
+    /// so far is kept. Relies on the member's client honouring task cancellation.
+    public func stopRoomMember(roomId: String, botId: String) {
+        let key = Self.roomMemberKey(roomId: roomId, botId: botId)
+        guard let task = localRoomMemberTasks[key] else { return }
+        stoppedRoomMemberKeys.insert(key)
+        task.cancel()
+        if let replyId = localRoomMemberReplyIds[key] {
+            finishStoppedRoomMember(roomId: roomId, botId: botId, replyId: replyId)
+        }
+    }
+
+    private static func roomMemberKey(roomId: String, botId: String) -> String {
+        roomId + "|" + botId
+    }
+
+    private func isRoomMemberStopped(roomId: String, botId: String) -> Bool {
+        stoppedRoomMemberKeys.contains(Self.roomMemberKey(roomId: roomId, botId: botId))
+    }
+
+    /// True once for a member that was stopped individually; its late result must be ignored.
+    private func consumeRoomMemberStop(roomId: String, botId: String) -> Bool {
+        stoppedRoomMemberKeys.remove(Self.roomMemberKey(roomId: roomId, botId: botId)) != nil
+    }
+
+    private func finishStoppedRoomMember(roomId: String, botId: String, replyId: String) {
+        flushRoomPartials()
+        mutateRoom(roomId: roomId) { room in
+            if let live = room.liveReply, live.id == replyId {
+                room.liveReply = nil
+                if !live.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    var kept = live
+                    kept.delivery = "sent"
+                    room.messages.append(kept)
+                }
+            }
+            if let idx = room.messages.firstIndex(where: { $0.id == replyId }) {
+                if room.messages[idx].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    room.messages.remove(at: idx)
+                } else {
+                    room.messages[idx].delivery = "sent"
+                }
+            }
+            if let memberIdx = room.members.firstIndex(where: { $0.botId == botId }) {
+                room.members[memberIdx].state = "idle"
+                room.members[memberIdx].detail = nil
+            }
+        }
+        scheduleCacheSave()
+    }
+
+    /// Runs one member's turn as its own task so it can be stopped on its own.
+    private func runRoomMemberTurn(
+        roomId: String,
+        botId: String,
+        replyId: String,
+        _ operation: @escaping @Sendable () async throws -> LocalRoomMemberReply
+    ) async throws -> LocalRoomMemberReply {
+        let key = Self.roomMemberKey(roomId: roomId, botId: botId)
+        stoppedRoomMemberKeys.remove(key)
+        let task = Task { try await operation() }
+        localRoomMemberTasks[key] = task
+        localRoomMemberReplyIds[key] = replyId
+        defer {
+            localRoomMemberTasks.removeValue(forKey: key)
+            localRoomMemberReplyIds.removeValue(forKey: key)
+        }
+        return try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
     public func clearLocalRoomMessages(roomId: String) {
         stopRoom(roomId: roomId)
         mutateRoom(roomId: roomId) { room in
@@ -3456,6 +3591,7 @@ public final class BotLoftStore {
 
     public func stopRoom(roomId: String) {
         bumpLocalRoomGeneration(for: roomId)
+        discardPendingRoomPartials(roomId: roomId)
         if let task = localRoomTasks.removeValue(forKey: roomId) {
             task.cancel()
         }
@@ -3550,7 +3686,11 @@ public final class BotLoftStore {
         }
     }
 
-    private func sendLocalRoomMessage(roomId: String, text: String) async {
+    private func sendLocalRoomMessage(
+        roomId: String,
+        text: String,
+        retryMember: SyncedRoomMember? = nil
+    ) async {
         guard let initialRoom = snapshot.collaborationRooms.first(where: { $0.id == roomId }) else { return }
         let generation = bumpLocalRoomGeneration(for: roomId)
         localRoomTasks.removeValue(forKey: roomId)?.cancel()
@@ -3564,7 +3704,11 @@ public final class BotLoftStore {
             delivery: "sent"
         )
         mutateRoom(roomId: roomId) { room in
-            room.messages.append(userMsg)
+            if let retryMember {
+                room.messages.removeAll { $0.authorBotId == retryMember.botId && $0.delivery == "failed" }
+            } else {
+                room.messages.append(userMsg)
+            }
             room.error = nil
             room.running = true
             room.turn = 0
@@ -3577,11 +3721,16 @@ public final class BotLoftStore {
         }
         scheduleCacheSave()
 
-        let plan = LocalRoomOrchestrator.initialSpeakerPlan(
-            text: text,
-            mode: initialRoom.mode,
-            members: initialRoom.members
-        )
+        let plan: (targets: [SyncedRoomMember], runConcurrently: Bool)
+        if let retryMember {
+            plan = (targets: [retryMember], runConcurrently: false)
+        } else {
+            plan = LocalRoomOrchestrator.initialSpeakerPlan(
+                text: text,
+                mode: initialRoom.mode,
+                members: initialRoom.members
+            )
+        }
         guard !plan.targets.isEmpty else {
             mutateRoom(roomId: roomId) { room in
                 room.running = false
@@ -3596,6 +3745,7 @@ public final class BotLoftStore {
             defer {
                 Task { @MainActor [weak self] in
                     guard let self, (self.localRoomGeneration[roomId] ?? 0) == generation else { return }
+                    self.discardPendingRoomPartials(roomId: roomId)
                     self.mutateRoom(roomId: roomId) { room in
                         room.running = false
                         room.speaker = nil
@@ -3681,29 +3831,37 @@ public final class BotLoftStore {
                         group.addTask { [weak self] in
                             guard let self else { return }
                             do {
-                                let reply = try await Self.invokeLocalRoomMember(
-                                    member: member,
-                                    webBot: webBot,
-                                    prompt: prompt,
-                                    existingSessionId: existingSid,
-                                    context: context,
-                                    webMembersEnabled: webMembersEnabled
-                                ) { partial in
-                                    await MainActor.run {
-                                        guard (self.localRoomGeneration[roomId] ?? 0) == generation else { return }
-                                        let live = SyncedRoomMessage(
-                                            id: replyId,
-                                            author: member.name,
-                                            authorBotId: member.botId,
-                                            text: partial,
-                                            createdAt: startTs,
-                                            delivery: "sending"
-                                        )
-                                        self.upsertRoomMessage(roomId: roomId, message: live)
+                                let reply = try await self.runRoomMemberTurn(
+                                    roomId: roomId,
+                                    botId: member.botId,
+                                    replyId: replyId
+                                ) {
+                                    try await Self.invokeLocalRoomMember(
+                                        member: member,
+                                        webBot: webBot,
+                                        prompt: prompt,
+                                        existingSessionId: existingSid,
+                                        context: context,
+                                        webMembersEnabled: webMembersEnabled
+                                    ) { partial in
+                                        await MainActor.run {
+                                            guard (self.localRoomGeneration[roomId] ?? 0) == generation,
+                                                  !self.isRoomMemberStopped(roomId: roomId, botId: member.botId) else { return }
+                                            let live = SyncedRoomMessage(
+                                                id: replyId,
+                                                author: member.name,
+                                                authorBotId: member.botId,
+                                                text: partial,
+                                                createdAt: startTs,
+                                                delivery: "sending"
+                                            )
+                                            self.enqueueRoomPartial(roomId: roomId, message: live)
+                                        }
                                     }
                                 }
                                 await MainActor.run {
                                     guard (self.localRoomGeneration[roomId] ?? 0) == generation else { return }
+                                    if self.consumeRoomMemberStop(roomId: roomId, botId: member.botId) { return }
                                     if let sid = reply.updatedSessionId, !sid.isEmpty {
                                         var map = self.localRoomSessionMap[roomId] ?? [:]
                                         map[member.botId] = sid
@@ -3726,11 +3884,13 @@ public final class BotLoftStore {
                                 }
                             } catch is CancellationError {
                                 await MainActor.run {
+                                    _ = self.consumeRoomMemberStop(roomId: roomId, botId: member.botId)
                                     self.setRoomMemberState(roomId: roomId, botId: member.botId, state: "idle")
                                 }
                             } catch {
                                 await MainActor.run {
                                     guard (self.localRoomGeneration[roomId] ?? 0) == generation else { return }
+                                    if self.consumeRoomMemberStop(roomId: roomId, botId: member.botId) { return }
                                     let errMsg = SyncedRoomMessage(
                                         id: replyId,
                                         author: member.name,
@@ -3799,29 +3959,39 @@ public final class BotLoftStore {
                 )
 
                 do {
-                    let reply = try await Self.invokeLocalRoomMember(
-                        member: member,
-                        webBot: webBot,
-                        prompt: prompt,
-                        existingSessionId: existingSid,
-                        context: context,
-                        webMembersEnabled: webMembersEnabled
-                    ) { partial in
-                        await MainActor.run {
-                            guard (self.localRoomGeneration[roomId] ?? 0) == generation else { return }
-                            self.mutateRoom(roomId: roomId) { room in
-                                room.liveReply = SyncedRoomMessage(
-                                    id: replyId,
-                                    author: member.name,
-                                    authorBotId: member.botId,
-                                    text: partial,
-                                    createdAt: startTs
+                    let reply = try await self.runRoomMemberTurn(
+                        roomId: roomId,
+                        botId: member.botId,
+                        replyId: replyId
+                    ) {
+                        try await Self.invokeLocalRoomMember(
+                            member: member,
+                            webBot: webBot,
+                            prompt: prompt,
+                            existingSessionId: existingSid,
+                            context: context,
+                            webMembersEnabled: webMembersEnabled
+                        ) { partial in
+                            await MainActor.run {
+                                guard (self.localRoomGeneration[roomId] ?? 0) == generation,
+                                      !self.isRoomMemberStopped(roomId: roomId, botId: member.botId) else { return }
+                                self.enqueueRoomPartial(
+                                    roomId: roomId,
+                                    message: SyncedRoomMessage(
+                                        id: replyId,
+                                        author: member.name,
+                                        authorBotId: member.botId,
+                                        text: partial,
+                                        createdAt: startTs
+                                    ),
+                                    asLiveReply: true
                                 )
                             }
                         }
                     }
 
                     guard (self.localRoomGeneration[roomId] ?? 0) == generation else { break }
+                    if self.consumeRoomMemberStop(roomId: roomId, botId: member.botId) { continue }
                     if let sid = reply.updatedSessionId, !sid.isEmpty {
                         var map = self.localRoomSessionMap[roomId] ?? [:]
                         map[member.botId] = sid
@@ -3849,6 +4019,7 @@ public final class BotLoftStore {
                         media: reply.media.isEmpty ? nil : reply.media,
                         delivery: "sent"
                     )
+                    self.pendingRoomLiveReplies.removeValue(forKey: roomId)
                     self.mutateRoom(roomId: roomId) { room in
                         room.liveReply = nil
                         room.messages.append(finalMsg)
@@ -3866,9 +4037,11 @@ public final class BotLoftStore {
                         }
                     }
                 } catch is CancellationError {
+                    if self.consumeRoomMemberStop(roomId: roomId, botId: member.botId) { continue }
                     break
                 } catch {
                     guard (self.localRoomGeneration[roomId] ?? 0) == generation else { break }
+                    if self.consumeRoomMemberStop(roomId: roomId, botId: member.botId) { continue }
                     let errMsg = SyncedRoomMessage(
                         id: replyId,
                         author: member.name,
@@ -3878,6 +4051,7 @@ public final class BotLoftStore {
                         delivery: "failed",
                         error: error.localizedDescription
                     )
+                    self.pendingRoomLiveReplies.removeValue(forKey: roomId)
                     self.mutateRoom(roomId: roomId) { room in
                         room.liveReply = nil
                         room.messages.append(errMsg)
@@ -3955,7 +4129,56 @@ public final class BotLoftStore {
         }
     }
 
+    /// Queues a streamed partial for a room and commits all queued partials together at ~30Hz,
+    /// so several members streaming at once cause one snapshot write instead of one per chunk.
+    private func enqueueRoomPartial(roomId: String, message: SyncedRoomMessage, asLiveReply: Bool = false) {
+        if asLiveReply {
+            pendingRoomLiveReplies[roomId] = message
+        } else {
+            pendingRoomMessagePartials[roomId, default: [:]][message.id] = message
+        }
+        guard roomPartialFlushTask == nil else { return }
+        roomPartialFlushTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 33_000_000)
+            guard let self, !Task.isCancelled else { return }
+            self.flushRoomPartials()
+        }
+    }
+
+    private func flushRoomPartials() {
+        roomPartialFlushTask = nil
+        let messagePartials = pendingRoomMessagePartials
+        let liveReplies = pendingRoomLiveReplies
+        pendingRoomMessagePartials.removeAll(keepingCapacity: true)
+        pendingRoomLiveReplies.removeAll(keepingCapacity: true)
+        guard !messagePartials.isEmpty || !liveReplies.isEmpty, var rooms = snapshot.rooms else { return }
+        var changed = false
+        for roomIdx in rooms.indices {
+            let roomId = rooms[roomIdx].id
+            if let live = liveReplies[roomId] {
+                rooms[roomIdx].liveReply = live
+                changed = true
+            }
+            guard let partials = messagePartials[roomId] else { continue }
+            for partial in partials.values {
+                if let idx = rooms[roomIdx].messages.firstIndex(where: { $0.id == partial.id }) {
+                    rooms[roomIdx].messages[idx] = partial
+                } else {
+                    rooms[roomIdx].messages.append(partial)
+                }
+                changed = true
+            }
+        }
+        if changed { snapshot.rooms = rooms }
+    }
+
+    private func discardPendingRoomPartials(roomId: String) {
+        pendingRoomMessagePartials.removeValue(forKey: roomId)
+        pendingRoomLiveReplies.removeValue(forKey: roomId)
+    }
+
     private func upsertRoomMessage(roomId: String, message: SyncedRoomMessage) {
+        pendingRoomMessagePartials[roomId]?.removeValue(forKey: message.id)
         guard var currentRooms = snapshot.rooms,
               let roomIdx = currentRooms.firstIndex(where: { $0.id == roomId }) else { return }
         var room = currentRooms[roomIdx]

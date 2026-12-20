@@ -231,6 +231,7 @@ public final class RoundtableStore {
 
     private let diskWriter = RoundtableDiskWriter()
     @ObservationIgnored private var persistRevision: UInt64 = 0
+    @ObservationIgnored private var runningTasks: [String: [Task<Void, Never>]] = [:]
 
     private nonisolated static let maxTables = 20
     private nonisolated static let replyTimeout: Double = 300
@@ -330,9 +331,33 @@ public final class RoundtableStore {
 
         let prompt = RoundtablePrompts.answerPrompt(question: text, previousSummary: previousSummary)
         let tableId = table.id
+        runningTasks[tableId] = []
         for (entryId, bot) in jobs {
-            Task { await self.run(tableId: tableId, entryId: entryId, bot: bot, prompt: prompt, store: store) }
+            launch(tableId: tableId) { [weak self] in
+                await self?.run(tableId: tableId, entryId: entryId, bot: bot, prompt: prompt, store: store)
+            }
         }
+    }
+
+    private func launch(tableId: String, _ operation: @escaping @MainActor () async -> Void) {
+        let task = Task { await operation() }
+        runningTasks[tableId, default: []].append(task)
+    }
+
+    /// Stops everything still running in the current roundtable and marks those entries as stopped.
+    public func stopCurrent() {
+        guard let tableId = currentId else { return }
+        for task in runningTasks.removeValue(forKey: tableId) ?? [] {
+            task.cancel()
+        }
+        let stopped = String(localized: "Roundtable.Error.Stopped", defaultValue: "Stopped")
+        mutateTable(tableId) { table in
+            for index in table.entries.indices where table.entries[index].isActive {
+                table.entries[index].state = .failed
+                table.entries[index].error = stopped
+            }
+        }
+        persist()
     }
 
     // MARK: Summarize (+ automatic feedback round)
@@ -372,8 +397,11 @@ public final class RoundtableStore {
             question: question, answers: answers, previousSummary: previousSummary, feedback: feedback
         )
         let tableId = table.id
-        Task {
+        runningTasks[tableId] = []
+        launch(tableId: tableId) { [weak self] in
+            guard let self else { return }
             await self.run(tableId: tableId, entryId: entry.id, bot: summarizer, prompt: prompt, store: store)
+            guard !Task.isCancelled else { return }
             self.startFeedback(tableId: tableId, summaryEntryId: entry.id, question: question, answers: answers, store: store)
         }
     }
@@ -405,7 +433,9 @@ public final class RoundtableStore {
         replace(table)
         persist()
         for (entryId, bot, prompt) in jobs {
-            Task { await self.run(tableId: tableId, entryId: entryId, bot: bot, prompt: prompt, store: store) }
+            launch(tableId: tableId) { [weak self] in
+                await self?.run(tableId: tableId, entryId: entryId, bot: bot, prompt: prompt, store: store)
+            }
         }
     }
 
@@ -432,7 +462,9 @@ public final class RoundtableStore {
         }
         updateEntry(tableId: table.id, entryId: entryId) { $0.state = .pending; $0.error = nil; $0.text = "" }
         let tableId = table.id
-        Task { await self.run(tableId: tableId, entryId: entryId, bot: bot, prompt: prompt, store: store) }
+        launch(tableId: tableId) { [weak self] in
+            await self?.run(tableId: tableId, entryId: entryId, bot: bot, prompt: prompt, store: store)
+        }
     }
 
     // MARK: Execution
@@ -492,6 +524,8 @@ public final class RoundtableStore {
                     await self?.applyPartial(tableId: tableId, entryId: entryId, text: partial)
                 }
             }
+            // Stopped while waiting: keep the "Stopped" state set by stopCurrent().
+            guard !Task.isCancelled else { return }
             updateEntry(tableId: tableId, entryId: entryId) {
                 $0.text = reply.text
                 $0.state = .done
@@ -501,6 +535,7 @@ public final class RoundtableStore {
                 mutateTable(tableId) { $0.sessions[bot.id] = sid }
             }
         } catch {
+            guard !Task.isCancelled else { return }
             updateEntry(tableId: tableId, entryId: entryId) {
                 $0.state = .failed
                 $0.error = error.localizedDescription

@@ -566,7 +566,8 @@ private final class RoomMessageCell: UICollectionViewCell {
             authorNameLabel.text = message.author
             if let platform {
                 let brand = platform.brandUIColor
-                platformBadge.isHidden = false
+                // The badge only adds information when the name does not already say the platform.
+                platformBadge.isHidden = message.author.localizedCaseInsensitiveContains(platform.shortLabel)
                 platformBadge.text = "  \(platform.shortLabel)  "
                 platformBadge.textColor = brand
                 platformBadge.backgroundColor = brand.withAlphaComponent(0.10)
