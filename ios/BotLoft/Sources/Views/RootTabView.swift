@@ -91,6 +91,14 @@ struct RootTabView: View {
             theme.applyAll()
             autoOpenInitialChatIfNeeded()
         }
+        .task {
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            WebBotSessionPool.shared.prewarm(
+                bots: store.visibleBots,
+                activeBotId: activeChatBotId,
+                lastOpenedBotId: lastOpenedBotId
+            )
+        }
         .onChange(of: store.visibleBots.map(\.id)) { _, ids in
             // First sync after launch, or the open agent was removed/hidden.
             if !didAutoOpenInitialChat {
@@ -150,7 +158,15 @@ struct RootTabView: View {
                         drawerSegment = .chats
                         openChat(created.id)
                     },
-                    onSwitchToQR: { present(.qrScanner) }
+                    onSwitchToQR: { present(.qrScanner) },
+                    onSwitchToNativeDirect: platform.supportsNativeMobileDirect ? {
+                        if let readyBot = store.ensureLocalNativeBot(for: platform) {
+                            drawerSegment = .chats
+                            openChat(readyBot.id)
+                        } else {
+                            present(.directLogin(platform))
+                        }
+                    } : nil
                 )
             case .directLogin(let platform):
                 DirectLoginSheetRouter(store: store, platform: platform) {
@@ -194,7 +210,20 @@ struct RootTabView: View {
         } else if let botId = activeChatBotId, store.snapshot.bots.contains(where: { $0.id == botId }) {
             Group {
                 if store.snapshot.bots.first(where: { $0.id == botId })?.isStandaloneWeb == true {
-                    StandaloneBotWebView(store: store, botId: botId, onBack: openDrawer, backIcon: "line.3.horizontal")
+                    StandaloneBotWebView(
+                        store: store,
+                        botId: botId,
+                        onBack: openDrawer,
+                        backIcon: "line.3.horizontal",
+                        onSwitchToNativeDirect: { platform in
+                            if let readyBot = store.ensureLocalNativeBot(for: platform) {
+                                drawerSegment = .chats
+                                openChat(readyBot.id)
+                            } else {
+                                present(.directLogin(platform))
+                            }
+                        }
+                    )
                 } else {
                     ChatView(
                         store: store,
@@ -411,11 +440,16 @@ struct RootTabView: View {
 
     private func handlePickPlatform(_ platform: PlatformId) {
         if platform == .orca || platform == .hermes { return }
-        if platform.supportsNativeMobileDirect {
-            present(.connectionChoice(platform))
+        // Web-First: tapping a platform opens its native web shell immediately in 1 tap.
+        // If already added, tapping it again from the `+` sheet lets the user add another session
+        // or switch to Native Direct; otherwise create & open immediately.
+        if store.hasStandaloneWebBot(for: platform) {
+            present(.addWebBot(platform))
             return
         }
-        present(.addWebBot(platform))
+        let created = store.ensureStandaloneWebBot(for: platform)
+        drawerSegment = .chats
+        openChat(created.id)
     }
 
     // MARK: - Sheets

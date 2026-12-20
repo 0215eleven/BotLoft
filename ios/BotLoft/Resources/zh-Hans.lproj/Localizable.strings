@@ -395,3 +395,15 @@
 "Not connected yet" = "暂未接入";
 "Local Antigravity is not connected yet. Agy Cloud under More platforms opens the web version." = "本机 Antigravity 暂未接入。「更多平台」里的 Agy Cloud 是网页版。";
 "More platforms" = "更多平台";
+
+/* Web-First Native Shell */
+"Platform.Tag.WebShell" = "原生网页";
+"Platform.Tag.Added" = "已添加";
+"AddAgent.Sheet.WebFirstSubtitle" = "以类原生沉浸网页壳打开各平台 AI，登录态独立隔离、切换秒开。";
+"WebShell.NewChat" = "新建对话";
+"WebShell.MoreActions" = "更多操作";
+"WebShell.ShowTopBar" = "显示顶部栏";
+"WebShell.ImmersiveFullscreen" = "隐藏顶部栏（全屏沉浸）";
+"WebShell.PolishOn" = "原生体验优化：开";
+"WebShell.PolishOff" = "原生体验优化：关（原始网页）";
+"WebShell.UseNativeDirectOptional" = "或切换为原生直连（测试版）";

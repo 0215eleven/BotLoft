@@ -299,6 +299,24 @@ public final class BotLoftStore {
         return count
     }
 
+    /// Returns `true` when at least one standalone Web Shell bot exists for `platform`.
+    public func hasStandaloneWebBot(for platform: PlatformId) -> Bool {
+        snapshot.bots.contains { $0.platformId == platform && $0.isStandaloneWeb && !hiddenBotIds.contains($0.id) }
+    }
+
+    /// Returns an existing standalone Web Shell bot for `platform`, or creates one immediately
+    /// so tapping any platform opens its native web shell in a single tap.
+    @discardableResult
+    public func ensureStandaloneWebBot(for platform: PlatformId) -> SyncedBot {
+        if let existing = snapshot.bots.first(where: { $0.platformId == platform && $0.isStandaloneWeb }) {
+            if hiddenBotIds.contains(existing.id) {
+                unhideBot(botId: existing.id)
+            }
+            return existing
+        }
+        return addStandaloneWebBot(platformId: platform, name: platform.displayName)
+    }
+
     /// Returns the existing native direct bot for `platform`, creating it if the user is already
     /// signed in on this device. Returns `nil` when the user has not signed in yet.
     public func ensureLocalNativeBot(for platform: PlatformId) -> SyncedBot? {

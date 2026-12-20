@@ -395,3 +395,15 @@
 "Not connected yet" = "Not connected yet";
 "Local Antigravity is not connected yet. Agy Cloud under More platforms opens the web version." = "Local Antigravity is not connected yet. Agy Cloud under More platforms opens the web version.";
 "More platforms" = "More platforms";
+
+/* Web-First Native Shell */
+"Platform.Tag.WebShell" = "Web Shell";
+"Platform.Tag.Added" = "Added";
+"AddAgent.Sheet.WebFirstSubtitle" = "Opens each AI in a native-feel full-screen web shell with isolated cookies and instant switching.";
+"WebShell.NewChat" = "New Chat";
+"WebShell.MoreActions" = "More Actions";
+"WebShell.ShowTopBar" = "Show Top Bar";
+"WebShell.ImmersiveFullscreen" = "Hide Top Bar (Fullscreen)";
+"WebShell.PolishOn" = "Native Polish: On";
+"WebShell.PolishOff" = "Native Polish: Off (Raw Web)";
+"WebShell.UseNativeDirectOptional" = "Or use Native Direct (Beta)";

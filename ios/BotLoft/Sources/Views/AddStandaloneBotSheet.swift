@@ -25,7 +25,7 @@ struct AddBotPickerSheet: View {
                             Text(String(localized: "AddAgent.Sheet.Title", defaultValue: "Add AI Agent"))
                                 .font(ArkFont.bold(20))
                                 .tracking(-0.4)
-                            Text(String(localized: "AddAgent.Sheet.Subtitle", defaultValue: "Native Direct connects straight from this iPhone. Other platforms open an isolated in-app session."))
+                            Text(String(localized: "AddAgent.Sheet.WebFirstSubtitle", defaultValue: "Opens each AI in a native-feel full-screen web shell with isolated cookies and instant switching."))
                                 .font(ArkFont.regular(12.5))
                                 .foregroundStyle(.secondary)
                         }
@@ -35,7 +35,7 @@ struct AddBotPickerSheet: View {
                             ForEach(PlatformId.pickerOrder) { platform in
                                 PlatformPickerCard(
                                     platform: platform,
-                                    isSignedIn: store.isNativeDirectSignedIn(for: platform)
+                                    isAdded: store.hasStandaloneWebBot(for: platform)
                                 ) {
                                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                     dismiss()
@@ -64,7 +64,7 @@ struct AddBotPickerSheet: View {
 /// Reusable tactile 2-column card used both right at launch AND inside AddBotPickerSheet.
 struct PlatformPickerCard: View {
     let platform: PlatformId
-    var isSignedIn: Bool = false
+    var isAdded: Bool = false
     let onTap: () -> Void
 
     var body: some View {
@@ -75,8 +75,8 @@ struct PlatformPickerCard: View {
 
                     Spacer(minLength: 4)
 
-                    if isSignedIn {
-                        Text(String(localized: "Platform.Tag.SignedIn", defaultValue: "Signed In"))
+                    if isAdded {
+                        Text(String(localized: "Platform.Tag.Added", defaultValue: "Added"))
                             .font(ArkFont.medium(9.5))
                             .foregroundStyle(ArkTheme.emerald)
                             .padding(.horizontal, 6.5)
@@ -119,6 +119,7 @@ struct AddStandaloneWebBotSheet: View {
     let platform: PlatformId
     let onCreated: (SyncedBot) -> Void
     let onSwitchToQR: () -> Void
+    var onSwitchToNativeDirect: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     @State private var name: String = ""
@@ -205,6 +206,21 @@ struct AddStandaloneWebBotSheet: View {
                             .shadow(color: .black.opacity(0.14), radius: 12, y: 5)
                         }
                         .buttonStyle(.plain)
+
+                        if platform.supportsNativeMobileDirect, let onSwitchToNativeDirect {
+                            Button {
+                                dismiss()
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                                    onSwitchToNativeDirect()
+                                }
+                            } label: {
+                                Text(String(localized: "WebShell.UseNativeDirectOptional", defaultValue: "Or use Native Direct (Beta)"))
+                                    .font(ArkFont.medium(12.5))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.vertical, 6)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                 }
                 .padding(20)

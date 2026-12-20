@@ -61,6 +61,8 @@
 		F1A2B3C4D5E607182930800B /* MuseDirectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E607182930800C /* MuseDirectTests.swift */; };
 		A2B3C4D5E6F7081920319001 /* LocalRoomOrchestrator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3C4D5E6F7081920319002 /* LocalRoomOrchestrator.swift */; };
 		A2B3C4D5E6F7081920319003 /* LocalRoomOrchestratorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3C4D5E6F7081920319004 /* LocalRoomOrchestratorTests.swift */; };
+		B3C4D5E6F7081920319001 /* WebSiteProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3C4D5E6F7081920319002 /* WebSiteProfile.swift */; };
+		B3C4D5E6F7081920319003 /* WebSiteProfileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3C4D5E6F7081920319004 /* WebSiteProfileTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -133,6 +135,8 @@
 		F1A2B3C4D5E607182930800C /* MuseDirectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuseDirectTests.swift; sourceTree = "<group>"; };
 		A2B3C4D5E6F7081920319002 /* LocalRoomOrchestrator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalRoomOrchestrator.swift; sourceTree = "<group>"; };
 		A2B3C4D5E6F7081920319004 /* LocalRoomOrchestratorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalRoomOrchestratorTests.swift; sourceTree = "<group>"; };
+		B3C4D5E6F7081920319002 /* WebSiteProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebSiteProfile.swift; sourceTree = "<group>"; };
+		B3C4D5E6F7081920319004 /* WebSiteProfileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebSiteProfileTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -158,6 +162,7 @@
 				F1A2B3C4D5E6071829308006 /* MuseDirectProtocol.swift */,
 				A7B1C2D3E4F5061728394A02 /* RenderCache.swift */,
 				F3FA2D59707EA72BF86B1743 /* SyncCrypto.swift */,
+				B3C4D5E6F7081920319002 /* WebSiteProfile.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -251,6 +256,7 @@
 				E1F2A3B4C5D607182930700A /* DotDirectTests.swift */,
 				F1A2B3C4D5E607182930800C /* MuseDirectTests.swift */,
 				A2B3C4D5E6F7081920319004 /* LocalRoomOrchestratorTests.swift */,
+				B3C4D5E6F7081920319004 /* WebSiteProfileTests.swift */,
 			);
 			path = BotLoftTests;
 			sourceTree = "<group>";
@@ -397,6 +403,7 @@
 				F1A2B3C4D5E6071829308007 /* MuseDirectClient.swift in Sources */,
 				F1A2B3C4D5E6071829308009 /* MuseDirectLoginSheet.swift in Sources */,
 				A2B3C4D5E6F7081920319001 /* LocalRoomOrchestrator.swift in Sources */,
+				B3C4D5E6F7081920319001 /* WebSiteProfile.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -410,6 +417,7 @@
 				E1F2A3B4C5D6071829307009 /* DotDirectTests.swift in Sources */,
 				F1A2B3C4D5E607182930800B /* MuseDirectTests.swift in Sources */,
 				A2B3C4D5E6F7081920319003 /* LocalRoomOrchestratorTests.swift in Sources */,
+				B3C4D5E6F7081920319003 /* WebSiteProfileTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
