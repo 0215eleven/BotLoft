@@ -3386,6 +3386,17 @@ public final class BotLoftStore {
         saveCacheToDisk()
     }
 
+    public static let maxRoomTitleLength = 60
+
+    /// Renames an on-device room. Empty or unchanged names are ignored.
+    public func renameLocalRoom(roomId: String, to rawTitle: String) {
+        guard let room = snapshot.collaborationRooms.first(where: { $0.id == roomId }), room.isLocalRoom else { return }
+        let title = String(rawTitle.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxRoomTitleLength))
+        guard !title.isEmpty, title != room.title else { return }
+        mutateRoom(roomId: roomId) { $0.title = title }
+        saveCacheToDisk()
+    }
+
     public func clearLocalRoomMessages(roomId: String) {
         stopRoom(roomId: roomId)
         mutateRoom(roomId: roomId) { room in

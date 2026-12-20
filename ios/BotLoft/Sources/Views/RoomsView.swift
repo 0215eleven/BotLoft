@@ -44,6 +44,8 @@ struct RoomsView: View {
     /// Bumped by the drawer's "New Room" button to open the create-room sheet.
     var createRoomRequest: Int = 0
     @State private var createRoomSession: CreateRoomSession?
+    @State private var pendingRenameRoomId: String?
+    @State private var renameText = ""
 
     private var rooms: [SyncedRoom] {
         store.snapshot.collaborationRooms.sorted { lhs, rhs in
@@ -76,6 +78,15 @@ struct RoomsView: View {
                                 .buttonStyle(.plain)
                                 .contextMenu {
                                     if room.isLocalRoom {
+                                        Button {
+                                            renameText = room.title
+                                            pendingRenameRoomId = room.id
+                                        } label: {
+                                            Label(
+                                                String(localized: "BotList.Context.Rename", defaultValue: "Rename"),
+                                                systemImage: "pencil"
+                                            )
+                                        }
                                         Button(role: .destructive) {
                                             store.deleteLocalRoom(roomId: room.id)
                                         } label: {
@@ -144,6 +155,29 @@ struct RoomsView: View {
                 onSelectRoom(roomId)
             }
             .id(session.id)
+        }
+        .alert(
+            String(localized: "BotList.Rename.Title", defaultValue: "Rename"),
+            isPresented: Binding(
+                get: { pendingRenameRoomId != nil },
+                set: { if !$0 { pendingRenameRoomId = nil } }
+            )
+        ) {
+            TextField(
+                String(localized: "BotList.Rename.Placeholder", defaultValue: "Name"),
+                text: $renameText
+            )
+            Button(String(localized: "Cancel"), role: .cancel) {
+                pendingRenameRoomId = nil
+            }
+            Button(String(localized: "BotList.Rename.Save", defaultValue: "Save")) {
+                if let targetId = pendingRenameRoomId {
+                    store.renameLocalRoom(roomId: targetId, to: renameText)
+                }
+                pendingRenameRoomId = nil
+            }
+        } message: {
+            Text(String(localized: "Room.Rename.Message", defaultValue: "Only changes the room name on this iPhone."))
         }
     }
 
@@ -319,6 +353,8 @@ struct RoomChatView: View {
     @State private var showInspector = false
     @State private var showTasks = false
     @State private var sendError: String?
+    @State private var pendingRenameRoomId: String?
+    @State private var renameText = ""
     @State private var chromeHeaderBottomY: CGFloat = 0
     @State private var chromeComposerTopY: CGFloat = 0
 
@@ -403,6 +439,42 @@ struct RoomChatView: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 5)
                             .liquidGlassCapsule(interactive: false)
+                            .contextMenu {
+                                if room.isLocalRoom {
+                                    Button {
+                                        renameText = room.title
+                                        pendingRenameRoomId = room.id
+                                    } label: {
+                                        Label(
+                                            String(localized: "BotList.Context.Rename", defaultValue: "Rename"),
+                                            systemImage: "pencil"
+                                        )
+                                    }
+                                }
+                            }
+                            .alert(
+                                String(localized: "BotList.Rename.Title", defaultValue: "Rename"),
+                                isPresented: Binding(
+                                    get: { pendingRenameRoomId != nil },
+                                    set: { if !$0 { pendingRenameRoomId = nil } }
+                                )
+                            ) {
+                                TextField(
+                                    String(localized: "BotList.Rename.Placeholder", defaultValue: "Name"),
+                                    text: $renameText
+                                )
+                                Button(String(localized: "Cancel"), role: .cancel) {
+                                    pendingRenameRoomId = nil
+                                }
+                                Button(String(localized: "BotList.Rename.Save", defaultValue: "Save")) {
+                                    if let targetId = pendingRenameRoomId {
+                                        store.renameLocalRoom(roomId: targetId, to: renameText)
+                                    }
+                                    pendingRenameRoomId = nil
+                                }
+                            } message: {
+                                Text(String(localized: "Room.Rename.Message", defaultValue: "Only changes the room name on this iPhone."))
+                            }
 
                             Spacer(minLength: 4)
 
