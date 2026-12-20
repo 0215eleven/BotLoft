@@ -184,13 +184,16 @@ public enum GeminiWebDirectProtocol {
         return trimmed.hasPrefix("c_") ? trimmed : "c_\(trimmed)"
     }
 
+    /// Path prefix that selects a signed-in Google account other than the first one, such as
+    /// "/u/1". Empty for the first account.
+    public static func accountPathPrefix(authUser: String?) -> String {
+        guard let parsed = GeminiWebDirectAuth.parseAuthUser(authUser),
+              let index = Int(parsed), index > 0 else { return "" }
+        return "/u/\(index)"
+    }
+
     public static func appURL(conversationId: String? = nil, authUser: String? = nil, gemId: String? = nil) -> URL {
-        let userPrefix: String = {
-            if let u = GeminiWebDirectAuth.parseAuthUser(authUser), u != "0" {
-                return "/u/\(u)"
-            }
-            return ""
-        }()
+        let userPrefix = accountPathPrefix(authUser: authUser)
         let path: String
         if let gemId, !gemId.isEmpty {
             path = "\(userPrefix)/gem/\(gemId)"
@@ -210,7 +213,8 @@ public enum GeminiWebDirectProtocol {
         sourcePath: String = "/app",
         requestId: Int
     ) -> URL {
-        var comps = URLComponents(string: origin + batchexecutePath)!
+        let accountPrefix = accountPathPrefix(authUser: authUser ?? bootstrap.authUser)
+        var comps = URLComponents(string: origin + accountPrefix + batchexecutePath)!
         var items: [URLQueryItem] = [
             URLQueryItem(name: "rpcids", value: rpcId),
             URLQueryItem(name: "source-path", value: sourcePath)
@@ -236,7 +240,8 @@ public enum GeminiWebDirectProtocol {
         authUser: String? = nil,
         requestId: Int
     ) -> URL {
-        var comps = URLComponents(string: origin + streamGeneratePath)!
+        let accountPrefix = accountPathPrefix(authUser: authUser ?? bootstrap.authUser)
+        var comps = URLComponents(string: origin + accountPrefix + streamGeneratePath)!
         var items: [URLQueryItem] = []
         if let bl = bootstrap.buildLabel, !bl.isEmpty {
             items.append(URLQueryItem(name: "bl", value: bl))

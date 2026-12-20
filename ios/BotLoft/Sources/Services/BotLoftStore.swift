@@ -124,6 +124,7 @@ public final class BotLoftStore {
     private var pendingDirectHarkProjects: [String: [HarkPendingProject]] = [:]
     private var geminiWebDirectTasks: [String: Task<Void, Never>] = [:]
     private var geminiWebDirectGeneration: [String: UInt64] = [:]
+    private var geminiWebKeepaliveTask: Task<Void, Never>?
     private var dotDirectTasks: [String: Task<Void, Never>] = [:]
     private var dotDirectGeneration: [String: UInt64] = [:]
     private var dotDirectActiveDotIdByBotId: [String: String] = [:]
@@ -184,6 +185,16 @@ public final class BotLoftStore {
                     self.dotDirectAuthExpired = false
                     KeychainStore.saveDotDirectCredentials(refreshed)
                 }
+            }
+        }
+        Task { [weak self] in
+            await GeminiWebDirectClient.shared.setRotatedCookiesHandler { [weak self] sessionKey, rotated in
+                await MainActor.run {
+                    self?.storeRotatedGeminiWebCookies(rotated, sessionKey: sessionKey)
+                }
+            }
+            await MainActor.run {
+                self?.startGeminiWebKeepalive()
             }
         }
     }
@@ -1332,9 +1343,39 @@ public final class BotLoftStore {
         geminiWebDirectStatusError = nil
         KeychainStore.saveGeminiWebDirectCredentials(credentials)
         ensureNativeGeminiWebBotIfNeeded(credentials: credentials)
+        startGeminiWebKeepalive()
         Task {
             await refreshGeminiWebModels(force: true)
             await refreshGeminiWebConversations()
+        }
+    }
+
+    /// Saves cookies Google rotated for the sign-in that is still the current one.
+    private func storeRotatedGeminiWebCookies(_ rotated: [GeminiWebDirectCookie], sessionKey: String) {
+        guard let current = geminiWebDirectCredentials,
+              GeminiWebDirectAuth.rotationSessionKey(for: current) == sessionKey else { return }
+        let updated = GeminiWebDirectAuth.applyingRotatedCookies(rotated, to: current)
+        guard updated != current else { return }
+        geminiWebDirectCredentials = updated
+        KeychainStore.saveGeminiWebDirectCredentials(updated)
+    }
+
+    /// Keeps the Gemini Web sign-in alive while the app is open: one rotation attempt at
+    /// launch and then every eight minutes. The client applies the pause after HTTP 429 or a
+    /// rejected sign-in, so this loop only has to ask.
+    private func startGeminiWebKeepalive() {
+        geminiWebKeepaliveTask?.cancel()
+        geminiWebKeepaliveTask = nil
+        guard isGeminiWebDirectSignedIn else { return }
+        geminiWebKeepaliveTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let credentials = self?.geminiWebDirectCredentials,
+                      self?.isGeminiWebDirectSignedIn == true else { return }
+                await GeminiWebDirectClient.shared.rotateCookiesIfDue(credentials: credentials)
+                try? await Task.sleep(
+                    nanoseconds: UInt64(GeminiWebDirectAuth.rotateIntervalSeconds) * 1_000_000_000
+                )
+            }
         }
     }
 
@@ -1347,6 +1388,8 @@ public final class BotLoftStore {
             bumpGeminiWebDirectGeneration(for: botId)
         }
         geminiWebDirectTasks.removeAll()
+        geminiWebKeepaliveTask?.cancel()
+        geminiWebKeepaliveTask = nil
         geminiWebDirectCredentials = nil
         geminiWebDirectAuthExpired = false
         geminiWebDirectStatusError = nil
