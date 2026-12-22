@@ -13,9 +13,9 @@ jobs:
           xcode-version: latest-stable
       - name: Read app version
         run: |
-          version="$(node -p "require('./package.json').version")"
+          version="$(tr -d '[:space:]' < VERSION)"
           if [ -z "$version" ]; then
-            echo "::error::Could not read version from package.json"
+            echo "::error::Could not read version from VERSION"
             exit 1
           fi
           echo "APP_VERSION=$version" >> "$GITHUB_ENV"
