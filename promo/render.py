@@ -1,347 +1,254 @@
 #!/usr/bin/env python3
-"""Deterministic, sample-free BotLoft vertical promo. Run from any directory."""
+"""Reproducible 54-second BotLoft launch film. Run capture_ui.py first."""
 from __future__ import annotations
-
 import argparse
 import math
 import subprocess
+import wave
 from pathlib import Path
-
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
-W, H, FPS, DURATION = 540, 960, 30, 48
-CJK = HERE / 'NotoSansSC-subset.ttf'
-LATIN = ROOT / 'ios/BotLoft/Resources/Fonts/PlusJakartaSans-Bold.ttf'
-BLUE, VIOLET, TEAL, WHITE, MUTED = '#6879ff', '#af76f8', '#62d7cf', '#f7f8ff', '#a9b0cc'
-SCENES = [0, 3, 9, 15, 22, 29, 36, 42, 48]
-CAPTIONS = [
-    ('你的 AI，', '为什么还在各聊各的？', 'ONE QUESTION. EVERY MIND.'),
-    ('一个工作台。', '所有 AI 就位。', 'MEET YOUR CREW'),
-    ('想问谁，', '随手切换。', 'ONE TAP AWAY'),
-    ('不只是聊天。', '让 AI 组队。', 'INTRODUCING ROOMS'),
-    ('并行回答，', '交叉复核。', 'THINK TOGETHER'),
-    ('接力推进，', '拆解任务。', 'BUILT TO COLLABORATE'),
-    ('原生 iPhone 工作台。', '数据留在设备。', 'YOUR SPACE. YOUR DATA.'),
-    ('BotLoft', '一个人的 AI 团队', 'ALL YOUR AI. ONE PLACE.'),
+HERE=Path(__file__).resolve().parent
+ROOT=HERE.parent
+W,H,FPS,DURATION=540,960,30,54
+FONT=HERE/'NotoSansSC-subset.otf'
+BOLD=ROOT/'ios/BotLoft/Resources/Fonts/PlusJakartaSans-Bold.ttf'
+ASSETS=ROOT/'ios/BotLoft/Resources/Assets.xcassets'
+CUTS=[0,3,9,15,21,27,33,39,45,50,54]
+SCENES=[
+ ('所有 AI 助手','一个 App 里组队干活','ALL YOUR AI. ONE CREW.'),
+ ('一个工作台','所有助手，全部就位','THE CREW ASSEMBLES'),
+ ('问一个问题','让答案实时生长','IDEAS IN MOTION'),
+ ('告别单打独斗','打开 Rooms 群聊','INTRODUCING ROOMS'),
+ ('三个 AI','接力完成一件事','BETTER TOGETHER'),
+ ('四种协作方式','为每个任务找到节奏','FOUR WAYS TO THINK'),
+ ('从草稿到定案','每一步都有回应','BUILD ON EVERY IDEA'),
+ ('你的视觉','由你决定','LIGHT / DARK / YOURS'),
+ ('对话留在本机','工作空间属于你','ON THIS IPHONE'),
+ ('BotLoft','一个人的 AI 团队','ALL YOUR AI. ONE PLACE.'),
 ]
-AGENTS = [('Grok Bot', '#4b5675', 'G'), ('ChatGPT Dot', '#54c6a0', 'D'),
-          ('Meta Muse', '#4488f9', 'M'), ('Hark', '#e6a869', 'H'),
-          ('Hermes', '#a477ee', 'H')]
+BLUE='#8c93ff'; TEAL='#62d7cf'; WHITE='#f7f8ff'; MUTED='#9ca4c3'
 
+def font(size,latin=False): return ImageFont.truetype(str(BOLD if latin else FONT),size)
+def drawtext(d,xy,s,size,color=WHITE,anchor=None,latin=False):
+    d.text(xy,s,font=font(size,latin),fill=color,anchor=anchor,stroke_width=0)
+def clamp(v): return max(0,min(1,v))
+def ease(v): v=clamp(v);return 1-(1-v)**3
 
-def font(size, latin=False):
-    f = ImageFont.truetype(str(LATIN if latin else CJK), size)
-    if not latin:
-        try:
-            f.set_variation_by_axes([760])
-        except (OSError, ValueError):
-            pass
-    return f
+def backdrop():
+    y,x=np.mgrid[:H,:W].astype(np.float32)
+    a=np.exp(-((x-80)**2/(340**2)+(y-230)**2/(310**2)))
+    b=np.exp(-((x-470)**2/(290**2)+(y-680)**2/(380**2)))
+    arr=np.empty((H,W,3),np.uint8)
+    arr[:,:,0]=6+15*a+8*b;arr[:,:,1]=8+12*a+18*b;arr[:,:,2]=17+38*a+40*b
+    return Image.fromarray(arr)
+BG=backdrop()
 
+def mark(name):
+    return Image.open(ASSETS/f'Mark{name}.imageset'/f'Mark{name}@2x.png').convert('RGBA')
+MARKS={name:mark(name) for name in ['Grok','Dot','Muse','Hark','Hermes','Antigravity','Cue','Orca']}
+LOGO=Image.open(ASSETS/'BotLoftLogo.imageset'/'BotLoftLogo@2x.png').convert('RGBA')
+UI={p.stem:Image.open(p).convert('RGBA') for p in (HERE/'ui-frames').glob('*.png')}
 
-def text(draw, xy, value, size, fill=WHITE, latin=False, anchor=None):
-    f = font(size, latin)
-    draw.text(xy, value, font=f, fill=fill, anchor=anchor, stroke_width=0)
-    return draw.textbbox(xy, value, font=f, anchor=anchor)
+def glow(im,t):
+    layer=Image.new('RGBA',(W,H)); d=ImageDraw.Draw(layer,'RGBA')
+    for i in range(2):
+        cx=(80 if i==0 else 450)+40*math.sin(t*.95+i)
+        cy=(360 if i==0 else 600)+55*math.cos(t*.73+i)
+        r=120
+        d.ellipse((cx-r,cy-r,cx+r,cy+r),fill=(84,84,246,105) if i==0 else (43,183,211,90))
+    im.alpha_composite(layer.filter(ImageFilter.GaussianBlur(90)))
+    d=ImageDraw.Draw(im,'RGBA')
+    for i in range(44):
+        xx=(i*137+int(t*19*(1+i%3)))%W; yy=(i*97+int(t*11*(1+i%4)))%H
+        d.ellipse((xx,yy,xx+2,yy+2),fill=(160,172,255,50+i%4*13))
+    d.line((40,96,W-40,96),fill=(180,200,255,25),width=1)
+    d.line((40,866,W-40,866),fill=(180,200,255,25),width=1)
 
+def phone(im,key,x=270,y=568,w=350,tilt=0,alpha=1):
+    if key not in UI: key='chat-light-10'
+    src=UI[key]
+    sw=w-16; sh=int(sw*844/390)
+    face=src.resize((sw,sh),Image.Resampling.BILINEAR)
+    shell=Image.new('RGBA',(w,sh+17));d=ImageDraw.Draw(shell)
+    d.rounded_rectangle((0,0,w-1,sh+16),radius=53,fill='#9ba2c1')
+    d.rounded_rectangle((2,2,w-3,sh+14),radius=51,fill='#12141e')
+    d.rounded_rectangle((7,7,w-8,sh+9),radius=46,fill='#090a0f')
+    mask=Image.new('L',face.size);ImageDraw.Draw(mask).rounded_rectangle((0,0,sw-1,sh-1),radius=42,fill=255)
+    shell.paste(face,(8,8),mask)
+    d=ImageDraw.Draw(shell,'RGBA'); d.rounded_rectangle((4,4,w-5,sh+12),radius=51,outline=(226,233,255,125),width=2)
+    if tilt: shell=shell.rotate(tilt,resample=Image.Resampling.BICUBIC,expand=True)
+    if alpha<1: shell.putalpha(shell.getchannel('A').point(lambda a:int(a*alpha)))
+    shadow=Image.new('RGBA',shell.size);shadow.putalpha(shell.getchannel('A').filter(ImageFilter.GaussianBlur(20)).point(lambda a:int(a*.55)))
+    xx=int(x-shell.width/2);yy=int(y-shell.height/2)
+    im.alpha_composite(shadow,(xx+9,yy+18)) if xx+shadow.width+9<=W and yy+shadow.height+18<=H and xx>=0 and yy>=0 else im.paste(shadow,(xx+9,yy+18),shadow)
+    im.paste(shell,(xx,yy),shell)
 
-def pill(draw, box, fill, outline=None, radius=18, width=1):
-    draw.rounded_rectangle(tuple(map(int, box)), radius=radius, fill=fill, outline=outline, width=width)
-
-
-def smooth(x):
-    x = min(1., max(0., x))
-    return x*x*(3-2*x)
-
-
-def bg():
-    y, x = np.mgrid[:H, :W].astype(np.float32)
-    r = np.sqrt(((x-250)/650)**2 + ((y-430)/1100)**2)
-    a = np.clip(1-r, 0, 1)
-    field = np.zeros((H, W, 3), np.uint8)
-    field[:, :, 0] = 8 + 11*a + 10*np.exp(-(((x-70)/250)**2+((y-200)/260)**2))
-    field[:, :, 1] = 10 + 13*a + 7*np.exp(-(((x-70)/250)**2+((y-200)/260)**2))
-    field[:, :, 2] = 22 + 25*a + 21*np.exp(-(((x-420)/290)**2+((y-620)/400)**2))
-    return Image.fromarray(field, 'RGB')
-
-BACKGROUND = bg()
-
-
-def atmosphere(im, t):
-    glow = Image.new('RGBA', (W, H))
-    g = ImageDraw.Draw(glow, 'RGBA')
-    phase = t*0.25
-    for px, py, color, radius in [(115+25*math.sin(phase), 340, (105, 85, 245, 100), 130),
-                                   (430+30*math.cos(phase), 670, (40, 172, 225, 75), 135)]:
-        g.ellipse((px-radius, py-radius, px+radius, py+radius), fill=color)
-    im.paste(Image.alpha_composite(im.convert('RGBA'), glow.filter(ImageFilter.GaussianBlur(80))).convert('RGB'))
-    d = ImageDraw.Draw(im, 'RGBA')
-    for i in range(42):
-        x = (i*163 + 31*math.sin(t*.52+i*1.6)+t*(i%3+1)*3) % W
-        y = (i*251 + t*(6+i%5*4)) % H
-        r = 1 if i%4 else 2
-        d.ellipse((x-r,y-r,x+r,y+r), fill=(146,163,255, 32 if i%3 else 75))
-    for y in (94, 866):
-        d.line((34,y,506,y), fill=(170,190,255,35), width=1)
-
-
-def avatar(d, xy, size, label, color):
-    x,y = xy
-    d.ellipse((x,y,x+size,y+size), fill=color, outline='#ffffff38', width=1)
-    text(d,(x+size/2,y+size/2-1),label,int(size*.48),'#ffffff',latin=True,anchor='mm')
-
-
-def phone(im, t, scene):
-    d = ImageDraw.Draw(im, 'RGBA')
-    local = t-SCENES[scene]
-    entry = smooth(local/.7)
-    bob = 3*math.sin(t*1.9)
-    scale = 0.96 + .04*entry + .015*math.sin(t*.8)
-    pw, ph = 340*scale, 583*scale
-    x = (W-pw)/2 + (22 if scene==1 else 0)
-    y = (345 if scene==0 else 310)+bob + (1-entry)*100
-    x,y,pw,ph = map(int,(x,y,pw,ph))
-    # Shadows and metallic edge
-    pill(d,(x-7,y+11,x+pw+7,y+ph+17),(0,0,0,95),radius=43)
-    pill(d,(x-2,y-2,x+pw+2,y+ph+2),(126,138,194,170),radius=38)
-    pill(d,(x,y,x+pw,y+ph),(18,21,33,255),radius=36)
-    sx, sy, sw, sh = x+6, y+6, pw-12, ph-12
-    pill(d,(sx,sy,sx+sw,sy+sh),(246,247,252,255),radius=31)
-    # Light SwiftUI-style canvas with sidebar under chat card
-    if scene in (1,3):
-        drawer_w = int(sw*.77)
-        pill(d,(sx,sy,sx+sw,sy+sh),(231,236,250,255),radius=31)
-        text(d,(sx+23,sy+37),'BotLoft',21,'#18213a',latin=True)
-        text(d,(sx+22,sy+85),'ROOMS' if scene==3 else 'AGENTS',11,'#7e8eaf',latin=True)
-        if scene==1:
-            for i,(name,col,letter) in enumerate(AGENTS):
-                yy=sy+115+i*73
-                if i==0: pill(d,(sx+11,yy-8,sx+drawer_w-8,yy+57),(255,255,255,200),radius=15)
-                avatar(d,(sx+23,yy),39,letter,col)
-                text(d,(sx+70,yy+4),name,13,'#202a43',latin=True)
-                text(d,(sx+70,yy+28),'Ready to chat',10,'#8894af',latin=True)
+def float_marks(im,t,scene):
+    d=ImageDraw.Draw(im,'RGBA'); names=list(MARKS)
+    for i,name in enumerate(names):
+        phi=i*math.tau/len(names)+t*.18
+        targetx=270+205*math.cos(phi);targety=570+245*math.sin(phi)
+        if scene==0:
+            intro=ease((t-.13-i*.13)/.8)
+            x=270+(targetx-270)*intro+(1-intro)*math.cos(phi)*400
+            y=560+(targety-560)*intro+(1-intro)*math.sin(phi)*450
         else:
-            avatar(d,(sx+21,sy+126),33,'G',AGENTS[0][1]); avatar(d,(sx+47,sy+126),33,'D',AGENTS[1][1]); avatar(d,(sx+74,sy+126),33,'M',AGENTS[2][1])
-            text(d,(sx+21,sy+180),'灵感实验室',18,'#202a43')
-            text(d,(sx+21,sy+216),'3 agents · Relay',11,'#7d8bab',latin=True)
-            pill(d,(sx+18,sy+271,sx+drawer_w-4,sy+318),(255,255,255,230),radius=14)
-            text(d,(sx+36,sy+282),'+  新建 Room',14,'#5868d6')
-        # card shifted to right, mimics actual sidebar gesture
-        cx = sx+drawer_w-15
-        pill(d,(cx,sy+23,sx+sw+44,sy+sh-10),(255,255,255,255),outline=(200,208,235,210),radius=30)
-        text(d,(cx+17,sy+61),'BotLoft',17,'#1d2942',latin=True)
-        pill(d,(cx+12,sy+112,cx+118,sy+175),(241,244,253,255),radius=14)
-        pill(d,(cx+12,sy+198,cx+108,sy+262),(241,244,253,255),radius=14)
-    else:
-        pill(d,(sx+sw//2-34,sy+7,sx+sw//2+34,sy+24),(16,18,28,255),radius=13)
-        d.line((sx+15,sy+65,sx+sw-15,sy+65),fill=(208,214,230,255),width=1)
-        text(d,(sx+19,sy+39),'☰',22,'#282f4a')
-        room = scene in (4,5,6,7)
-        title = '灵感实验室' if room else 'Grok Bot'
-        text(d,(sx+53,sy+40),title,17,'#1e2842',latin=not room)
-        d.ellipse((sx+sw-31,sy+44,sx+sw-23,sy+52),fill='#10b981')
-        if scene==2:
-            pill(d,(sx+45,sy+97,sx+sw-16,sy+156),(233,238,252,255),radius=16)
-            text(d,(sx+60,sy+110),'如何让创意更有趣？',14,'#253150')
-            avatar(d,(sx+21,sy+182),27,'G',AGENTS[0][1])
-            pill(d,(sx+54,sy+178,sx+sw-22,sy+281),(255,255,255,255),outline=(226,230,242,255),radius=16)
-            text(d,(sx+69,sy+194),'试试把不同视角',13,'#293450')
-            text(d,(sx+69,sy+222),'放在同一个房间。',13,'#293450')
-            pill(d,(sx+69,sy+248,sx+191,sy+268),(227,233,255,255),radius=10)
-            text(d,(sx+80,sy+249),'继续探索  →',10,'#6674dc')
-        elif scene in (4,5,6,7):
-            avatar(d,(sx+19,sy+79),27,'G',AGENTS[0][1]); avatar(d,(sx+43,sy+79),27,'D',AGENTS[1][1]); avatar(d,(sx+67,sy+79),27,'M',AGENTS[2][1])
-            text(d,(sx+110,sy+85),'3 AGENTS  ·  ROOM',9,'#8694b4',latin=True)
-            pill(d,(sx+20,sy+126,sx+sw-22,sy+183),(232,236,253,255),radius=15)
-            text(d,(sx+35,sy+140),'一起策划一个新点子',13,'#293450')
-            msgs=[('Grok Bot','先提出一个方向。',AGENTS[0][1], 'G'),('ChatGPT Dot','我来补充细节。',AGENTS[1][1], 'D'),('Meta Muse','整合成可执行方案。',AGENTS[2][1], 'M')]
-            count = min(3,max(1,int((local+1)*1.5)))
-            for j,(name,msg,col,letter) in enumerate(msgs[:count]):
-                yy=sy+204+j*85
-                avatar(d,(sx+20,yy+3),27,letter,col)
-                text(d,(sx+56,yy),name,10,'#6d799e',latin=True)
-                pill(d,(sx+53,yy+21,sx+sw-20,yy+68),(255,255,255,255),outline=(220,226,239,255),radius=12)
-                text(d,(sx+64,yy+31),msg,12,'#303c59')
-            text(d,(sx+20,sy+493),'Parallel  ·  Review  ·  Relay',10,'#7382b1',latin=True)
-        if scene != 7:
-            pill(d,(sx+19,sy+sh-61,sx+sw-19,sy+sh-21),(239,241,248,255),radius=19)
-            text(d,(sx+34,sy+sh-51),'发消息…',12,'#a3aec4')
-            d.ellipse((sx+sw-52,sy+sh-56,sx+sw-26,sy+sh-30),fill=BLUE)
-            text(d,(sx+sw-39,sy+sh-43),'↑',17,'#ffffff',anchor='mm')
-        pill(d,(sx+sw//2-35,sy+sh-12,sx+sw//2+35,sy+sh-8),(24,29,46,200),radius=3)
-    return x,y,pw,ph
+            x=targetx;y=targety
+        if scene==0 and 120<x<420 and 280<y<655:
+            x=48 if x<270 else 492
+        sz=43 if i<4 else 33
+        d.ellipse((x-sz/2-6,y-sz/2-6,x+sz/2+6,y+sz/2+6),fill=(98,95,205,36),outline=(153,151,255,60),width=1)
+        icon=MARKS[name].resize((sz,sz),Image.Resampling.LANCZOS)
+        im.paste(icon,(int(x-sz/2),int(y-sz/2)),icon)
 
-
-def caption(im, t, scene):
+def headline(im,scene,local):
+    if scene==0: return
+    first,second,english=SCENES[scene]
+    enter=ease(local/.42)
+    y=int(142+19*(1-enter))
     d=ImageDraw.Draw(im,'RGBA')
-    local=t-SCENES[scene]
-    fade=smooth(local/.45)
-    enter=int(28*(1-fade))
-    first,second,tag=CAPTIONS[scene]
-    text(d,(36,122+enter),f'{scene+1:02d} / 08    BOTLOFT  •  iOS',11,TEAL,latin=True)
-    d.line((36,154+enter,100,154+enter),fill=VIOLET,width=3)
-    if scene==0:
-        text(d,(34,171+enter),first,46,WHITE)
-        text(d,(34,230+enter),'为什么还在',39,WHITE)
-        text(d,(34,289+enter),'各聊各的？',39,TEAL)
-    else:
-        size=35 if scene==6 else 39
-        text(d,(34,189+enter),first,size,WHITE,latin=(scene==7))
-        text(d,(34,250+enter),second,39,TEAL)
-    text(d,(36,864),tag,11,'#b0bcec',latin=True)
-    text(d,(504,864),'✦',17,VIOLET,anchor='ra')
-    d.line((36,901,504,901),fill=(200,210,255,45),width=1)
-    text(d,(36,914),'BOTLOFT   /   YOUR AI WORKSPACE',10,'#7b87ae',latin=True)
-    text(d,(502,914),f'{int(t):02d}s',10,'#7b87ae',latin=True,anchor='ra')
-
-
-def scene_effects(im,t,scene):
-    d=ImageDraw.Draw(im,'RGBA')
-    local=t-SCENES[scene]
-    if scene==0:
-        for i in range(4):
-            r=55+i*39+10*math.sin(t*2+i)
-            d.arc((270-r,680-r,270+r,680+r),30+i*40,250+i*50,fill=(127,123,255,48+i*12),width=2)
-    if scene==4:
-        pill(d,(32,741,244,801),(52,65,128,245),outline=(143,166,255,180),radius=17)
-        text(d,(48,752),'PARALLEL',14,WHITE,latin=True)
-        text(d,(48,776),'同步思考',11,TEAL)
-    if scene==5:
-        names=['REVIEW','RELAY','COMMANDER']
-        for i,name in enumerate(names):
-            yy=694+i*45
-            pill(d,(32,yy,222,yy+38),(45+i*8,56,113,235),outline=(126,139,215,120),radius=13)
-            text(d,(47,yy+10),name,11,WHITE,latin=True)
-    if scene==6:
-        for i,(label,col) in enumerate([('ON-DEVICE',TEAL),('KEYCHAIN',VIOLET)]):
-            yy=706+i*47
-            pill(d,(34,yy,201,yy+37),(32,43,81,240),outline=(110,143,214,120),radius=13)
-            text(d,(49,yy+10),label,11,col,latin=True)
-    if scene==7:
-        pill(d,(85,748,455,810),(81,91,213,250),outline=(177,187,255,190),radius=22)
-        text(d,(270,777),'让想法，真正发生  ↗',17,'#ffffff',anchor='mm')
-
+    drawtext(d,(270,y-33),english,13,TEAL,anchor='mm',latin=True)
+    drawtext(d,(270,y+15),first,34,WHITE,anchor='mm')
+    drawtext(d,(270,y+65),second,32,BLUE if scene not in (4,8) else TEAL,anchor='mm')
+    d.rounded_rectangle((220,238,320,241),radius=2,fill=(110,124,245,180))
 
 def frame(t):
-    scene=min(7,next(i for i in range(8) if SCENES[i] <= t < SCENES[i+1]))
-    im=BACKGROUND.copy()
-    atmosphere(im,t)
-    phone(im,t,scene)
-    scene_effects(im,t,scene)
-    caption(im,t,scene)
-    # Beat-locked horizontal flash during cuts.
-    dt=t-SCENES[scene]
-    if scene and dt < .16:
-        layer=Image.new('RGBA',(W,H))
-        ImageDraw.Draw(layer,'RGBA').rectangle((0,0,W,H),fill=(128,138,255,int(85*(1-dt/.16))))
-        im=Image.alpha_composite(im.convert('RGBA'),layer).convert('RGB')
-    return im
+    t=min(DURATION-.001,max(0,t))
+    scene=max(i for i,c in enumerate(CUTS[:-1]) if t>=c)
+    local=t-CUTS[scene]
+    im=BG.convert('RGBA');glow(im,t)
+    if scene==0:
+        d=ImageDraw.Draw(im,'RGBA')
+        kick=ease((t-.08)/.48)
+        drawtext(d,(270,340),'所有 AI 助手',45,WHITE,anchor='mm')
+        drawtext(d,(270,420),'一个 App 里',49,BLUE,anchor='mm')
+        drawtext(d,(270,494),'组队干活',54,TEAL,anchor='mm')
+        float_marks(im,t,0)
+    elif scene==9:
+        size=int(88+28*ease(local/1.2)+4*math.sin(local*4))
+        logo=LOGO.resize((size,size),Image.Resampling.LANCZOS)
+        im.paste(logo,((W-size)//2,404-size//2),logo)
+        d=ImageDraw.Draw(im)
+        if local>.35:drawtext(d,(270,527),'BotLoft',59,WHITE,anchor='mm',latin=True)
+        if local>.95:drawtext(d,(270,603),'一个人的 AI 团队',30,TEAL,anchor='mm')
+        drawtext(d,(270,773),'ALL YOUR AI. ONE PLACE.',14,MUTED,anchor='mm',latin=True)
+    else:
+        headline(im,scene,local)
+        bob=9*math.sin(local*2.7)
+        if scene==1:
+            phone(im,'agents-light-00',270+16*math.sin(local*.9),615+bob,w=310,tilt=-5+3*math.sin(local*1.3))
+            for i,name in enumerate(list(MARKS)[:6]):
+                a=ease((local-.35-i*.3)/.45)
+                if a==0:continue
+                x=52+(i%2)*435+(-1 if i%2 else 1)*50*(1-a)
+                y=327+(i//2)*175
+                layer=Image.new('RGBA',(56,56));ld=ImageDraw.Draw(layer,'RGBA');ld.ellipse((0,0,55,55),fill=(133,122,244,145),outline=(215,216,255,190),width=2)
+                im.paste(layer,(int(x)-6,int(y)-6),layer)
+                ic=MARKS[name].resize((43,43),Image.Resampling.LANCZOS)
+                im.paste(ic,(int(x),int(y)),ic)
+        elif scene==2:
+            phone(im,f'chat-light-{min(10,int(clamp(local/5.2)*10)):02}',270+15*math.sin(local*.7),615+bob,w=315,tilt=3*math.sin(local*.8))
+        elif scene==3:
+            phone(im,'rooms-light-00',270-14*math.sin(local*.8),615+bob,w=310,tilt=5-3*math.sin(local))
+            for i,name in enumerate(['Grok','Dot','Muse']):
+                a=ease((local-i*.38)/.65)
+                x=30 if i!=1 else 468
+                y=385+i*125+20*(1-a)
+                layer=Image.new('RGBA',(55,55));ld=ImageDraw.Draw(layer,'RGBA');ld.ellipse((0,0,54,54),fill=(134,121,234,int(125*a)),outline=(220,218,255,int(175*a)),width=2)
+                im.paste(layer,(int(x)-4,int(y)-4),layer)
+                ic=MARKS[name].resize((46,46),Image.Resampling.LANCZOS)
+                im.paste(ic,(int(x),int(y)),ic)
+        elif scene==4:
+            phone(im,f'room-light-{min(10,int(clamp(local/5.6)*10)):02}',270+12*math.sin(local*.9),615+bob,w=315,tilt=-2+2*math.sin(local))
+        elif scene==5:
+            idx=min(3,int(local/1.5))
+            phone(im,f'modes-light-{idx:02}',270+7*math.sin(local*2),615+bob,w=310,tilt=2*math.sin(local*1.6))
+        elif scene==6:
+            idx=min(10,int(clamp(local/5.5)*10))
+            phone(im,f'room-dark-{idx:02}',270+12*math.sin(local),615+bob,w=315,tilt=-3*math.cos(local))
+        elif scene==7:
+            dark=(int(local/1.5)%2==1)
+            phone(im,'chat-light-10',145+4*math.sin(local*1.5),605+bob,w=205,tilt=-5+2*math.sin(local*1.2))
+            phone(im,'chat-dark-10',395+4*math.sin(local*1.5),615-bob,w=205,tilt=5-2*math.sin(local*1.2))
+        else:
+            phone(im,'settings-'+('light' if local>2.5 else 'dark')+'-00',270+12*math.sin(local*.8),615+bob,w=310,tilt=3*math.sin(local))
+    # Editorial flash on every major downbeat, contained to keep text legible.
+    if scene>0 and local<.095:
+        flash=Image.new('RGBA',(W,H),(217,225,255,int(115*(1-local/.095))))
+        im.alpha_composite(flash)
+    return im.convert('RGB')
 
-
-def cover():
-    im=Image.new('RGB',(540,720),'#0c1127')
-    d=ImageDraw.Draw(im,'RGBA')
-    for i in range(16):
-        r=40+i*32
-        d.arc((270-r,510-r,270+r,510+r),210,325,fill=(110,103,255,max(12,115-i*7)),width=2)
-    # Dedicated 3:4 layout; keep headline clear of the phone.
-    text(d,(34,48),'BOTLOFT   /   iOS',14,TEAL,latin=True)
-    text(d,(32,101),'一个人的',57,WHITE)
-    text(d,(32,181),'AI 团队',65,TEAL)
-    text(d,(35,278),'Grok · Dot · Muse · Hark  +  Rooms',15,'#aab5dd',latin=True)
-    # Fit a cropped phone with room collaboration beneath the headline.
-    p=frame(26.3).crop((108,312,446,860)).resize((300,486),Image.Resampling.LANCZOS)
-    im.paste(p,(120,326))
-    d=ImageDraw.Draw(im,'RGBA')
-    pill(d,(26,629,514,687),(68,78,145,248),outline=(143,165,255,150),radius=19)
-    text(d,(270,658),'让 AI 一起思考，一起完成。',23,WHITE,anchor='mm')
-    return im.resize((1080,1440),Image.Resampling.LANCZOS)
-
-
-def synth(path):
-    sr=48000
-    n=sr*DURATION
-    audio=np.zeros(n,dtype=np.float32)
-    beat=60/120
-    # Original four-chord progression, procedural synthesis only; no recordings or samples.
-    chords=[(220.0,261.63,329.63),(174.61,220.0,261.63),(196.0,246.94,293.66),(164.81,196.0,246.94)]
-    for bar in range(DURATION//2):
-        start=bar*2*sr
+def soundtrack(path):
+    sr=48000;n=sr*DURATION;a=np.zeros(n,np.float32);rng=np.random.default_rng(430)
+    def add(start,sound):
+        p=int(start*sr);end=min(n,p+len(sound));
+        if p>=0 and p<end:a[p:end]+=sound[:end-p]
+    # 120 BPM: every scene transition hits a whole-number beat.
+    chords=[(110,164.81,220),(98,146.83,196),(130.81,164.81,261.63),(87.31,130.81,174.61)]
+    for bar in range(27):
         tm=np.arange(2*sr,dtype=np.float32)/sr
         chord=chords[bar%4]
-        env=np.minimum(1,tm*9)*np.minimum(1,(2-tm)*3)
-        bed=sum(np.sin(2*np.pi*f*tm+.22*np.sin(2*np.pi*.32*tm)) for f in chord)
-        audio[start:start+len(tm)]+=(bed/3 * env *.095).astype(np.float32)
+        pad=sum(np.sin(2*np.pi*f*tm+0.25*np.sin(2*np.pi*.4*tm)) for f in chord)/3
+        add(bar*2,pad*np.minimum(1,tm*5)*np.minimum(1,(2-tm)*4)*.14)
         for step in range(8):
-            offset=start+int(step*.25*sr)
-            length=int(.21*sr)
-            tt=np.arange(length,dtype=np.float32)/sr
-            note=chord[(step+bar)%3]* (2 if step%3==0 else 1)
-            sound=(np.sin(2*np.pi*note*tt)+.20*np.sin(2*np.pi*2*note*tt))*np.exp(-tt*17)*.046
-            audio[offset:offset+length]+=sound
-    rng=np.random.default_rng(2305)
-    for k in range(DURATION*2):
-        at=int(k*beat*sr)
-        length=int(.27*sr)
-        tt=np.arange(length,dtype=np.float32)/sr
-        # Pitch-dropping synthesized kick; phase integration avoids discontinuity.
-        freq=55+120*np.exp(-tt*35)
-        kick=np.sin(2*np.pi*(55*tt+120*(1-np.exp(-35*tt))/35))*np.exp(-tt*19)*.36
-        if k%4 in (0,2): audio[at:at+length]+=kick
-        if k%4 in (1,3):
-            noise=rng.standard_normal(length).astype(np.float32)
-            clap=(noise-np.roll(noise,1))*.055*np.exp(-tt*27)
-            audio[at:at+length]+=clap
-        for h in (0,.25):
-            pos=at+int(h*sr); sz=int(.06*sr)
-            noise=rng.standard_normal(sz).astype(np.float32)
-            audio[pos:pos+sz]+=(noise-np.roll(noise,1))*.019*np.exp(-np.arange(sz)/sr*70)
-    for cut in SCENES[1:-1]:
-        pos=int(cut*sr); sz=int(.45*sr)
-        tt=np.arange(sz,dtype=np.float32)/sr
-        sweep=np.sin(2*np.pi*(210*tt+850*tt*tt))*np.exp(-tt*11)*.10
-        audio[pos:pos+sz]+=sweep
-    fade=np.minimum(1,np.arange(n,dtype=np.float32)/(sr*.24))*np.minimum(1,(n-np.arange(n,dtype=np.float32))/(sr*.7))
-    audio*=fade
-    audio=np.tanh(audio*1.6)
-    audio*=.89/max(1.,float(np.max(np.abs(audio))))
-    import wave
+            tt=np.arange(int(.22*sr),dtype=np.float32)/sr
+            note=chord[(step+bar)%3]* (4 if step%2==0 else 2)
+            add(bar*2+step*.25,(np.sin(2*np.pi*note*tt)+.25*np.sin(4*np.pi*note*tt))*np.exp(-tt*15)*.064)
+    for beat in range(DURATION*2):
+        tt=np.arange(int(.25*sr),dtype=np.float32)/sr
+        if beat%2==0:
+            phase=2*np.pi*(50*tt+150*(1-np.exp(-40*tt))/40)
+            add(beat*.5,np.sin(phase)*np.exp(-tt*20)*.48)
+        else:
+            noise=rng.standard_normal(len(tt)).astype(np.float32)
+            add(beat*.5,(noise-np.roll(noise,1))*np.exp(-tt*27)*.095)
+        for sub in range(2):
+            tt2=np.arange(int(.055*sr),dtype=np.float32)/sr
+            ns=rng.standard_normal(len(tt2)).astype(np.float32)
+            add(beat*.5+sub*.25,(ns-np.roll(ns,1))*np.exp(-tt2*85)*.028)
+    for cut in CUTS[1:-1]:
+        tt=np.arange(int(.48*sr),dtype=np.float32)/sr
+        add(cut,(np.sin(2*np.pi*(90*tt+800*tt*tt))*.16+rng.standard_normal(len(tt))*.024)*np.exp(-tt*12))
+        tt=np.arange(int(.22*sr),dtype=np.float32)/sr
+        add(cut,np.sin(2*np.pi*(70*tt+170*(1-np.exp(-30*tt))/30))*np.exp(-tt*12)*.38)
+        tt=np.arange(int(.55*sr),dtype=np.float32)/sr
+        add(cut-.55,rng.standard_normal(len(tt)).astype(np.float32)*np.linspace(0,.05,len(tt)))
+    fade=np.minimum(1,np.arange(n,dtype=np.float32)/(sr*.13))*np.minimum(1,(n-np.arange(n,dtype=np.float32))/(sr*.6))
+    a=np.tanh(a*1.9)*fade
+    rms=float(np.sqrt(np.mean(a*a)))
+    a=np.tanh(a*(10**(-14/20)/max(.0001,rms)))
+    a*=.88/max(float(np.max(np.abs(a))),.88)
     with wave.open(str(path),'wb') as wf:
-        wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr)
-        wf.writeframes((audio*32767).astype('<i2').tobytes())
+        wf.setnchannels(1);wf.setsampwidth(2);wf.setframerate(sr);wf.writeframes((a*32767).astype('<i2').tobytes())
 
+def cover():
+    base=frame(4.8).resize((810,1440),Image.Resampling.LANCZOS)
+    im=Image.new('RGB',(1080,1440),'#080b1b');im.paste(base,(135,0));d=ImageDraw.Draw(im)
+    d.rounded_rectangle((100,100,980,385),radius=38,fill='#10142be8')
+    drawtext(d,(540,165),'BOTLOFT  /  iOS',28,TEAL,anchor='mm',latin=True)
+    drawtext(d,(540,242),'所有 AI 助手',72,WHITE,anchor='mm')
+    drawtext(d,(540,329),'一个 App 里组队干活',56,BLUE,anchor='mm')
+    return im
 
 def main():
-    parser=argparse.ArgumentParser()
-    parser.add_argument('--preview',action='store_true',help='Only render eight representative stills and cover')
-    args=parser.parse_args()
-    checks=HERE/'checks'; checks.mkdir(exist_ok=True)
-    times=[1,5,11,18,25,32,39,45]
-    for i,t in enumerate(times):
-        frame(t).resize((1080,1920),Image.Resampling.LANCZOS).save(checks/f'{i+1:02d}-{t:02d}s.png')
+    parser=argparse.ArgumentParser();parser.add_argument('--preview',action='store_true');parser.add_argument('--crf',type=int,default=27);args=parser.parse_args()
+    missing=[k for k in ['agents-light-00','room-light-10','settings-dark-00'] if k not in UI]
+    if missing:raise RuntimeError(f'Run python3 promo/capture_ui.py first: {missing}')
+    checks=HERE/'checks';checks.mkdir(exist_ok=True)
+    for i,t in enumerate([1,5,11,17,23,29,35,41,47,52]):
+        frame(t).resize((1080,1920),Image.Resampling.LANCZOS).save(checks/f'{i:02}-{t:02}s.png')
     cover().save(HERE/'cover.png')
-    if args.preview: return
-    wav=HERE/'soundtrack.wav'
-    synth(wav)
-    command=['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size',f'{W}x{H}',
-             '-framerate',str(FPS),'-i','pipe:0','-i',str(wav),'-filter:v','scale=1080:1920:flags=lanczos,format=yuv420p',
-             '-c:v','libx264','-preset','veryfast','-b:v','1250k','-maxrate','1500k','-bufsize','3000k',
-             '-r',str(FPS),'-frames:v',str(DURATION*FPS),'-c:a','aac','-b:a','128k',
-             '-af','alimiter=limit=0.89','-movflags','+faststart','-shortest',str(HERE/'botloft-promo.mp4')]
-    proc=subprocess.Popen(command,stdin=subprocess.PIPE)
+    if args.preview:return
+    wav=HERE/'soundtrack.wav';soundtrack(wav)
+    cmd=['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pixel_format','rgb24','-video_size',f'{W}x{H}','-framerate',str(FPS),'-i','pipe:0','-i',str(wav),'-vf','scale=1080:1920:flags=lanczos,format=yuv420p','-c:v','libx264','-preset','veryfast','-crf',str(args.crf),'-maxrate','1550k','-bufsize','3100k','-frames:v',str(DURATION*FPS),'-c:a','aac','-b:a','128k','-af','volume=0.94,volume=1.55,asoftclip=type=tanh:threshold=0.72,volume=0.84','-movflags','+faststart','-shortest',str(HERE/'botloft-promo.mp4')]
+    proc=subprocess.Popen(cmd,stdin=subprocess.PIPE)
     try:
         for i in range(DURATION*FPS):
             proc.stdin.write(frame(i/FPS).tobytes())
-            if i%300==0: print(f'frames {i}/{DURATION*FPS}',flush=True)
-    except BrokenPipeError as exc:
-        raise RuntimeError('ffmpeg exited early') from exc
-    finally:
-        proc.stdin.close()
-    if proc.wait(): raise RuntimeError(f'ffmpeg failed ({proc.returncode})')
+            if i%150==0:print(f'{i}/{DURATION*FPS}',flush=True)
+    finally:proc.stdin.close()
+    if proc.wait():raise RuntimeError('ffmpeg failed')
     wav.unlink()
-
-if __name__=='__main__':
-    main()
+if __name__=='__main__':main()

@@ -1,30 +1,37 @@
 # BotLoft — 一个人的 AI 团队
 
-**成片**：48 秒｜1080 × 1920｜30 fps｜中文竖版。全片 UI 为依据 iOS SwiftUI 布局重新绘制的示意画面，不是应用实录；聊天内容为虚构示例。暗色编辑式舞台 + Aurora 紫蓝玻璃、发光粒子、弹性侧栏、手机推拉、节奏切换。主标题位于画面纵向 10%–90% 安全区内。
+54 秒，1080 × 1920，30 fps；真实 iOS SwiftUI 页面结构的 HTML 高保真重建，内容为虚构中文示例，并非 iOS 模拟器录屏。机身内部逐屏由 Chromium 截图；实际 App 连接状态及聊天内容会因用户而异。主标题保持在上下 10% 安全区内。
 
-## 真实依据 / 卖点
+## 对照依据
 
-1. **个人 AI 集结**：`PlatformId` 列出 Grok Bot、ChatGPT Dot、Meta Muse、Hark 等；Hermes 为 legacy agent，不作为新增连接方式宣传（`Sources/Models/SyncProtocol.swift`）。
-2. **原生 iPhone 工作台**：SwiftUI 会话卡片覆盖侧栏，侧滑露出 Agents / Rooms；无需电脑或 BotLoft 账户（`Sources/Views/RootTabView.swift`、`SidebarDrawer.swift`、`README.md`）。
-3. **一个 Room，多 AI 协作**：把已连接的 Agent 放入同一会话（`Sources/Views/RoomsView.swift`、`Sources/Services/LocalRoomOrchestrator.swift`）。
-4. **四种回答模式**：Parallel 同时回答、Peer review 草稿/复核/终稿、Relay 轮流接力、Commander 拆分并汇总（`RoomReplyMode`，`LocalRoomOrchestrator.swift`）。
-5. **数据留在设备**：聊天和 Rooms 本地保存；Direct 凭据存在 iOS Keychain，Web 会话隔离（`README.md`）。不宣称第三方服务离线运行，也不保证 Direct 始终可用。
+- `RootTabView.swift`：聊天全屏卡片，侧滑露出抽屉；抽屉顶部 Chats / Rooms 双段选择器，底部 Add Agent / New Room 与 Settings；没有底部 Tab 栏。
+- `BotListView.swift`：26 pt Logo、Plus Jakarta Sans 20 pt 字标、14 pt 名称、12.5 pt 预览、40 pt 助手头像、14 pt 选中态圆角。
+- `ChatView.swift`：左上 38 pt 毛玻璃抽屉按钮、胶囊型头像 + 在线状态、底部 26 pt 圆角输入框、紫蓝渐变发送箭头。
+- `RoomsView.swift`：Room 标题/成员及回复模式胶囊、目标栏、群聊消息/成员头像、输入栏；四种模式取自 `SyncProtocol.swift` 的 Parallel、Review、Relay、Commander；模式选择按 `RoomInspectorSheet` 的分段控件重建。
+- `ThemeStore.swift` / `PlatformBadgeView.swift`：Aurora 浅色底 #F6F7FA、深色 #0A0B0F，浅色强调 #5B63F5，深色 #8C93FF；渐层光晕及玻璃效果。
+- 头像和标志均读取仓库 `Resources/Assets.xcassets/Mark*`、`Platform*`、`BotLoftLogo` 的真实资源。UI 中名称/任务/消息均为演示文本；不包含邮箱、电话号码或密钥。数据留在本机是聊天/Room 本地储存，不代表第三方 AI 离线运行。
 
-## 分镜 / 声音设计
+## 分镜（120 BPM，场景切换落在拍点）
 
-| 时间 | 画面与动效 | 画面文案 | 节奏 / 声音 |
-|---|---|---|---|
-| 00–03 | 黑场闪现、紫蓝轨道汇聚成手机，巨型字快速推进 | 你的 AI，为什么还在各聊各的？ | 原创 120 BPM 合成鼓第一拍 + 低频冲击、反拍静音 |
-| 03–09 | iPhone 侧栏弹出，多 Agent 圆形标记依次点亮，视觉对应应用 Chats 列表 | 一个工作台。所有 AI 就位。 | 四拍 kick / clap，Agent 入场时短脉冲 |
-| 09–15 | 手机会话卡片滑回，示意消息上浮，输入框微呼吸 | 想问谁，随手切换。 | 琶音上行，消息出现时细碎 click |
-| 15–22 | 侧栏从 Agents 转至 Rooms，多个头像向同一 Room 吸附 | 不只是聊天。让 AI 组队。 | 过门扫频 + 短鼓填充 |
-| 22–29 | Room 内三条答复依次弹出，同时出现 Parallel / Peer review 四模式标签 | 并行回答，交叉复核。 | 每个答复配同音阶点音；底鼓持续 |
-| 29–36 | Relay / Commander 卡片交替，连线传递再汇总 | 接力推进，拆解任务。 | 交错 hi-hat + 低频落点 |
-| 36–42 | 手机缩近，标出 On-Device / Keychain；玻璃光圈包围数据点 | 原生 iPhone 工作台。数据留在设备。 | 节奏暂收，暖和弦抬升 |
-| 42–48 | 手机旋回舞台，BotLoft 品牌标题定格、粒子落幕 | BotLoft / 一个人的 AI 团队 | 终止和弦 + 尾音收束，不留黑帧 |
+| 时间 | 视觉 | 拍点 / 音效 |
+|---|---|---|
+| 00–03 | 超大字直击：所有 AI 助手，一个 App 里组队干活；8 个真实 Mark 头像从四周汇聚 | 首拍冲击、轨道聚合 |
+| 03–09 | Aurora 浅色抽屉列表，Grok、Dot、Muse、Hark 等头像围绕倾斜手机汇集 | 头像依次进场，kick / hi-hat |
+| 09–15 | 全屏真实聊天页，问题进入，Grok 的中文回复逐字流出；手机轻微摇移 | 八分音符琶音、流式脉冲 |
+| 15–21 | 抽屉切到 Rooms：产品发布计划及灵感实验室；三位助手吸附进同一 Room | 甩镜扫频、拍点转场 |
+| 21–27 | Room 中 Grok → Dot → Muse 轮流接力，目标栏与输入栏始终在场 | 每一条答复配合高频敲击 |
+| 27–33 | 模式页面在 Parallel / Review / Relay / Commander 间切换，每 1.5 秒一次 | 四次节奏重音 |
+| 33–39 | 深色 Room，分工与复核对话再次推进 | 低频脉冲，短促上行扫频 |
+| 39–45 | 两台聊天手机阵列，同时展示浅色 / 深色，镜头轻微旋转 | 和弦抬升与节拍停顿 |
+| 45–50 | 设置页先深后浅，外观与本机数据展示；不宣称 AI 离线 | 氛围垫底 + 冲击 |
+| 50–54 | 真 Logo 定版、BotLoft 和「一个人的 AI 团队」 | 最终低频冲击，和弦收束 |
 
-声音为代码合成的无采样音乐与音效。UI 只出现虚构任务和回复，不含真实邮箱、电话、密钥、凭据。封面为同视觉体系的 3:4 独立版式。
+## 重现
 
-## 再生成
+从仓库根目录运行 `python3 promo/capture_ui.py && python3 promo/render.py`。依赖 Python 3、Pillow、NumPy、fontTools（仅重新生成字体子集时需要）、Playwright、Google Chrome 和带 libx264 / AAC 的 ffmpeg。已提交的 `interface.html` 是基于 SwiftUI 的页面重建；`capture_ui.py` 先将浅色/深色/流式文本等每个状态输出至忽略提交的 `promo/ui-frames/`，`render.py` 用这些真实资源合成电影式镜头、程序音轨、封面、10 张关键帧，以及最终视频。音轨为无采样程序合成，包含 kick、clap、hi-hat、riser、whoosh、impact。
 
-在仓库根目录运行：`python3 promo/render.py`。需要 Python 3、Pillow、NumPy、fontTools（仅首次子集化字体时）、ffmpeg（含 libx264 / AAC）；使用 `promo/NotoSansSC-subset.ttf`（OFL 授权见 `promo/OFL.txt`）以及应用仓库内 Plus Jakarta Sans 字体。生成视频、封面及供人工核验的 8 张帧图（帧图存于 `promo/checks/`，不提交）。
+逐秒自审用 `ffmpeg -i promo/botloft-promo.mp4 -vf fps=1 promo/checks/seconds/%02d.png` 提取 54 帧并拼联系表；检查遮挡、空屏、错字、重复与 UI 可信度。封面为独立 1080 × 1440 PNG。
+
+## 自审与成片参数
+
+按秒抽取 54 帧，完整检查两轮。第一轮发现开场头像压字、Rooms 飞入头像挡列表、聊天页信息偏空、浅/深色双机互叠及原音轨峰值过高；调整头像轨迹、增加可信的历史会话、缩放双机间距、重新处理音轨后重渲，第二轮逐张检查无文字遮挡或空屏。最终成片 54 秒、1080 × 1920、30 fps、H.264 + AAC 128k、faststart，大小 3.92 MB；音频解码后 mean -14.4 dB、peak -2.3 dBFS。

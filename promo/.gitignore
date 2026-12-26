@@ -1,2 +1,5 @@
 checks/
 soundtrack.wav
+
+ui-frames/
+__pycache__/
